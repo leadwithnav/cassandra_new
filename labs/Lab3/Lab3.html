@@ -1191,6 +1191,68 @@
         border: 1px solid #cbd5e1 !important;
       }
     }
+    /* Unified Consistency Level Playground (Activities 3 & 4) */
+    .cl-playground {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 14px 0 18px;
+      color: #e2e8f0;
+    }
+    .cl-pg-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .cl-pg-title {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .cl-tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .cl-tab {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.77rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cl-tab:hover { border-color: #22d3ee; color: #ffffff; }
+    .cl-tab.active {
+      background: #22d3ee;
+      border-color: #22d3ee;
+      color: #0b1120;
+    }
+    .cl-tab.solved-pass {
+      border-color: #10b981;
+      box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.5);
+    }
+    .cl-tab.solved-fail {
+      border-color: #f59e0b;
+      box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.5);
+    }
+    .cl-playground .challenge-card {
+      margin: 10px 0 0;
+      background: #ffffff;
+      color: #0f172a;
+    }
+    .cl-playground .code-block {
+      margin: 0 0 12px;
+    }
+    .disc-tile { cursor: pointer; }
   </style>
 </head>
 <body>
@@ -1610,321 +1672,57 @@ docker exec -it cassandra1 nodetool status
 docker exec -it cassandra1 cqlsh</code></pre>
         </div>
 
-        <!-- Step 2: Write ANY -->
+        <!-- Unified Write Consistency Playground -->
         <div class="step-header">
           <input class="step-check" type="checkbox" id="step-3-2" />
-          <h3><label for="step-3-2">Step 2: Test Write with CONSISTENCY ANY</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CONSISTENCY ANY;
-INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-any', 'User1', 'CL_ANY');</code></pre>
-        </div>
-        <div class="challenge-card" data-key="w-any" data-expected="pass" data-reason="a">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Write ANY <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this write?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why:</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Needs only 1 replica ACK (or even a coordinator hint); 2 nodes are UP.</button>
-              <button type="button" class="reason-chip" data-reason="b">Requires at least 1 replica in every datacenter.</button>
-              <button type="button" class="reason-chip" data-reason="c">Writes skip DC1 whenever DC2 is unavailable.</button>
-            </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="CONSISTENCY ANY (write-only) provides maximum availability: it succeeds if even a single replica ACKs or if the coordinator writes a hint on disk. Both DC1 replicas are UP and a hint is saved for cassandra3."></div>
+          <h3><label for="step-3-2">Step 2: Test All 7 Write Consistency Levels in the Interactive Playground</label></h3>
         </div>
 
-        <!-- Step 3: Write ONE -->
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-3" />
-          <h3><label for="step-3-3">Step 3: Test Write with CONSISTENCY ONE</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
+        <div class="cl-playground" id="write-playground">
+          <div class="cl-pg-head">
+            <span class="cl-pg-title">Interactive Write Consistency Playground (Pick CL &rarr; Run CQL &rarr; Verify)</span>
+            <span class="xp-pill" id="wp-progress">0 / 7 Unlocked</span>
           </div>
-          <pre><code>CONSISTENCY ONE;
-INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-one', 'User2', 'CL_ONE');</code></pre>
-        </div>
-        <div class="challenge-card" data-key="w-one" data-expected="pass" data-reason="b">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Write ONE <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this write?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why:</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Failed because DC2 only has 1 node and it is stopped.</button>
-              <button type="button" class="reason-chip" data-reason="b">Needs just 1 live replica ACK anywhere in the cluster; 2 replicas are UP.</button>
-              <button type="button" class="reason-chip" data-reason="c">Succeeded only because cassandra1 is the seed node.</button>
-            </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="CONSISTENCY ONE requires only 1 live replica acknowledgment anywhere in the cluster (unlike ANY, a hint alone is not enough). With 2 replicas UP in DC1, ONE succeeds immediately."></div>
-        </div>
 
-        <!-- Step 4: Write LOCAL_ONE -->
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-4" />
-          <h3><label for="step-3-4">Step 4: Test Write with CONSISTENCY LOCAL_ONE</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CONSISTENCY LOCAL_ONE;
-INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-lone', 'User3', 'CL_LOCAL_ONE');</code></pre>
-        </div>
-        <div class="challenge-card" data-key="w-lone" data-expected="pass" data-reason="c">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Write LOCAL_ONE <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this write?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why:</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Failed because LOCAL_ONE checks 1 node per datacenter.</button>
-              <button type="button" class="reason-chip" data-reason="b">Succeeded because cassandra1 temporarily moved cassandra3 into DC1.</button>
-              <button type="button" class="reason-chip" data-reason="c">Needs 1 replica ACK inside the coordinator's local DC (DC1); 2 DC1 nodes are UP.</button>
-            </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="LOCAL_ONE only waits for 1 replica in the coordinator's local datacenter (DC1), avoiding remote WAN round-trips and isolating DC1 writes from the DC2 outage."></div>
-        </div>
+          <div class="cl-tab-bar" id="wp-tabs" role="tablist" aria-label="Write consistency levels"></div>
 
-        <!-- Step 5: Write QUORUM -->
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-5" />
-          <h3><label for="step-3-5">Step 5: Test Write with CONSISTENCY QUORUM</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CONSISTENCY QUORUM;
-INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-quorum', 'User4', 'CL_QUORUM');</code></pre>
-        </div>
-        <div class="challenge-card" data-key="w-quorum" data-expected="pass" data-reason="a">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Write QUORUM <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
+          <div class="code-block">
+            <div class="code-toolbar">
+              <span id="wp-code-lang">cql &mdash; run in cqlsh on cassandra1</span>
+              <button class="copy-btn" type="button">Copy</button>
             </div>
+            <pre><code id="wp-cql"></code></pre>
           </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this write?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why (total RF = 3):</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Global QUORUM = &lfloor;3/2&rfloor; + 1 = 2 replicas; 2 replicas are UP in DC1.</button>
-              <button type="button" class="reason-chip" data-reason="b">Global QUORUM requires all 3 nodes to be online.</button>
-              <button type="button" class="reason-chip" data-reason="c">QUORUM ignores RF and always needs just 1 node.</button>
-            </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="With total N = 3 (DC1: 2 + DC2: 1), global QUORUM requires floor(3/2) + 1 = 2 replicas across the cluster. Because cassandra1 and cassandra2 are both UP (2 >= 2), QUORUM succeeds."></div>
-        </div>
 
-        <!-- Step 6: Write LOCAL_QUORUM -->
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-6" />
-          <h3><label for="step-3-6">Step 6: Test Write with CONSISTENCY LOCAL_QUORUM</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CONSISTENCY LOCAL_QUORUM;
-INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-lquorum', 'User5', 'CL_LOCAL_QUORUM');</code></pre>
-        </div>
-        <div class="challenge-card" data-key="w-lquorum" data-expected="pass" data-reason="b">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Write LOCAL_QUORUM <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
+          <div class="challenge-card" id="wp-card">
+            <div class="challenge-top">
+              <span class="challenge-badge"><span id="wp-title">Write ANY</span> <span class="xp-pill" id="wp-xp">+10 XP</span></span>
+              <div class="node-status-strip" id="wp-nodes"></div>
             </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this write?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            <div class="challenge-row">
+              <span class="challenge-label">1. What happened when you ran this write?</span>
+              <div class="outcome-buttons" id="wp-outcomes">
+                <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+                <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+              </div>
             </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why (DC1 RF = 2):</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Failed because DC2 cannot form a local quorum.</button>
-              <button type="button" class="reason-chip" data-reason="b">Needs &lfloor;2/2&rfloor; + 1 = 2 replicas in DC1 only; both DC1 nodes are UP (+ hint for DC2).</button>
-              <button type="button" class="reason-chip" data-reason="c">Needs only 1 replica in DC1.</button>
+            <div class="challenge-row">
+              <span class="challenge-label">2. Select the explanation for why it passed or failed:</span>
+              <div class="reason-chips" id="wp-reasons"></div>
             </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="LOCAL_QUORUM only enforces a majority inside the coordinator's local datacenter (floor(2/2) + 1 = 2 in DC1). Both DC1 nodes ACK and cassandra1 stores a hint for cassandra3."></div>
-        </div>
-
-        <!-- Step 7: Write EACH_QUORUM -->
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-7" />
-          <h3><label for="step-3-7">Step 7: Test Write with CONSISTENCY EACH_QUORUM</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CONSISTENCY EACH_QUORUM;
-INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-equorum', 'User6', 'CL_EACH_QUORUM');</code></pre>
-        </div>
-        <div class="challenge-card" data-key="w-equorum" data-expected="fail" data-reason="c">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Write EACH_QUORUM <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
+            <div class="challenge-actions">
+              <button type="button" class="btn btn-sm btn-primary" id="wp-verify">Verify &amp; Unlock (+10 XP)</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="wp-next">Next CL &rarr;</button>
             </div>
+            <div class="challenge-feedback" id="wp-feedback"></div>
           </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this write?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why:</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Passed because DC1 satisfied its quorum.</button>
-              <button type="button" class="reason-chip" data-reason="b">Failed because EACH_QUORUM is read-only.</button>
-              <button type="button" class="reason-chip" data-reason="c">Failed (Unavailable): needs quorum in EVERY DC (DC1=2 AND DC2=1), but DC2 has 0 UP.</button>
-            </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="EACH_QUORUM (write-only) requires a quorum inside every datacenter: 2 in DC1 AND 1 in DC2. With cassandra3 down, DC2 has 0/1 replicas available so Cassandra rejects the write with Unavailable."></div>
-        </div>
-
-        <!-- Step 8: Write ALL -->
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-8" />
-          <h3><label for="step-3-8">Step 8: Test Write with CONSISTENCY ALL and exit cqlsh</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CONSISTENCY ALL;
-INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-all', 'User7', 'CL_ALL');
-
-EXIT;</code></pre>
-        </div>
-        <div class="challenge-card" data-key="w-all" data-expected="fail" data-reason="a">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Write ALL <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this write?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why:</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Failed (Unavailable): needs all N = 3 replicas to ACK, but only 2 are UP.</button>
-              <button type="button" class="reason-chip" data-reason="b">Passed because Hinted Handoff counts as the 3rd ACK for ALL.</button>
-              <button type="button" class="reason-chip" data-reason="c">Failed because ALL only works with SimpleStrategy.</button>
-            </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="CONSISTENCY ALL demands ACKs from all N = 3 replicas across DC1 and DC2. Hints do not satisfy ALL, giving it maximum consistency but zero fault tolerance."></div>
         </div>
 
         <!-- Live Auto-Unlocking Write Consistency Board -->
         <div class="discovery-board" aria-live="polite">
           <div class="discovery-board-head">
             <span class="discovery-board-title">Your Discovered Write Consistency Board (DC2 Outage: 2/3 Nodes UP)</span>
-            <span class="discovery-board-sub">Solve Steps 2&ndash;8 above to unlock every tile</span>
+            <span class="discovery-board-sub">Test all 7 Write CLs in the playground above (or click any tile to jump to it)</span>
           </div>
           <div class="discovery-grid">
             <div class="disc-tile" data-tile="w-any"><div class="cl-name">ANY</div><span class="cl-state">Locked ?</span></div>
@@ -1938,7 +1736,7 @@ EXIT;</code></pre>
         </div>
 
         <div class="callout note">
-          <span class="callout-title">Leave cassandra3 stopped for Activity 4 Steps 1&ndash;5</span>
+          <span class="callout-title">Leave cassandra3 stopped as you start Activity 4</span>
           Keep <code>cassandra3</code> stopped as you begin Activity 4 so you can unlock your <strong>Read Consistency Board</strong> under the same outage condition.
         </div>
       </section>
@@ -1952,41 +1750,6 @@ EXIT;</code></pre>
           and lightweight <strong>digest (hash) requests</strong> to the remaining replicas needed to satisfy the read CL.
           If digests mismatch, the coordinator fetches full data from all queried replicas, merges using Last-Write-Wins timestamps, and triggers a synchronous <strong>Read Repair</strong>.
         </p>
-
-        <!-- Interactive R + W > N Simulator -->
-        <div class="rw-simulator" id="rw-simulator">
-          <p class="rw-sim-title">Interactive Playground: Tunable Consistency (<code>R + W &gt; N</code>, where <code>N = 3</code>)</p>
-          <p class="rw-sim-sub">Click any Write CL and Read CL below to see whether the replica sets are guaranteed to overlap for Strong Consistency.</p>
-          <div class="rw-controls">
-            <div class="rw-group">
-              <div class="rw-group-label">Write Consistency (W)</div>
-              <div class="rw-btn-row" data-axis="w">
-                <button type="button" class="rw-btn" data-val="1">ONE (1)</button>
-                <button type="button" class="rw-btn active" data-val="2">QUORUM (2)</button>
-                <button type="button" class="rw-btn" data-val="3">ALL (3)</button>
-              </div>
-            </div>
-            <div class="rw-group">
-              <div class="rw-group-label">Read Consistency (R)</div>
-              <div class="rw-btn-row" data-axis="r">
-                <button type="button" class="rw-btn" data-val="1">ONE (1)</button>
-                <button type="button" class="rw-btn active" data-val="2">QUORUM (2)</button>
-                <button type="button" class="rw-btn" data-val="3">ALL (3)</button>
-              </div>
-            </div>
-          </div>
-          <div class="rw-result-panel">
-            <div class="rw-nodes" id="rw-nodes">
-              <div class="rw-node write-only">cassandra1<span class="rw-tag">Write</span></div>
-              <div class="rw-node overlap">cassandra2<span class="rw-tag">Write + Read (Overlap!)</span></div>
-              <div class="rw-node read-only">cassandra3<span class="rw-tag">Read</span></div>
-            </div>
-            <div class="rw-verdict">
-              <div class="rw-eq-live" id="rw-eq-live">W(2) + R(2) = 4 &gt; N(3)</div>
-              <span class="rw-verdict-pill strong" id="rw-verdict-pill">STRONG CONSISTENCY</span>
-            </div>
-          </div>
-        </div>
 
         <div class="callout note">
           <span class="callout-title">Note &mdash; Write-Only Consistency Levels</span>
@@ -2002,288 +1765,57 @@ EXIT;</code></pre>
           <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
         </div>
 
-        <!-- Step 1: Read ONE -->
+        <!-- Unified Read Consistency Playground -->
         <div class="step-header">
           <input class="step-check" type="checkbox" id="step-4-1" />
-          <h3><label for="step-4-1">Step 1: Test Read with CONSISTENCY ONE</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CONSISTENCY ONE;
-SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';</code></pre>
-        </div>
-        <div class="challenge-card" data-key="r-one" data-expected="pass" data-reason="a">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Read ONE <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this read?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why:</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Needs only the closest 1 replica to respond; 2 replicas are UP in DC1.</button>
-              <button type="button" class="reason-chip" data-reason="b">Always reads a digest from all 3 nodes first.</button>
-              <button type="button" class="reason-chip" data-reason="c">Fails whenever any replica in DC2 is unreachable.</button>
-            </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="CONSISTENCY ONE only queries the fastest single replica. Because two replicas are UP in DC1, the read succeeds immediately with lowest latency."></div>
+          <h3><label for="step-4-1">Step 1: Test All 6 Read Consistency Scenarios in the Interactive Playground</label></h3>
         </div>
 
-        <!-- Step 2: Read LOCAL_ONE -->
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-4-2" />
-          <h3><label for="step-4-2">Step 2: Test Read with CONSISTENCY LOCAL_ONE</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
+        <div class="cl-playground" id="read-playground">
+          <div class="cl-pg-head">
+            <span class="cl-pg-title">Interactive Read Consistency Playground (Pick CL &rarr; Run CQL &rarr; Verify)</span>
+            <span class="xp-pill" id="rp-progress">0 / 6 Unlocked</span>
           </div>
-          <pre><code>CONSISTENCY LOCAL_ONE;
-SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';</code></pre>
-        </div>
-        <div class="challenge-card" data-key="r-lone" data-expected="pass" data-reason="b">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Read LOCAL_ONE <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this read?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why:</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Failed because LOCAL_ONE requires both datacenters to be online.</button>
-              <button type="button" class="reason-chip" data-reason="b">Needs 1 replica inside DC1 only; avoids cross-DC traffic completely.</button>
-              <button type="button" class="reason-chip" data-reason="c">Reads directly from the coordinator's hints folder.</button>
-            </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="LOCAL_ONE guarantees the read stays strictly inside the local datacenter (DC1), succeeding as long as at least 1 local replica is UP."></div>
-        </div>
 
-        <!-- Step 3: Read QUORUM -->
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-4-3" />
-          <h3><label for="step-4-3">Step 3: Test Read with CONSISTENCY QUORUM</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CONSISTENCY QUORUM;
-SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';</code></pre>
-        </div>
-        <div class="challenge-card" data-key="r-quorum" data-expected="pass" data-reason="c">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Read QUORUM <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this read?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why (total RF = 3):</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Failed because QUORUM needs 3 responses.</button>
-              <button type="button" class="reason-chip" data-reason="b">Passed because QUORUM only checks 1 replica.</button>
-              <button type="button" class="reason-chip" data-reason="c">Needs &lfloor;3/2&rfloor; + 1 = 2 replicas (1 data read + 1 digest read); 2 nodes are UP.</button>
-            </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="Global QUORUM requires 2 of 3 replicas: 1 full data read + 1 digest check. Both DC1 replicas are UP, so the read succeeds and guarantees strong consistency when paired with QUORUM writes."></div>
-        </div>
+          <div class="cl-tab-bar" id="rp-tabs" role="tablist" aria-label="Read consistency levels"></div>
 
-        <!-- Step 4: Read LOCAL_QUORUM -->
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-4-4" />
-          <h3><label for="step-4-4">Step 4: Test Read with CONSISTENCY LOCAL_QUORUM</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CONSISTENCY LOCAL_QUORUM;
-SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';</code></pre>
-        </div>
-        <div class="challenge-card" data-key="r-lquorum" data-expected="pass" data-reason="a">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Read LOCAL_QUORUM <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
+          <div class="code-block">
+            <div class="code-toolbar">
+              <span id="rp-code-lang">cql &mdash; run in cqlsh on cassandra1</span>
+              <button class="copy-btn" type="button">Copy</button>
             </div>
+            <pre><code id="rp-cql"></code></pre>
           </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this read?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why (DC1 RF = 2):</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Needs &lfloor;2/2&rfloor; + 1 = 2 replicas in DC1; both DC1 replicas are UP and isolated from DC2.</button>
-              <button type="button" class="reason-chip" data-reason="b">Failed because DC2 is down.</button>
-              <button type="button" class="reason-chip" data-reason="c">Needs only 1 replica in DC1.</button>
-            </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="LOCAL_QUORUM requires a majority inside DC1 only (2 of 2 replicas). Both DC1 nodes are UP, keeping reads strongly consistent and completely insulated from the DC2 outage."></div>
-        </div>
 
-        <!-- Step 5: Read ALL (DC2 down) -->
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-4-5" />
-          <h3><label for="step-4-5">Step 5: Test Read with CONSISTENCY ALL and exit cqlsh</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CONSISTENCY ALL;
-SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';
-
-EXIT;</code></pre>
-        </div>
-        <div class="challenge-card" data-key="r-all-down" data-expected="fail" data-reason="b">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; Read ALL (DC2 Down) <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot down">DC2: cassandra3</span>
+          <div class="challenge-card" id="rp-card">
+            <div class="challenge-top">
+              <span class="challenge-badge"><span id="rp-title">Read ONE</span> <span class="xp-pill" id="rp-xp">+10 XP</span></span>
+              <div class="node-status-strip" id="rp-nodes"></div>
             </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. What happened when you ran this read?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            <div class="challenge-row">
+              <span class="challenge-label" id="rp-q1">1. What happened when you ran this read?</span>
+              <div class="outcome-buttons" id="rp-outcomes">
+                <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+                <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+              </div>
             </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. Pick the reason why:</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Passed because DC1 had 2 matching copies.</button>
-              <button type="button" class="reason-chip" data-reason="b">Failed (Unavailable): ALL requires responses from all N = 3 replicas, but cassandra3 is DOWN.</button>
-              <button type="button" class="reason-chip" data-reason="c">Failed because w-lquorum was never persisted to disk.</button>
+            <div class="challenge-row">
+              <span class="challenge-label" id="rp-q2">2. Select the explanation for why it passed or failed:</span>
+              <div class="reason-chips" id="rp-reasons"></div>
             </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="CONSISTENCY ALL demands responses from every replica (all 3 nodes across DC1 and DC2). Even a single stopped node causes ALL reads to fail with Unavailable."></div>
-        </div>
-
-        <!-- Step 6: Restart cassandra3 & Recovery -->
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-4-6" />
-          <h3><label for="step-4-6">Step 6: Restart cassandra3, verify Hinted Handoff, and re-test CONSISTENCY ALL</label></h3>
-        </div>
-        <p>Bring <code>cassandra3</code> back online and wait ~45 seconds until <code>nodetool status</code> shows all 3 nodes as <code>UN</code>:</p>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker start cassandra3
-docker exec -it cassandra1 nodetool status</code></pre>
-        </div>
-
-        <p>Now read <code>w-lquorum</code> directly from <code>cassandra3</code> (<code>DC2</code>) and re-run the <code>CONSISTENCY ALL</code> read from <code>cassandra1</code>:</p>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker exec -it cassandra3 cqlsh -e "CONSISTENCY LOCAL_ONE; SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';"
-docker exec -it cassandra1 cqlsh -e "CONSISTENCY ALL; SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';"</code></pre>
-        </div>
-        <div class="challenge-card" data-key="r-all-up" data-expected="pass" data-reason="c">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Challenge &mdash; DC2 Recovery &amp; Read ALL <span class="xp-pill">+10 XP</span></span>
-            <div class="node-status-strip">
-              <span class="node-dot up">DC1: cassandra1</span>
-              <span class="node-dot up">DC1: cassandra2</span>
-              <span class="node-dot up">DC2: cassandra3</span>
+            <div class="challenge-actions">
+              <button type="button" class="btn btn-sm btn-primary" id="rp-verify">Verify &amp; Unlock (+10 XP)</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="rp-next">Next CL &rarr;</button>
             </div>
+            <div class="challenge-feedback" id="rp-feedback"></div>
           </div>
-          <div class="challenge-row">
-            <span class="challenge-label">1. Did both reads succeed after cassandra3 rejoined as UN?</span>
-            <div class="outcome-buttons">
-              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
-              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
-            </div>
-          </div>
-          <div class="challenge-row">
-            <span class="challenge-label">2. How did cassandra3 get the w-lquorum row written while it was down?</span>
-            <div class="reason-chips">
-              <button type="button" class="reason-chip" data-reason="a">Docker Compose copied the volume automatically.</button>
-              <button type="button" class="reason-chip" data-reason="b">Gossip streamed the full table inside heartbeat packets.</button>
-              <button type="button" class="reason-chip" data-reason="c">Hinted Handoff: cassandra1 stored a hint while DC2 was down and replayed it on recovery.</button>
-            </div>
-          </div>
-          <div class="challenge-actions">
-            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
-          </div>
-          <div class="challenge-feedback" data-explanation="All 3 replicas are now UN so CONSISTENCY ALL succeeds. cassandra3 automatically received w-lquorum via Hinted Handoff (within max_hint_window = 3h)."></div>
         </div>
 
         <!-- Live Auto-Unlocking Read Consistency Board -->
         <div class="discovery-board" aria-live="polite">
           <div class="discovery-board-head">
             <span class="discovery-board-title">Your Discovered Read Consistency Board</span>
-            <span class="discovery-board-sub">Solve Steps 1&ndash;6 above to unlock every tile</span>
+            <span class="discovery-board-sub">Test all 6 Read scenarios in the playground above (or click any tile to jump to it)</span>
           </div>
           <div class="discovery-grid">
             <div class="disc-tile" data-tile="r-one"><div class="cl-name">ONE</div><span class="cl-state">Locked ?</span></div>
@@ -2297,7 +1829,7 @@ docker exec -it cassandra1 cqlsh -e "CONSISTENCY ALL; SELECT * FROM lab3_network
 
         <div class="step-header">
           <input class="step-check" type="checkbox" id="step-4-7" />
-          <h3><label for="step-4-7">Step 7: Trace replica read coordination with TRACING ON</label></h3>
+          <h3><label for="step-4-7">Step 2: Trace replica read coordination with TRACING ON</label></h3>
         </div>
         <p>
           Enable query tracing in <code>cqlsh</code> and execute a read at <code>CONSISTENCY ALL</code> to inspect how the coordinator
@@ -2503,14 +2035,177 @@ docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab3_network;"</cod
     stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
     updateProgress();
 
-    // Gamified Quick Challenges + Live Discovery Boards
-    const STORAGE_KEY = "cassandra_lab3_challenges_v2";
-    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
+    // Gamified Unified Write & Read Consistency Playgrounds + Discovery Boards
+    const STORAGE_KEY = "cassandra_lab3_challenges_v3";
     const obsProgressBar = document.getElementById("obs-progress-bar");
     const obsProgressText = document.getElementById("obs-progress-text");
     const xpTotalEl = document.getElementById("xp-total");
     const streakEl = document.getElementById("streak-count");
     const clearBtn = document.getElementById("clear-notes-btn");
+
+    const writeChallenges = [
+      {
+        key: "w-any", label: "ANY", title: "Write ANY", lang: "cql ? run in cqlsh on cassandra1",
+        cql: "CONSISTENCY ANY;\nINSERT INTO lab3_network.orders (order_id, customer, status)\nVALUES ('w-any', 'User1', 'CL_ANY');",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "pass", reason: "a",
+        chips: [
+          { r: "a", text: "Needs only 1 replica ACK (or even a coordinator hint); 2 nodes are UP." },
+          { r: "b", text: "Requires at least 1 replica in every datacenter." },
+          { r: "c", text: "Writes skip DC1 whenever DC2 is unavailable." }
+        ],
+        explanation: "CONSISTENCY ANY (write-only) provides maximum availability: it succeeds if even a single replica ACKs or if the coordinator writes a hint on disk. Both DC1 replicas are UP and a hint is saved for cassandra3."
+      },
+      {
+        key: "w-one", label: "ONE", title: "Write ONE", lang: "cql ? run in cqlsh on cassandra1",
+        cql: "CONSISTENCY ONE;\nINSERT INTO lab3_network.orders (order_id, customer, status)\nVALUES ('w-one', 'User2', 'CL_ONE');",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "pass", reason: "b",
+        chips: [
+          { r: "a", text: "Failed because DC2 only has 1 node and it is stopped." },
+          { r: "b", text: "Needs just 1 live replica ACK anywhere in the cluster; 2 replicas are UP." },
+          { r: "c", text: "Succeeded only because cassandra1 is the seed node." }
+        ],
+        explanation: "CONSISTENCY ONE requires only 1 live replica acknowledgment anywhere in the cluster (unlike ANY, a hint alone is not enough). With 2 replicas UP in DC1, ONE succeeds immediately."
+      },
+      {
+        key: "w-lone", label: "LOCAL_ONE", title: "Write LOCAL_ONE", lang: "cql ? run in cqlsh on cassandra1",
+        cql: "CONSISTENCY LOCAL_ONE;\nINSERT INTO lab3_network.orders (order_id, customer, status)\nVALUES ('w-lone', 'User3', 'CL_LOCAL_ONE');",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "pass", reason: "c",
+        chips: [
+          { r: "a", text: "Failed because LOCAL_ONE checks 1 node per datacenter." },
+          { r: "b", text: "Succeeded because cassandra1 temporarily moved cassandra3 into DC1." },
+          { r: "c", text: "Needs 1 replica ACK inside the coordinator's local DC (DC1); 2 DC1 nodes are UP." }
+        ],
+        explanation: "LOCAL_ONE only waits for 1 replica in the coordinator's local datacenter (DC1), avoiding remote WAN round-trips and isolating DC1 writes from the DC2 outage."
+      },
+      {
+        key: "w-quorum", label: "QUORUM", title: "Write QUORUM", lang: "cql ? run in cqlsh on cassandra1",
+        cql: "CONSISTENCY QUORUM;\nINSERT INTO lab3_network.orders (order_id, customer, status)\nVALUES ('w-quorum', 'User4', 'CL_QUORUM');",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "pass", reason: "a",
+        chips: [
+          { r: "a", text: "Global QUORUM = &lfloor;3/2&rfloor; + 1 = 2 replicas; 2 replicas are UP in DC1." },
+          { r: "b", text: "Global QUORUM requires all 3 nodes to be online." },
+          { r: "c", text: "QUORUM ignores RF and always needs just 1 node." }
+        ],
+        explanation: "With total N = 3 (DC1: 2 + DC2: 1), global QUORUM requires floor(3/2) + 1 = 2 replicas across the cluster. Because cassandra1 and cassandra2 are both UP (2 >= 2), QUORUM succeeds."
+      },
+      {
+        key: "w-lquorum", label: "LOCAL_QUORUM", title: "Write LOCAL_QUORUM", lang: "cql ? run in cqlsh on cassandra1",
+        cql: "CONSISTENCY LOCAL_QUORUM;\nINSERT INTO lab3_network.orders (order_id, customer, status)\nVALUES ('w-lquorum', 'User5', 'CL_LOCAL_QUORUM');",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "pass", reason: "b",
+        chips: [
+          { r: "a", text: "Failed because DC2 cannot form a local quorum." },
+          { r: "b", text: "Needs &lfloor;2/2&rfloor; + 1 = 2 replicas in DC1 only; both DC1 nodes are UP (+ hint for DC2)." },
+          { r: "c", text: "Needs only 1 replica in DC1." }
+        ],
+        explanation: "LOCAL_QUORUM only enforces a majority inside the coordinator's local datacenter (floor(2/2) + 1 = 2 in DC1). Both DC1 nodes ACK and cassandra1 stores a hint for cassandra3."
+      },
+      {
+        key: "w-equorum", label: "EACH_QUORUM", title: "Write EACH_QUORUM", lang: "cql ? run in cqlsh on cassandra1",
+        cql: "CONSISTENCY EACH_QUORUM;\nINSERT INTO lab3_network.orders (order_id, customer, status)\nVALUES ('w-equorum', 'User6', 'CL_EACH_QUORUM');",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "fail", reason: "c",
+        chips: [
+          { r: "a", text: "Passed because DC1 satisfied its quorum." },
+          { r: "b", text: "Failed because EACH_QUORUM is read-only." },
+          { r: "c", text: "Failed (Unavailable): needs quorum in EVERY DC (DC1=2 AND DC2=1), but DC2 has 0 UP." }
+        ],
+        explanation: "EACH_QUORUM (write-only) requires a quorum inside every datacenter: 2 in DC1 AND 1 in DC2. With cassandra3 down, DC2 has 0/1 replicas available so Cassandra rejects the write with Unavailable."
+      },
+      {
+        key: "w-all", label: "ALL", title: "Write ALL", lang: "cql ? run in cqlsh on cassandra1",
+        cql: "CONSISTENCY ALL;\nINSERT INTO lab3_network.orders (order_id, customer, status)\nVALUES ('w-all', 'User7', 'CL_ALL');",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "fail", reason: "a",
+        chips: [
+          { r: "a", text: "Failed (Unavailable): needs all N = 3 replicas to ACK, but only 2 are UP." },
+          { r: "b", text: "Passed because Hinted Handoff counts as the 3rd ACK for ALL." },
+          { r: "c", text: "Failed because ALL only works with SimpleStrategy." }
+        ],
+        explanation: "CONSISTENCY ALL demands ACKs from all N = 3 replicas across DC1 and DC2. Hints do not satisfy ALL, giving it maximum consistency but zero fault tolerance."
+      }
+    ];
+
+    const readChallenges = [
+      {
+        key: "r-one", label: "ONE", title: "Read ONE", lang: "cql ? run in cqlsh on cassandra1",
+        cql: "CONSISTENCY ONE;\nSELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "pass", reason: "a",
+        chips: [
+          { r: "a", text: "Needs only the closest 1 replica to respond; 2 replicas are UP in DC1." },
+          { r: "b", text: "Always reads a digest from all 3 nodes first." },
+          { r: "c", text: "Fails whenever any replica in DC2 is unreachable." }
+        ],
+        explanation: "CONSISTENCY ONE only queries the fastest single replica. Because two replicas are UP in DC1, the read succeeds immediately with lowest latency."
+      },
+      {
+        key: "r-lone", label: "LOCAL_ONE", title: "Read LOCAL_ONE", lang: "cql ? run in cqlsh on cassandra1",
+        cql: "CONSISTENCY LOCAL_ONE;\nSELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "pass", reason: "b",
+        chips: [
+          { r: "a", text: "Failed because LOCAL_ONE requires both datacenters to be online." },
+          { r: "b", text: "Needs 1 replica inside DC1 only; avoids cross-DC traffic completely." },
+          { r: "c", text: "Reads directly from the coordinator's hints folder." }
+        ],
+        explanation: "LOCAL_ONE guarantees the read stays strictly inside the local datacenter (DC1), succeeding as long as at least 1 local replica is UP."
+      },
+      {
+        key: "r-quorum", label: "QUORUM", title: "Read QUORUM", lang: "cql ? run in cqlsh on cassandra1",
+        cql: "CONSISTENCY QUORUM;\nSELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "pass", reason: "c",
+        chips: [
+          { r: "a", text: "Failed because QUORUM needs 3 responses." },
+          { r: "b", text: "Passed because QUORUM only checks 1 replica." },
+          { r: "c", text: "Needs &lfloor;3/2&rfloor; + 1 = 2 replicas (1 data read + 1 digest read); 2 nodes are UP." }
+        ],
+        explanation: "Global QUORUM requires 2 of 3 replicas: 1 full data read + 1 digest check. Both DC1 replicas are UP, so the read succeeds and guarantees strong consistency when paired with QUORUM writes."
+      },
+      {
+        key: "r-lquorum", label: "LOCAL_QUORUM", title: "Read LOCAL_QUORUM", lang: "cql ? run in cqlsh on cassandra1",
+        cql: "CONSISTENCY LOCAL_QUORUM;\nSELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "pass", reason: "a",
+        chips: [
+          { r: "a", text: "Needs &lfloor;2/2&rfloor; + 1 = 2 replicas in DC1; both DC1 replicas are UP and isolated from DC2." },
+          { r: "b", text: "Failed because DC2 is down." },
+          { r: "c", text: "Needs only 1 replica in DC1." }
+        ],
+        explanation: "LOCAL_QUORUM requires a majority inside DC1 only (2 of 2 replicas). Both DC1 nodes are UP, keeping reads strongly consistent and completely insulated from the DC2 outage."
+      },
+      {
+        key: "r-all-down", label: "ALL (DC2 Down)", title: "Read ALL (DC2 Down)", lang: "cql ? run in cqlsh on cassandra1, then EXIT;",
+        cql: "CONSISTENCY ALL;\nSELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';\nEXIT;",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: false }],
+        expected: "fail", reason: "b",
+        chips: [
+          { r: "a", text: "Passed because DC1 had 2 matching copies." },
+          { r: "b", text: "Failed (Unavailable): ALL requires responses from all N = 3 replicas, but cassandra3 is DOWN." },
+          { r: "c", text: "Failed because w-lquorum was never persisted to disk." }
+        ],
+        explanation: "CONSISTENCY ALL demands responses from every replica (all 3 nodes across DC1 and DC2). Even a single stopped node causes ALL reads to fail with Unavailable."
+      },
+      {
+        key: "r-all-up", label: "ALL (All UP + Hints)", title: "Restart cassandra3 & Read ALL", lang: "bash / powershell ? restart cassandra3, wait ~30s for UN, then read",
+        cql: "docker start cassandra3\ndocker exec cassandra1 nodetool status\ndocker exec cassandra3 cqlsh -e \"CONSISTENCY LOCAL_ONE; SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';\"\ndocker exec cassandra1 cqlsh -e \"CONSISTENCY ALL; SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';\"",
+        nodes: [{ name: "DC1: cassandra1", up: true }, { name: "DC1: cassandra2", up: true }, { name: "DC2: cassandra3", up: true }],
+        expected: "pass", reason: "c",
+        chips: [
+          { r: "a", text: "Docker Compose copied the volume automatically." },
+          { r: "b", text: "Gossip streamed the full table inside heartbeat packets." },
+          { r: "c", text: "Hinted Handoff: cassandra1 stored a hint while DC2 was down and replayed it on recovery." }
+        ],
+        explanation: "All 3 replicas are now UN so CONSISTENCY ALL succeeds. cassandra3 automatically received w-lquorum via Hinted Handoff (within max_hint_window = 3h)."
+      }
+    ];
+
+    const totalChallenges = writeChallenges.length + readChallenges.length;
 
     function loadState() {
       try {
@@ -2547,40 +2242,103 @@ docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab3_network;"</cod
 
     function updateHud() {
       const solvedCount = Object.keys(labState.solved).length;
-      const total = challengeCards.length;
-      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
+      const pct = totalChallenges ? Math.round((solvedCount / totalChallenges) * 100) : 0;
       obsProgressBar.style.width = pct + "%";
-      obsProgressText.textContent = `${solvedCount} / ${total}`;
+      obsProgressText.textContent = `${solvedCount} / ${totalChallenges}`;
       xpTotalEl.textContent = `${solvedCount * 10} XP`;
       streakEl.textContent = `${labState.streak || 0}`;
     }
 
-    function checkCorrespondingStep(card) {
-      let prev = card.previousElementSibling;
-      while (prev && !prev.classList.contains("step-header")) {
-        prev = prev.previousElementSibling;
-      }
-      if (prev) {
-        const stepCb = prev.querySelector(".step-check");
-        if (stepCb && !stepCb.checked) {
-          stepCb.checked = true;
-          updateProgress();
-        }
-      }
-    }
+    function mountConsistencyPlayground(cfg) {
+      const tabsEl = document.getElementById(cfg.prefix + "-tabs");
+      const progressEl = document.getElementById(cfg.prefix + "-progress");
+      const langEl = document.getElementById(cfg.prefix + "-code-lang");
+      const cqlEl = document.getElementById(cfg.prefix + "-cql");
+      const cardEl = document.getElementById(cfg.prefix + "-card");
+      const titleEl = document.getElementById(cfg.prefix + "-title");
+      const xpEl = document.getElementById(cfg.prefix + "-xp");
+      const nodesEl = document.getElementById(cfg.prefix + "-nodes");
+      const outcomeBtns = Array.from(document.querySelectorAll(`#${cfg.prefix}-outcomes .outcome-btn`));
+      const reasonsEl = document.getElementById(cfg.prefix + "-reasons");
+      const verifyBtn = document.getElementById(cfg.prefix + "-verify");
+      const nextBtn = document.getElementById(cfg.prefix + "-next");
+      const feedbackEl = document.getElementById(cfg.prefix + "-feedback");
 
-    challengeCards.forEach((card) => {
-      const key = card.dataset.key;
-      const expectedOutcome = card.dataset.expected;
-      const expectedReason = card.dataset.reason;
-      const outcomeBtns = Array.from(card.querySelectorAll(".outcome-btn"));
-      const reasonBtns = Array.from(card.querySelectorAll(".reason-chip"));
-      const verifyBtn = card.querySelector(".verify-btn");
-      const feedback = card.querySelector(".challenge-feedback");
-      const xpPill = card.querySelector(".xp-pill");
-
+      let currentIdx = 0;
       let chosenOutcome = null;
       let chosenReason = null;
+
+      function updateGroupProgress() {
+        const done = cfg.items.filter((it) => labState.solved[it.key]).length;
+        progressEl.textContent = `${done} / ${cfg.items.length} Unlocked`;
+        if (done === cfg.items.length) {
+          const stepCb = document.getElementById(cfg.stepId);
+          if (stepCb && !stepCb.checked) {
+            stepCb.checked = true;
+            updateProgress();
+          }
+        }
+      }
+
+      function renderTabs() {
+        tabsEl.innerHTML = cfg.items.map((it, i) => {
+          const isSolved = Boolean(labState.solved[it.key]);
+          const solvedCls = isSolved ? (it.expected === "pass" ? " solved-pass" : " solved-fail") : "";
+          const mark = isSolved ? " &#10003;" : "";
+          return `<button type="button" class="cl-tab${i === currentIdx ? " active" : ""}${solvedCls}" data-i="${i}">${it.label}${mark}</button>`;
+        }).join("");
+        tabsEl.querySelectorAll(".cl-tab").forEach((b) => {
+          b.addEventListener("click", () => {
+            currentIdx = Number(b.dataset.i);
+            renderCurrent();
+          });
+        });
+      }
+
+      function renderCurrent() {
+        const item = cfg.items[currentIdx];
+        const isSolved = Boolean(labState.solved[item.key]);
+        chosenOutcome = isSolved ? item.expected : null;
+        chosenReason = isSolved ? item.reason : null;
+
+        renderTabs();
+        langEl.textContent = item.lang;
+        cqlEl.textContent = item.cql;
+        titleEl.textContent = item.title;
+        nodesEl.innerHTML = item.nodes.map((n) =>
+          `<span class="node-dot ${n.up ? "up" : "down"}">${n.name}</span>`
+        ).join("");
+
+        outcomeBtns.forEach((b) => {
+          b.classList.toggle("selected", b.dataset.outcome === chosenOutcome);
+        });
+
+        reasonsEl.innerHTML = item.chips.map((c) =>
+          `<button type="button" class="reason-chip${c.r === chosenReason ? " selected" : ""}" data-reason="${c.r}">${c.text}</button>`
+        ).join("");
+
+        reasonsEl.querySelectorAll(".reason-chip").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            reasonsEl.querySelectorAll(".reason-chip").forEach((x) => x.classList.remove("selected"));
+            chip.classList.add("selected");
+            chosenReason = chip.dataset.reason;
+          });
+        });
+
+        cardEl.classList.toggle("solved", isSolved);
+        xpEl.textContent = isSolved ? "Solved +10 XP" : "+10 XP";
+        verifyBtn.textContent = isSolved ? "Unlocked" : "Verify & Unlock (+10 XP)";
+
+        if (isSolved) {
+          feedbackEl.className = "challenge-feedback correct";
+          feedbackEl.innerHTML = `<strong>Nailed it! (+10 XP)</strong> ${item.explanation}`;
+        } else {
+          feedbackEl.className = "challenge-feedback";
+          feedbackEl.textContent = "";
+        }
+
+        updateGroupProgress();
+      }
 
       outcomeBtns.forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -2590,64 +2348,69 @@ docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab3_network;"</cod
         });
       });
 
-      reasonBtns.forEach((btn) => {
-        btn.addEventListener("click", () => {
-          reasonBtns.forEach((b) => b.classList.remove("selected"));
-          btn.classList.add("selected");
-          chosenReason = btn.dataset.reason;
-        });
-      });
-
-      function markSolved(showBanner) {
-        card.classList.add("solved");
-        xpPill.textContent = "Solved +10 XP";
-        verifyBtn.textContent = "Unlocked";
-        unlockTile(key, expectedOutcome);
-        checkCorrespondingStep(card);
-        if (showBanner) {
-          feedback.className = "challenge-feedback correct";
-          feedback.innerHTML = `<strong>Nailed it! (+10 XP)</strong> ${feedback.dataset.explanation}`;
-        }
-      }
-
-      // Restore solved state if saved
-      if (labState.solved[key]) {
-        const outMatch = outcomeBtns.find((b) => b.dataset.outcome === expectedOutcome);
-        const rsnMatch = reasonBtns.find((b) => b.dataset.reason === expectedReason);
-        if (outMatch) { outMatch.classList.add("selected"); chosenOutcome = expectedOutcome; }
-        if (rsnMatch) { rsnMatch.classList.add("selected"); chosenReason = expectedReason; }
-        markSolved(true);
-      }
-
       verifyBtn.addEventListener("click", () => {
+        const item = cfg.items[currentIdx];
         if (!chosenOutcome || !chosenReason) {
-          feedback.className = "challenge-feedback warn";
-          feedback.innerHTML = "<strong>Pick both!</strong> Click <em>Passed</em> or <em>Failed</em> and select a reason chip first.";
+          feedbackEl.className = "challenge-feedback warn";
+          feedbackEl.innerHTML = "<strong>Pick both!</strong> Select <em>Passed</em> or <em>Failed</em> and choose the matching explanation first.";
           return;
         }
-
-        if (chosenOutcome === expectedOutcome && chosenReason === expectedReason) {
-          if (!labState.solved[key]) {
-            labState.solved[key] = true;
+        if (chosenOutcome === item.expected && chosenReason === item.reason) {
+          if (!labState.solved[item.key]) {
+            labState.solved[item.key] = true;
             labState.streak = (labState.streak || 0) + 1;
             saveState(labState);
           }
-          markSolved(true);
+          unlockTile(item.key, item.expected);
+          renderCurrent();
           updateHud();
         } else {
           labState.streak = 0;
           saveState(labState);
           updateHud();
-          feedback.className = "challenge-feedback incorrect";
-          if (chosenOutcome !== expectedOutcome) {
-            feedback.innerHTML =
-              "<strong>Not quite on the outcome!</strong> Check your terminal output and compare the number of UP nodes against what this consistency level requires, then try again.";
+          feedbackEl.className = "challenge-feedback incorrect";
+          if (chosenOutcome !== item.expected) {
+            feedbackEl.innerHTML = "<strong>Not quite on the outcome!</strong> Check your <code>cqlsh</code> output and compare UP nodes against what this consistency level requires, then try again.";
           } else {
-            feedback.innerHTML =
-              "<strong>Right outcome, different reason!</strong> Look closely at the replica math for <code>DC1: 2, DC2: 1</code> and pick another reason chip.";
+            feedbackEl.innerHTML = "<strong>Right outcome, different explanation!</strong> Check the replica math for <code>DC1: 2, DC2: 1</code> and pick another reason.";
           }
         }
       });
+
+      nextBtn.addEventListener("click", () => {
+        currentIdx = (currentIdx + 1) % cfg.items.length;
+        renderCurrent();
+      });
+
+      // Allow clicking Discovery Board tiles to jump directly to that CL
+      cfg.items.forEach((it, idx) => {
+        if (labState.solved[it.key]) unlockTile(it.key, it.expected);
+        const tile = document.querySelector(`.disc-tile[data-tile="${it.key}"]`);
+        if (tile) {
+          tile.addEventListener("click", () => {
+            currentIdx = idx;
+            renderCurrent();
+            document.getElementById(cfg.boxId).scrollIntoView({ behavior: "smooth", block: "nearest" });
+          });
+        }
+      });
+
+      renderCurrent();
+      return { reset: () => { currentIdx = 0; renderCurrent(); } };
+    }
+
+    const writePg = mountConsistencyPlayground({
+      prefix: "wp",
+      boxId: "write-playground",
+      stepId: "step-3-2",
+      items: writeChallenges
+    });
+
+    const readPg = mountConsistencyPlayground({
+      prefix: "rp",
+      boxId: "read-playground",
+      stepId: "step-4-1",
+      items: readChallenges
     });
 
     updateHud();
@@ -2661,79 +2424,14 @@ docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab3_network;"</cod
       }
       labState.solved = {};
       labState.streak = 0;
-      challengeCards.forEach((card) => {
-        card.classList.remove("solved");
-        card.querySelectorAll(".outcome-btn, .reason-chip").forEach((b) => b.classList.remove("selected"));
-        card.querySelector(".xp-pill").textContent = "+10 XP";
-        card.querySelector(".verify-btn").textContent = "Verify & Unlock (+10 XP)";
-        const fb = card.querySelector(".challenge-feedback");
-        fb.className = "challenge-feedback";
-        fb.textContent = "";
-        const note = card.querySelector("textarea");
-        if (note) note.value = "";
-      });
       document.querySelectorAll(".disc-tile").forEach((tile) => {
         tile.classList.remove("unlocked-pass", "unlocked-fail");
         tile.querySelector(".cl-state").textContent = "Locked ?";
       });
+      writePg.reset();
+      readPg.reset();
       updateHud();
     });
-
-    // Interactive R + W > N Tunable Consistency Simulator
-    const rwSim = document.getElementById("rw-simulator");
-    if (rwSim) {
-      let wVal = 2;
-      let rVal = 2;
-      const N = 3;
-      const nodeNames = ["cassandra1", "cassandra2", "cassandra3"];
-      const rwNodesEl = document.getElementById("rw-nodes");
-      const rwEqEl = document.getElementById("rw-eq-live");
-      const rwPillEl = document.getElementById("rw-verdict-pill");
-
-      function renderRwSim() {
-        const strong = wVal + rVal > N;
-        // Write set: first wVal nodes; Read set: last rVal nodes (worst-case overlap test!)
-        const html = nodeNames
-          .map((name, i) => {
-            const inWrite = i < wVal;
-            const inRead = i >= N - rVal;
-            let cls = "rw-node";
-            let tag = "Not contacted";
-            if (inWrite && inRead) {
-              cls += " overlap";
-              tag = "Write + Read (Overlap!)";
-            } else if (inWrite) {
-              cls += " write-only";
-              tag = "Write ACK";
-            } else if (inRead) {
-              cls += " read-only";
-              tag = "Read Replica";
-            }
-            return `<div class="${cls}">${name}<span class="rw-tag">${tag}</span></div>`;
-          })
-          .join("");
-        rwNodesEl.innerHTML = html;
-        const sum = wVal + rVal;
-        rwEqEl.textContent = `W(${wVal}) + R(${rVal}) = ${sum} ${strong ? ">" : "\u2264"} N(${N})`;
-        rwPillEl.className = `rw-verdict-pill ${strong ? "strong" : "eventual"}`;
-        rwPillEl.textContent = strong ? "STRONG CONSISTENCY" : "EVENTUAL CONSISTENCY (May Read Stale)";
-      }
-
-      rwSim.querySelectorAll(".rw-btn-row").forEach((row) => {
-        const axis = row.dataset.axis;
-        row.querySelectorAll(".rw-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            row.querySelectorAll(".rw-btn").forEach((b) => b.classList.remove("active"));
-            btn.classList.add("active");
-            if (axis === "w") wVal = Number(btn.dataset.val);
-            else rVal = Number(btn.dataset.val);
-            renderRwSim();
-          });
-        });
-      });
-
-      renderRwSim();
-    }
 
     // Knowledge Check evaluation
     const checkBtn = document.getElementById("check-quiz-btn");

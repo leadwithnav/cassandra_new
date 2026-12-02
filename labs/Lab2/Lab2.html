@@ -1389,25 +1389,13 @@ TokenRange:
           </div>
 
           <!-- Question 4 -->
-          <div class="quiz-item" data-answer="d">
-            <div class="quiz-question">4. When running <code>SELECT user_id, token(user_id) FROM lab2_demo.users;</code> with <code>Murmur3Partitioner</code>, in what order are the partitions returned?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q4" value="a" /> Alphabetical order by <code>user_id</code>.</label>
-              <label class="quiz-option"><input type="radio" name="q4" value="b" /> Insertion timestamp order (oldest first).</label>
-              <label class="quiz-option"><input type="radio" name="q4" value="c" /> Reverse alphabetical order by datacenter name.</label>
-              <label class="quiz-option"><input type="radio" name="q4" value="d" /> Ascending order of the 64-bit signed Murmur3 hash token produced by <code>token(user_id)</code>.</label>
-            </div>
-            <div class="quiz-feedback" data-explanation="Murmur3Partitioner hashes each partition key into a 64-bit signed integer between -2^63 and 2^63 - 1. Unfiltered scans traverse the ring in ascending token order, not key alphabetical order."></div>
-          </div>
-
-          <!-- Question 5 -->
           <div class="quiz-item" data-answer="b">
-            <div class="quiz-question">5. Why does Apache Cassandra 5.0 default to <code>num_tokens: 16</code> (instead of <code>1</code> or the legacy <code>256</code>)?</div>
+            <div class="quiz-question">4. Why does Apache Cassandra 5.0 default to <code>num_tokens: 16</code> (instead of <code>1</code> or the legacy <code>256</code>)?</div>
             <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q5" value="a" /> Because Cassandra 5.0 supports a maximum of 16 nodes per cluster.</label>
-              <label class="quiz-option"><input type="radio" name="q5" value="b" /> It combines balanced data distribution and faster parallel streaming with much lower repair and metadata overhead than 256 vnodes.</label>
-              <label class="quiz-option"><input type="radio" name="q5" value="c" /> Because <code>Murmur3Partitioner</code> can only generate 16 unique tokens per node.</label>
-              <label class="quiz-option"><input type="radio" name="q5" value="d" /> To force all replicas of a partition onto the same rack.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> Because Cassandra 5.0 supports a maximum of 16 nodes per cluster.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> It combines balanced data distribution and faster parallel streaming with much lower repair and metadata overhead than 256 vnodes.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> Because <code>Murmur3Partitioner</code> can only generate 16 unique tokens per node.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="d" /> To force all replicas of a partition onto the same rack.</label>
             </div>
             <div class="quiz-feedback" data-explanation="Setting num_tokens: 16 alongside smart token allocation (allocate_tokens_for_local_replication_factor) achieves even load distribution and parallel streaming while avoiding the repair and ring metadata overhead of 256 vnodes."></div>
           </div>
