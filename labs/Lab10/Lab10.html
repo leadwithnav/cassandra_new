@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lab 10: Essential CQL — CREATE/ALTER, INSERT/UPDATE/DELETE, COPY &amp; WHERE Clause Restrictions</title>
+  <title>Lab 10: Interactive CQL Playground (20 Min) — CREATE/ALTER, Upserts, COPY &amp; WHERE Rules</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -19,14 +19,18 @@
       --teal-soft: #f0fdfa;
       --amber: #b45309;
       --amber-soft: #fffbeb;
-      --purple: #7c3aed;
-      --purple-soft: #f5f3ff;
-      --success: #15803d;
-      --success-bg: #f0fdf4;
       --error: #b91c1c;
       --error-bg: #fef2f2;
       --code-bg: #0f172a;
       --code-text: #e2e8f0;
+      --dark-bg: #0b1120;
+      --dark-card: #111827;
+      --dark-border: #1f2937;
+      --cyan: #22d3ee;
+      --purple: #a78bfa;
+      --emerald: #10b981;
+      --warn-amber: #f59e0b;
+      --danger-red: #ef4444;
       --radius: 12px;
       --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -41,177 +45,150 @@
       font-family: var(--font-sans);
       color: var(--text);
       background: var(--bg);
-      line-height: 1.65;
-      font-size: 15.5px;
+      line-height: 1.6;
+      font-size: 15px;
     }
 
     .page-wrapper {
-      max-width: 1240px;
+      max-width: 1180px;
       margin: 0 auto;
-      padding: 28px 24px 64px;
+      padding: 24px 20px 56px;
       display: grid;
-      grid-template-columns: 270px minmax(0, 1fr);
-      gap: 28px;
+      grid-template-columns: 245px minmax(0, 1fr);
+      gap: 24px;
       align-items: start;
     }
 
     /* Sidebar */
     .sidebar {
       position: sticky;
-      top: 24px;
+      top: 20px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 20px;
+      padding: 18px;
       box-shadow: var(--shadow);
     }
 
     .sidebar-title {
-      font-size: 0.78rem;
+      font-size: 0.74rem;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: var(--text-muted);
       font-weight: 700;
-      margin: 0 0 12px;
+      margin: 0 0 10px;
     }
 
-    .toc-list { list-style: none; padding: 0; margin: 0 0 20px; }
-    .toc-list li { margin-bottom: 4px; }
-
+    .toc-list { list-style: none; padding: 0; margin: 0 0 14px; }
+    .toc-list li { margin-bottom: 3px; }
     .toc-list a {
-      display: block;
-      padding: 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 9px;
       border-radius: 7px;
       color: var(--text-muted);
       text-decoration: none;
-      font-size: 0.88rem;
-      transition: background 0.15s ease, color 0.15s ease;
+      font-size: 0.85rem;
     }
-
     .toc-list a:hover { background: var(--primary-soft); color: var(--primary); }
+    .toc-min { font-family: var(--font-mono); font-size: 0.72rem; color: #94a3b8; }
 
-    .progress-box { border-top: 1px solid var(--border); padding-top: 16px; }
-
-    .progress-label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.82rem;
-      font-weight: 600;
+    .sidebar-note {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      font-size: 0.78rem;
       color: var(--text-muted);
-      margin-bottom: 6px;
+      line-height: 1.45;
     }
-
-    .progress-track {
-      width: 100%;
-      height: 8px;
-      background: var(--border);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .progress-bar {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--primary), var(--teal));
-      border-radius: 999px;
-      transition: width 0.25s ease;
-    }
-
-    .hud-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    .hud-stat {
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 9px;
-      text-align: center;
-    }
-
-    .hud-stat .num {
-      display: block;
-      font-size: 1.02rem;
-      font-weight: 800;
-      color: var(--primary);
-      line-height: 1.2;
-    }
-
-    .hud-stat .lbl {
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-      font-weight: 700;
-    }
-
-    .sidebar-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
-    .sidebar-actions .btn { width: 100%; font-size: 0.8rem; padding: 7px 10px; }
 
     /* Main Content */
     .content { min-width: 0; }
 
     .hero {
-      background: linear-gradient(135deg, #0b1f44 0%, #0f4c81 48%, #0d9488 100%);
+      background: linear-gradient(135deg, #0b1f44 0%, #0f4c81 52%, #0d9488 100%);
       color: #ffffff;
       border-radius: var(--radius);
-      padding: 32px 34px;
-      margin-bottom: 24px;
+      padding: 26px 28px;
+      margin-bottom: 16px;
       box-shadow: var(--shadow);
     }
 
     .hero-eyebrow {
       display: inline-block;
-      font-size: 0.76rem;
+      font-size: 0.73rem;
       text-transform: uppercase;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.09em;
       font-weight: 700;
       background: rgba(255, 255, 255, 0.16);
-      padding: 4px 10px;
+      padding: 3px 10px;
       border-radius: 999px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
-    .hero h1 { margin: 0 0 12px; font-size: 1.82rem; line-height: 1.25; font-weight: 750; }
-    .hero-sub { margin: 0 0 14px; color: #e2e8f0; font-size: 0.96rem; max-width: 78ch; }
+    .hero h1 { margin: 0 0 8px; font-size: 1.65rem; line-height: 1.25; font-weight: 750; }
+    .hero p { margin: 0 0 12px; color: #e2e8f0; font-size: 0.93rem; max-width: 74ch; }
 
-    .meta-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
     .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.84rem;
+      font-size: 0.8rem;
       background: rgba(255, 255, 255, 0.14);
       border: 1px solid rgba(255, 255, 255, 0.24);
-      padding: 5px 12px;
+      padding: 3px 11px;
       border-radius: 999px;
       color: #f8fafc;
     }
 
-    /* Section Cards */
+    /* Sequential Bar */
+    .flow-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+    }
+
+    .flow-step {
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .flow-step:hover { border-color: var(--primary); color: var(--primary); }
+    .flow-arrow { color: #94a3b8; font-weight: 700; }
+
+    /* Cards */
     section.card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 28px 32px;
-      margin-bottom: 22px;
+      padding: 24px 28px;
+      margin-bottom: 20px;
       box-shadow: var(--shadow);
     }
 
     section.card h2 {
       margin: 0 0 14px;
-      font-size: 1.32rem;
+      font-size: 1.24rem;
       color: #0f172a;
       display: flex;
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
       border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
+      padding-bottom: 9px;
     }
 
     .badge-num {
@@ -219,20 +196,20 @@
       align-items: center;
       justify-content: center;
       min-width: 28px;
-      height: 28px;
+      height: 26px;
       padding: 0 8px;
-      border-radius: 8px;
+      border-radius: 7px;
       background: var(--primary-soft);
       color: var(--primary);
-      font-size: 0.86rem;
-      font-weight: 700;
+      font-size: 0.82rem;
+      font-weight: 800;
       flex-shrink: 0;
     }
 
     .time-tag {
       margin-left: auto;
-      font-size: 0.78rem;
-      font-weight: 600;
+      font-size: 0.76rem;
+      font-weight: 700;
       color: var(--teal);
       background: var(--teal-soft);
       border: 1px solid #99f6e4;
@@ -240,50 +217,44 @@
       border-radius: 999px;
     }
 
-    h3 { margin: 22px 0 10px; font-size: 1.06rem; color: #0f172a; }
-    p { margin: 0 0 12px; }
-    ul, ol { margin: 0 0 14px; padding-left: 22px; }
-    li { margin-bottom: 6px; }
+    h3 { margin: 16px 0 8px; font-size: 0.98rem; color: #0f172a; }
+    p { margin: 0 0 10px; }
+    ul { margin: 0 0 12px; padding-left: 20px; }
+    li { margin-bottom: 5px; }
 
     code {
       font-family: var(--font-mono);
-      font-size: 0.87em;
+      font-size: 0.86em;
       background: #f1f5f9;
       color: #0f172a;
-      padding: 2px 6px;
-      border-radius: 5px;
+      padding: 1.5px 5px;
+      border-radius: 4px;
     }
 
-    /* Step Checkbox Headers */
-    .step-header {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin: 22px 0 10px;
-      padding: 8px 12px;
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
+    .problem-box {
+      background: var(--primary-soft);
+      border-left: 4px solid var(--primary);
       border-radius: 8px;
+      padding: 11px 14px;
+      margin-bottom: 14px;
+      font-size: 0.92rem;
     }
 
-    .step-header input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      accent-color: var(--primary);
-      cursor: pointer;
-      flex-shrink: 0;
+    .learn-box {
+      background: var(--teal-soft);
+      border-left: 4px solid var(--teal);
+      border-radius: 8px;
+      padding: 11px 14px;
+      margin-top: 14px;
+      font-size: 0.9rem;
     }
-
-    .step-header h3 { margin: 0; font-size: 1rem; }
-    .step-header label { cursor: pointer; }
 
     /* Code Blocks */
     .code-block {
-      position: relative;
       background: var(--code-bg);
       color: var(--code-text);
       border-radius: 10px;
-      margin: 10px 0 16px;
+      margin: 10px 0 14px;
       overflow: hidden;
       border: 1px solid #1e293b;
     }
@@ -292,9 +263,9 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 7px 14px;
+      padding: 6px 12px;
       background: #1e293b;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       color: #94a3b8;
       font-family: var(--font-mono);
       text-transform: uppercase;
@@ -302,485 +273,471 @@
     }
 
     .copy-btn {
-      background: rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.1);
       color: #e2e8f0;
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 6px;
       padding: 3px 10px;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       font-family: var(--font-sans);
       cursor: pointer;
-      transition: background 0.15s ease;
     }
 
-    .copy-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.2); }
     .copy-btn.copied { background: #15803d; border-color: #15803d; color: #ffffff; }
 
     .code-block pre {
       margin: 0;
-      padding: 14px 16px;
+      padding: 12px 14px;
       overflow-x: auto;
       font-family: var(--font-mono);
-      font-size: 0.85rem;
-      line-height: 1.55;
+      font-size: 0.82rem;
+      line-height: 1.5;
     }
 
     .code-block pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
 
-    /* Callouts */
-    .callout {
-      border-radius: 10px;
-      padding: 14px 16px;
-      margin: 14px 0 18px;
-      border-left: 4px solid var(--primary);
-      background: var(--primary-soft);
-      font-size: 0.93rem;
-    }
-
-    .callout-title { font-weight: 700; display: block; margin-bottom: 4px; color: #0f172a; }
-    .callout.tip { background: var(--teal-soft); border-left-color: var(--teal); }
-    .callout.note { background: var(--amber-soft); border-left-color: #d97706; }
-    .callout.warn { background: var(--error-bg); border-left-color: var(--error); }
-
-    /* Try-It-Yourself Mini Challenge (Details) */
-    .try-box {
-      background: linear-gradient(135deg, #f5f3ff 0%, #edf5ff 100%);
-      border: 1.5px solid #c4b5fd;
-      border-radius: 11px;
-      padding: 15px 18px;
-      margin: 16px 0 18px;
-    }
-
-    .try-title {
-      font-size: 0.8rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--purple);
-      margin-bottom: 6px;
-      display: block;
-    }
-
-    .try-box details {
-      margin-top: 10px;
-      background: #ffffff;
-      border: 1px solid #ddd6fe;
-      border-radius: 8px;
-      padding: 8px 12px;
-    }
-
-    .try-box summary {
-      font-weight: 700;
-      font-size: 0.86rem;
-      color: var(--purple);
-      cursor: pointer;
-    }
-
-    /* Interactive CQL Operation Workbench */
-    .cql-studio {
-      background: #0f172a;
+    /* Interactive Dark Playgrounds */
+    .playground {
+      background: var(--dark-bg);
       color: #e2e8f0;
-      border-radius: 13px;
-      padding: 20px 22px;
-      margin: 16px 0;
-      border: 1px solid #1e293b;
+      border: 1px solid var(--dark-border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin: 12px 0 16px;
     }
 
-    .cs-tabs {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+    .pg-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 16px;
+      margin-bottom: 12px;
     }
 
-    .cs-tab {
-      text-align: left;
-      background: #1e293b;
-      border: 1.5px solid #334155;
-      border-top: 4px solid #475569;
-      border-radius: 9px;
-      padding: 9px 10px;
-      color: #cbd5e1;
-      cursor: pointer;
-      transition: all 0.16s ease;
-    }
+    .pg-title { font-size: 0.88rem; font-weight: 700; color: #ffffff; }
 
-    .cs-tab:hover { border-color: #60a5fa; transform: translateY(-2px); }
-    .cs-tab.active { border-color: #38bdf8; border-top-color: #38bdf8; background: rgba(56, 189, 248, 0.16); color: #ffffff; }
-
-    .cs-tab-tag {
+    .sim-tag {
       font-family: var(--font-mono);
-      font-size: 0.68rem;
-      font-weight: 800;
-      color: #5eead4;
-      display: block;
-      margin-bottom: 3px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      color: var(--cyan);
     }
 
-    .cs-tab-title { font-size: 0.79rem; font-weight: 700; color: #ffffff; line-height: 1.25; }
-
-    .cs-body {
+    .pg-grid {
       display: grid;
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-      gap: 14px;
+      gap: 12px;
       align-items: stretch;
     }
 
-    .cs-card {
-      background: #0b1220;
-      border: 1px solid #1e293b;
-      border-radius: 10px;
-      padding: 15px 16px;
+    .pg-box {
+      background: var(--dark-card);
+      border: 1px solid var(--dark-border);
+      border-radius: 9px;
+      padding: 13px 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
 
-    .cs-lbl {
-      font-size: 0.72rem;
+    .pg-lbl {
+      font-size: 0.7rem;
       text-transform: uppercase;
       letter-spacing: 0.07em;
       font-weight: 800;
       color: #94a3b8;
     }
 
-    .cs-code {
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 10px;
+    }
+
+    .act-btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1.5px solid #334155;
+      border-radius: 7px;
+      padding: 6px 11px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .act-btn:hover { border-color: var(--cyan); color: #ffffff; }
+    .act-btn.active { border-color: var(--cyan); background: rgba(34, 211, 238, 0.16); color: var(--cyan); }
+    .act-btn.ok { border-color: var(--emerald); background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+    .act-btn.bad { border-color: var(--danger-red); background: rgba(239, 68, 68, 0.18); color: #fecaca; }
+
+    .ddl-pre {
       background: #050a14;
       border: 1px solid #1e293b;
       border-radius: 8px;
-      padding: 11px 13px;
+      padding: 10px 12px;
       font-family: var(--font-mono);
       font-size: 0.76rem;
-      line-height: 1.5;
-      color: #7dd3fc;
+      line-height: 1.52;
+      color: #e2e8f0;
       white-space: pre-wrap;
       margin: 0;
     }
 
-    .cs-state-box {
-      border: 1.5px solid #3b82f6;
-      background: rgba(15, 98, 254, 0.08);
-      border-radius: 9px;
-      overflow: hidden;
-    }
+    .pk-c { color: var(--cyan); font-weight: 800; }
+    .ck-c { color: var(--purple); font-weight: 800; }
+    .new-c { color: #6ee7b7; font-weight: 800; }
 
-    .cs-state-head {
-      padding: 6px 11px;
-      background: rgba(15, 98, 254, 0.22);
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      font-weight: 800;
-      color: #ffffff;
-    }
-
-    .cs-state-rows {
-      padding: 8px 11px;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-
-    .cs-row {
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      color: #cbd5e1;
+    .pg-msg {
+      font-size: 0.82rem;
+      padding: 9px 11px;
+      border-radius: 7px;
       background: #0f172a;
-      border: 1px solid #1e293b;
-      border-radius: 6px;
-      padding: 5px 8px;
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .cs-row.tombstone { border-color: #ef4444; background: rgba(239, 68, 68, 0.12); color: #fecaca; }
-    .cs-row.highlight { border-color: #14b8a6; background: rgba(20, 184, 166, 0.12); color: #ccfbf1; }
-    .cs-row .k { color: #c4b5fd; font-weight: 700; }
-    .cs-row .v { color: #5eead4; text-align: right; }
-    .cs-row.tombstone .v { color: #fca5a5; }
-
-    .cs-gotcha {
-      font-size: 0.83rem;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid #92400e;
-      color: #fef3c7;
+      border-left: 3px solid var(--cyan);
+      color: #cbd5e1;
       line-height: 1.45;
     }
 
-    .cs-gotcha code { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+    .pg-msg.ok { border-left-color: var(--emerald); background: rgba(16, 185, 129, 0.12); color: #a7f3d0; }
+    .pg-msg.bad { border-left-color: var(--danger-red); background: rgba(239, 68, 68, 0.14); color: #fecaca; }
+    .pg-msg.warn { border-left-color: var(--warn-amber); background: rgba(245, 158, 11, 0.14); color: #fde68a; }
+    .pg-msg code { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
 
-    /* Interactive WHERE Clause Validator Drill */
-    .qv-widget {
-      background: #f8fafc;
-      border: 1.5px solid #cbd5e1;
-      border-radius: 12px;
-      padding: 18px 20px;
-      margin: 18px 0;
-    }
-
-    .qv-head {
+    /* Live Partition Rows in Activity 2 */
+    .part-rows { display: flex; flex-direction: column; gap: 6px; }
+    .p-row {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 7px 9px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 8px;
+      transition: all 0.2s ease;
     }
 
-    .qv-title { font-weight: 800; color: #0f172a; font-size: 0.96rem; }
-    .qv-schema {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
+    .p-row.fresh { border-color: var(--emerald); background: rgba(16, 185, 129, 0.1); }
+    .p-row.tomb { border-color: var(--danger-red); background: rgba(239, 68, 68, 0.12); color: #fecaca; }
+    .tomb-badge {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(239, 68, 68, 0.25);
+      color: #fecaca;
+      border: 1px solid rgba(239, 68, 68, 0.5);
+    }
+
+    /* Activity 3 CSV Toggle */
+    .toggle-group {
+      display: inline-flex;
       background: #0f172a;
-      color: #7dd3fc;
-      padding: 8px 12px;
+      border: 1px solid #334155;
       border-radius: 8px;
-      margin-bottom: 12px;
+      padding: 3px;
+      gap: 3px;
     }
 
-    .qv-score {
-      font-size: 0.78rem;
+    .toggle-btn {
+      background: transparent;
+      color: #94a3b8;
+      border: none;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.77rem;
       font-weight: 700;
-      background: var(--primary-soft);
-      color: var(--primary);
-      border: 1px solid #bfdbfe;
-      padding: 3px 10px;
-      border-radius: 999px;
+      cursor: pointer;
     }
 
-    .qv-rows { display: flex; flex-direction: column; gap: 8px; }
+    .toggle-btn.active { background: rgba(34, 211, 238, 0.18); color: var(--cyan); }
 
-    .qv-row {
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 9px;
+    /* Activity 4 WHERE Judge */
+    .where-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .w-row {
+      background: var(--dark-card);
+      border: 1.5px solid #334155;
+      border-radius: 8px;
       padding: 10px 12px;
     }
+    .w-row.ok { border-color: var(--emerald); background: rgba(16, 185, 129, 0.09); }
+    .w-row.bad { border-color: var(--danger-red); background: rgba(239, 68, 68, 0.1); }
 
-    .qv-row.ok { border-color: #22c55e; background: #f0fdf4; }
-    .qv-row.bad { border-color: #ef4444; background: #fef2f2; }
-
-    .qv-top {
+    .w-top {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 10px;
       align-items: center;
     }
 
-    .qv-sql { font-family: var(--font-mono); font-size: 0.79rem; font-weight: 700; color: #0f172a; }
-    .qv-btns { display: flex; gap: 6px; flex-wrap: wrap; }
-
-    .qv-btn {
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
-      color: #334155;
-      border-radius: 7px;
-      padding: 5px 10px;
-      font-size: 0.76rem;
+    .w-sql { font-family: var(--font-mono); font-size: 0.77rem; color: #f8fafc; }
+    .w-btns { display: flex; gap: 6px; }
+    .w-btn {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.74rem;
       font-weight: 700;
       cursor: pointer;
     }
+    .w-btn:hover { border-color: var(--cyan); color: #ffffff; }
+    .w-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    .w-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
 
-    .qv-btn:hover { border-color: var(--primary); color: var(--primary); }
-    .qv-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
-    .qv-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
-
-    .qv-why {
+    .w-why {
       display: none;
       margin-top: 7px;
-      font-size: 0.81rem;
-      color: #334155;
       padding-top: 6px;
-      border-top: 1px dashed #cbd5e1;
+      border-top: 1px dashed #334155;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+    .w-row.ok .w-why, .w-row.bad .w-why { display: block; }
+
+    /* Activity 1 ALTER TABLE Student Challenge */
+    .ch-card {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-left: 4px solid var(--amber);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 14px 0;
+      color: #e2e8f0;
     }
 
-    .qv-row.ok .qv-why, .qv-row.bad .qv-why { display: block; }
-
-    /* Tables */
-    .table-wrap { overflow-x: auto; margin: 12px 0 18px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
-    thead th { background: var(--surface-subtle); font-weight: 700; color: #0f172a; border-bottom: 2px solid var(--border); }
-
-    /* Gamified Challenge Cards */
-    .challenge-card {
-      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-      border: 1.5px solid #cbd5e1;
-      border-radius: 12px;
-      padding: 16px 18px;
-      margin: 14px 0 20px;
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    .ch-reqs {
+      margin: 8px 0 10px 18px;
+      padding: 0;
+      font-size: 0.85rem;
+      color: #cbd5e1;
     }
 
-    .challenge-card.solved {
-      border-color: #22c55e;
-      background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
-      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08);
+    .ch-reqs li { margin-bottom: 4px; }
+    .ch-reqs code { background: #1e293b; color: #7dd3fc; border-color: #334155; }
+
+    .ch-textarea {
+      width: 100%;
+      min-height: 86px;
+      background: #111827;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.81rem;
+      line-height: 1.5;
+      resize: vertical;
+      margin-bottom: 10px;
+    }
+    .ch-textarea:focus { outline: 2px solid var(--cyan); border-color: var(--cyan); }
+
+    .ch-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
     }
 
-    .challenge-top {
+    .ch-btn-primary {
+      background: var(--cyan);
+      color: #0b1120;
+      border: 1px solid var(--cyan);
+      border-radius: 7px;
+      padding: 6px 14px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .ch-btn-primary:hover { background: #67e8f9; border-color: #67e8f9; }
+
+    /* Activity 2 Reference Schema, Primary Key & Partition Preview */
+    .ref-schema {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 9px;
+      overflow: hidden;
+      margin: 10px 0 8px;
+    }
+    .ref-schema-bar {
+      background: #1e293b;
+      color: #cbd5e1;
+      padding: 6px 12px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      margin-bottom: 10px;
-      flex-wrap: wrap;
+    }
+    .ref-badge {
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    .ref-schema pre {
+      margin: 0;
+      padding: 12px 14px;
+      color: #e2e8f0;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.5;
+      overflow-x: auto;
+    }
+    .ref-note {
+      font-size: 0.83rem;
+      color: var(--text-muted);
+      margin: 0 0 14px;
     }
 
-    .challenge-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
+    .pk-explain-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin: 8px 0 14px;
+    }
+    .pk-pill-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 11px 14px;
+    }
+    .pk-pill-card.pk { border-left: 4px solid #0891b2; }
+    .pk-pill-card.ck { border-left: 4px solid #7c3aed; }
+    .pk-pill-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      display: block;
+      margin-bottom: 4px;
+    }
+    .pk-pill-val {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: #0f172a;
+      display: block;
+      margin-bottom: 3px;
+    }
+    .pk-pill-desc {
+      font-size: 0.83rem;
+      color: #475569;
+      margin: 0;
+    }
+
+    .ref-part-box {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 14px;
+      margin: 8px 0 16px;
+    }
+    .ref-part-title {
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 0 0 8px;
+    }
+    .ref-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      overflow: hidden;
+      font-size: 0.84rem;
+      margin-bottom: 8px;
+    }
+    .ref-table th, .ref-table td {
+      padding: 7px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    .ref-table th {
+      background: #f1f5f9;
       font-size: 0.76rem;
       font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--primary);
-      background: var(--primary-soft);
-      padding: 3px 10px;
-      border-radius: 999px;
+      letter-spacing: 0.04em;
+      color: #334155;
+    }
+    .ref-table tr:last-child td { border-bottom: none; }
+    .ref-table td:first-child, .ref-table td:nth-child(2) { font-family: var(--font-mono); font-weight: 600; }
+
+    /* Recap & Collapsibles */
+    .takeaway-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
     }
 
-    .challenge-card.solved .challenge-badge { background: #dcfce7; color: var(--success); }
+    .takeaway-list li {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--teal);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin: 0;
+      font-size: 0.89rem;
+    }
 
-    .xp-pill {
-      font-size: 0.76rem;
-      font-weight: 700;
-      color: var(--amber);
+    details.collapse {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 13px;
+      margin: 10px 0;
+      font-size: 0.87rem;
+    }
+
+    details.collapse summary { font-weight: 700; cursor: pointer; color: #0f172a; }
+    details.collapse[open] summary { margin-bottom: 8px; }
+
+    .warn-box {
       background: var(--amber-soft);
       border: 1px solid #fde68a;
-      padding: 2px 9px;
-      border-radius: 999px;
-    }
-
-    .challenge-card.solved .xp-pill { background: #16a34a; color: #ffffff; border-color: #16a34a; }
-    .challenge-q { font-weight: 650; color: #0f172a; margin: 0 0 12px; font-size: 0.94rem; }
-
-    .reason-chips { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
-
-    .reason-chip {
-      text-align: left;
-      border: 1.5px solid var(--border);
-      background: #ffffff;
-      color: var(--text);
+      border-left: 4px solid #d97706;
       border-radius: 8px;
-      padding: 9px 12px;
-      font-size: 0.88rem;
-      cursor: pointer;
-      transition: all 0.15s ease;
+      padding: 9px 13px;
+      margin: 8px 0 10px;
+      font-size: 0.85rem;
     }
 
-    .reason-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
-    .reason-chip.selected { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; color: #0f172a; }
+    footer { text-align: center; font-size: 0.82rem; color: var(--text-muted); margin-top: 18px; }
 
-    .challenge-feedback {
-      display: none;
-      margin-top: 10px;
-      padding: 9px 12px;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      font-weight: 500;
-    }
-
-    .challenge-feedback.ok { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
-    .challenge-feedback.bad { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
-
-    /* Mastery Board */
-    .discovery-board {
-      background: #0f172a;
-      color: #e2e8f0;
-      border-radius: 12px;
-      padding: 16px 18px;
-      margin: 18px 0 6px;
-      border: 1px solid #1e293b;
-    }
-
-    .discovery-board-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .discovery-board-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; }
-    .discovery-board-sub { font-size: 0.78rem; color: #94a3b8; }
-
-    .discovery-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 10px;
-    }
-
-    .disc-tile {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 11px 10px;
-      text-align: center;
-      transition: all 0.25s ease;
-    }
-
-    .disc-tile .cl-name { font-family: var(--font-mono); font-size: 0.79rem; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; }
-    .disc-tile .cl-state { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #334155; color: #94a3b8; }
-    .disc-tile.unlocked { background: rgba(22, 163, 74, 0.16); border-color: #22c55e; }
-    .disc-tile.unlocked .cl-name { color: #ffffff; }
-    .disc-tile.unlocked .cl-state { background: #16a34a; color: #ffffff; }
-
-    /* Buttons */
-    .btn { border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
-    .btn-sm { padding: 7px 14px; font-size: 0.83rem; border-radius: 7px; }
-    .btn-primary { background: var(--primary); color: #ffffff; }
-    .btn-primary:hover { background: var(--primary-dark); }
-    .btn-secondary { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover { background: #e2e8f0; }
-
-    /* Knowledge Check */
-    .quiz-item { border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; background: #fcfdff; }
-    .quiz-question { font-weight: 700; margin-bottom: 12px; color: #0f172a; }
-    .quiz-options { display: flex; flex-direction: column; gap: 8px; }
-    .quiz-option {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      padding: 9px 12px;
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      background: var(--surface);
-      cursor: pointer;
-      transition: border-color 0.15s ease, background 0.15s ease;
-      font-size: 0.92rem;
-    }
-    .quiz-option:hover { border-color: var(--primary); background: var(--primary-soft); }
-    .quiz-option input[type="radio"] { margin-top: 3px; accent-color: var(--primary); }
-    .quiz-feedback { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 7px; font-size: 0.9rem; }
-    .quiz-feedback.correct { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
-    .quiz-feedback.incorrect { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
-    .quiz-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
-    .score-banner { display: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; font-size: 0.92rem; background: var(--teal-soft); color: #0f766e; border: 1px solid #99f6e4; }
-
-    footer { text-align: center; font-size: 0.84rem; color: var(--text-muted); margin-top: 24px; }
-
-    @media (max-width: 960px) {
-      .page-wrapper { grid-template-columns: 1fr; padding: 16px 14px 48px; }
+    @media (max-width: 900px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 14px 12px 40px; }
       .sidebar { position: static; }
-      .cs-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .cs-body { grid-template-columns: 1fr; }
-      .hero { padding: 24px 22px; }
-      section.card { padding: 22px 18px; }
-    }
-
-    @media (max-width: 680px) {
-      .cs-tabs { grid-template-columns: 1fr; }
-      .qv-top { grid-template-columns: 1fr; }
+      .pg-grid, .w-top, .pk-explain-grid { grid-template-columns: 1fr; }
+      section.card { padding: 18px 16px; }
     }
 
     @media print {
       body { background: #ffffff; }
-      .sidebar, .copy-btn, .quiz-actions, .cs-tabs { display: none !important; }
+      .sidebar, .copy-btn { display: none !important; }
       .page-wrapper { display: block; padding: 0; }
       section.card { box-shadow: none; break-inside: avoid; }
     }
@@ -789,51 +746,21 @@
 <body>
   <div class="page-wrapper">
     <!-- Sidebar -->
-    <aside class="sidebar" aria-label="Lab navigation">
-      <p class="sidebar-title">Lab 10 Contents</p>
+    <aside class="sidebar" aria-label="Lab 10 navigation">
+      <p class="sidebar-title">Lab 10 &bull; 20 Minutes</p>
       <ul class="toc-list">
-        <li><a href="#objectives">1. Objectives &amp; 20-Min Plan</a></li>
-        <li><a href="#cql-explorer">2. Interactive CQL Workbench</a></li>
-        <li><a href="#activity-1">A1. CREATE &amp; ALTER Schema</a></li>
-        <li><a href="#activity-2">A2. INSERT, UPDATE &amp; DELETE</a></li>
-        <li><a href="#activity-3">A3. Bulk CSV via COPY TO / FROM</a></li>
-        <li><a href="#activity-4">A4. WHERE Clause Restrictions</a></li>
-        <li><a href="#cleanup">A5. Cleanup</a></li>
-        <li><a href="#summary">3. CQL Quick Reference</a></li>
-        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+        <li><a href="#setup"><span>Setup</span><span class="toc-min">2m</span></a></li>
+        <li><a href="#a1"><span>1. CREATE &amp; ALTER</span><span class="toc-min">4m</span></a></li>
+        <li><a href="#a2"><span>2. Upsert, TTL &amp; Delete</span><span class="toc-min">5m</span></a></li>
+        <li><a href="#a3"><span>3. COPY TO / FROM</span><span class="toc-min">4m</span></a></li>
+        <li><a href="#a4"><span>4. WHERE Restrictions</span><span class="toc-min">4m</span></a></li>
+        <li><a href="#recap"><span>Recap &amp; Cleanup</span><span class="toc-min">1m</span></a></li>
       </ul>
-
-      <div class="progress-box">
-        <div class="progress-label">
-          <span>Lab Progress</span>
-          <span id="progress-text">0 / 10 steps</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-bar" id="progress-bar"></div>
-        </div>
-
-        <div class="progress-label" style="margin-top: 12px;">
-          <span>Challenges Solved</span>
-          <span id="obs-progress-text">0 / 4</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-bar" id="obs-progress-bar"></div>
-        </div>
-
-        <div class="hud-grid">
-          <div class="hud-stat">
-            <span class="num" id="xp-total">0 XP</span>
-            <span class="lbl">Lab Score</span>
-          </div>
-          <div class="hud-stat">
-            <span class="num" id="streak-count">0</span>
-            <span class="lbl">Streak</span>
-          </div>
-        </div>
-
-        <div class="sidebar-actions">
-          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
-        </div>
+      <div class="sidebar-note">
+        <strong>Keyspace:</strong> <code>lab10_cql</code><br />
+        <strong>Table:</strong> <code>catalog_items</code> (reused across all 4 activities!)<br />
+        <strong>Hands-On:</strong> 3 guided CQL blocks + 1 challenge<br /><br />
+        Interactive widgets are <strong>browser simulations</strong>. Run your CQL in <code>cqlsh</code> to verify on Cassandra 5.0.
       </div>
     </aside>
 
@@ -841,110 +768,85 @@
     <main class="content">
       <!-- Hero -->
       <header class="hero">
-        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
-        <h1>Lab 10: Essential CQL &mdash; CREATE/ALTER, INSERT/UPDATE/DELETE, COPY &amp; WHERE Clause Restrictions</h1>
-        <p class="hero-sub">
-          Master day-to-day CQL commands on a single compact B2B catalog table (<code>lab10_cql.catalog_items</code>) in <strong>20 minutes</strong>: evolve schemas with <code>ALTER</code>, see upsert &amp; tombstone mechanics firsthand, export/import CSVs with <code>COPY</code>, and conquer Cassandra's strict <code>WHERE</code> clause rules.
+        <span class="hero-eyebrow">Apache Cassandra 5.0 &bull; 20-Minute Interactive CQL Playground</span>
+        <h1>Lab 10: Essential CQL &mdash; CREATE/ALTER, Upserts, COPY &amp; WHERE Clause Restrictions</h1>
+        <p>
+          Explore every core CQL command interactively on one compact catalog table (<code>lab10_cql.catalog_items</code>): test schema evolution rules live, watch upserts &amp; tombstones happen in real time, round-trip CSVs with <code>COPY</code>, and master Cassandra's strict <code>WHERE</code> rules in 20 minutes.
         </p>
         <div class="meta-pills">
-          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 3-Node Cluster</span>
           <span class="pill"><strong>Duration:</strong> 20 minutes</span>
-          <span class="pill"><strong>Difficulty:</strong> Beginner &ndash; Intermediate</span>
+          <span class="pill"><strong>Format:</strong> 4 Live Simulators + 1 CQL Challenge + 3 Guided Blocks</span>
+          <span class="pill"><strong>Cluster:</strong> Cassandra 5.0 (DC1: 2, DC2: 1)</span>
         </div>
       </header>
 
-      <!-- 1. Learning Objectives -->
-      <section class="card" id="objectives">
-        <h2><span class="badge-num">1</span> Learning Objectives &amp; 20-Minute Pace</h2>
-        <p>By the end of this fast-paced hands-on lab, you will be able to:</p>
-        <ul>
-          <li>Create keyspaces/tables with <code>CREATE</code> and evolve schemas safely using <code>ALTER TABLE</code> (and know what cannot be altered).</li>
-          <li>Use <code>INSERT</code>, <code>UPDATE</code> (as an <strong>upsert</strong>), <code>USING TTL</code>, and cell-level vs. row-level <code>DELETE</code>.</li>
-          <li>Export and restore CSV datasets rapidly in <code>cqlsh</code> using <code>COPY TO</code> and <code>COPY FROM</code>.</li>
-          <li>Predict and fix <code>WHERE</code> clause restrictions on composite partition keys, clustering columns, and non-key columns.</li>
-        </ul>
-      </section>
+      <!-- Sequential Bar -->
+      <nav class="flow-bar" aria-label="Lab 10 sequence">
+        <a href="#setup" class="flow-step">Setup (2m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#a1" class="flow-step">1. CREATE/ALTER (4m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#a2" class="flow-step">2. Upsert &amp; Delete (5m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#a3" class="flow-step">3. COPY CSV (4m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#a4" class="flow-step">4. WHERE Rules (4m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#recap" class="flow-step">Recap (1m)</a>
+      </nav>
 
-      <!-- 2. Interactive CQL Workbench -->
-      <section class="card" id="cql-explorer">
-        <h2><span class="badge-num">2</span> Interactive CQL Operation Workbench <span class="time-tag">~2 min</span></h2>
-        <p>
-          CQL looks like SQL, but behaves very differently under the hood! Click each tab below to preview how Cassandra executes <strong>DDL</strong>, <strong>Upserts</strong>, <strong>Tombstones</strong>, <strong>CSV Copy</strong>, and <strong><code>WHERE</code> rules</strong> before running commands in <code>cqlsh</code>.
-        </p>
-
-        <div class="cql-studio" id="cql-studio">
-          <div class="cs-tabs" role="tablist" aria-label="CQL Operations">
-            <button type="button" class="cs-tab active" data-tab="ddl">
-              <span class="cs-tab-tag">1 &bull; DDL</span>
-              <div class="cs-tab-title">CREATE &amp; ALTER</div>
-            </button>
-            <button type="button" class="cs-tab" data-tab="upsert">
-              <span class="cs-tab-tag">2 &bull; WRITE</span>
-              <div class="cs-tab-title">INSERT / UPDATE Upsert</div>
-            </button>
-            <button type="button" class="cs-tab" data-tab="delete">
-              <span class="cs-tab-tag">3 &bull; TOMBSTONE</span>
-              <div class="cs-tab-title">DELETE Cell vs Row</div>
-            </button>
-            <button type="button" class="cs-tab" data-tab="copy">
-              <span class="cs-tab-tag">4 &bull; BULK CSV</span>
-              <div class="cs-tab-title">COPY TO &amp; FROM</div>
-            </button>
-            <button type="button" class="cs-tab" data-tab="where">
-              <span class="cs-tab-tag">5 &bull; READ RULES</span>
-              <div class="cs-tab-title">WHERE Restrictions</div>
-            </button>
-          </div>
-
-          <div class="cs-body">
-            <div class="cs-card">
-              <span class="cs-lbl">CQL Statement Example</span>
-              <pre class="cs-code" id="cs-code"></pre>
-            </div>
-            <div class="cs-card">
-              <span class="cs-lbl">What Happens Under the Hood</span>
-              <div class="cs-state-box">
-                <div class="cs-state-head" id="cs-state-head"></div>
-                <div class="cs-state-rows" id="cs-state-rows"></div>
-              </div>
-              <div class="cs-gotcha" id="cs-gotcha"></div>
-            </div>
-          </div>
+      <!-- Setup (2 min) -->
+      <section class="card" id="setup">
+        <h2><span class="badge-num">0</span> Setup: Open cqlsh on TrainingCluster <span class="time-tag">2 min</span></h2>
+        <div class="problem-box">
+          <strong>Scenario:</strong> You manage a B2B product catalog table (<code>lab10_cql.catalog_items</code>) partitioned by <code>(city, category)</code> and sorted by <code>price ASC</code>. We reuse this <strong>single table</strong> across all 4 activities so you finish cleanly inside 20 minutes.
         </div>
-
-        <p>Verify <code>TrainingCluster</code> is up (skip if already running from Lab 9):</p>
         <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker compose -f cluster/docker-compose.yaml up -d
-docker exec -it cassandra1 cqlsh</code></pre>
+          <div class="code-toolbar"><span>bash &mdash; open cqlsh (keep this session open!)</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
         </div>
       </section>
 
-      <!-- Activity 1: CREATE & ALTER -->
-      <section class="card" id="activity-1">
-        <h2><span class="badge-num">A1</span> Activity 1: Schema Creation &amp; Evolution (CREATE &amp; ALTER) <span class="time-tag">~4 min</span></h2>
-        <p>
-          We will reuse a single table, <code>lab10_cql.catalog_items</code>, across all four activities so you can finish comfortably inside 20 minutes. Notice its composite partition key <code>(city, category)</code> and two clustering columns <code>(price, product_id)</code>!
-        </p>
+      <!-- Activity 1: CREATE & ALTER (4 min) -->
+      <section class="card" id="a1">
+        <h2><span class="badge-num">1</span> Activity 1: Schema Creation &amp; Evolution (CREATE &amp; ALTER) <span class="time-tag">4 min</span></h2>
 
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-1-1" />
-          <h3><label for="step-1-1">Step 1: Create the lab10_cql keyspace and catalog_items table</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
+        <!-- Interactive Widget 1: Schema Evolution Tester -->
+        <div class="playground">
+          <div class="pg-head">
+            <span class="pg-title">Interactive Schema Tester: Click Any Product-Manager Request to See If <code>ALTER TABLE</code> Allows It!</span>
+            <span class="sim-tag">Browser Simulation</span>
           </div>
+
+          <div class="action-bar" id="a1-actions">
+            <button type="button" class="act-btn" data-act="add_col">+ ADD supplier_name text</button>
+            <button type="button" class="act-btn" data-act="comment">Set Table Comment</button>
+            <button type="button" class="act-btn" data-act="chg_pk">Change Partition Key to (category)</button>
+            <button type="button" class="act-btn" data-act="chg_type">Change stock int &rarr; text</button>
+          </div>
+
+          <div class="pg-grid">
+            <div class="pg-box">
+              <span class="pg-lbl">Live Table Definition (<span class="pk-c">Cyan = PK</span> &bull; <span class="ck-c">Purple = Clustering</span>)</span>
+              <pre class="ddl-pre" id="a1-ddl"></pre>
+            </div>
+            <div class="pg-box">
+              <span class="pg-lbl">Cassandra Schema Engine Result</span>
+              <pre class="ddl-pre" id="a1-cmd" style="color:#7dd3fc;">-- Click a request button above to test ALTER TABLE!</pre>
+              <div class="pg-msg" id="a1-msg">Adding regular columns or updating table options is an instant metadata change. Click each button to see what Cassandra rejects!</div>
+            </div>
+          </div>
+        </div>
+
+        <h3>Run in <code>cqlsh</code></h3>
+        <div class="code-block">
+          <div class="code-toolbar"><span>cql &mdash; block 1 of 3: create keyspace, table &amp; alter online</span><button class="copy-btn" type="button">Copy</button></div>
           <pre><code>CREATE KEYSPACE IF NOT EXISTS lab10_cql
 WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
 
 USE lab10_cql;
 
-CREATE TABLE IF NOT EXISTS lab10_cql.catalog_items (
+CREATE TABLE IF NOT EXISTS catalog_items (
   city text,
   category text,
   price decimal,
@@ -952,451 +854,295 @@ CREATE TABLE IF NOT EXISTS lab10_cql.catalog_items (
   product_name text,
   stock int,
   PRIMARY KEY ((city, category), price, product_id)
-) WITH CLUSTERING ORDER BY (price ASC, product_id ASC);</code></pre>
+) WITH CLUSTERING ORDER BY (price ASC, product_id ASC);
+
+ALTER TABLE catalog_items ADD supplier_name text;
+ALTER TABLE catalog_items WITH comment = 'B2B catalog sorted by price ASC';
+
+DESCRIBE TABLE catalog_items;</code></pre>
         </div>
 
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-1-2" />
-          <h3><label for="step-1-2">Step 2: Evolve the schema with ALTER TABLE (add column &amp; table comment) and inspect it</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
+        <!-- Student Challenge: Alter Existing Table -->
+        <div class="ch-card" id="a1-challenge">
+          <div class="pg-head">
+            <span class="pg-title">Your Turn &mdash; Challenge: Alter the Existing <code>catalog_items</code> Table</span>
+            <span class="sim-tag">Browser Simulation + cqlsh</span>
           </div>
-          <pre><code>-- Add a new regular column online (instant metadata-only change!)
-ALTER TABLE lab10_cql.catalog_items ADD supplier_name text;
+          <p style="margin:0 0 6px;font-size:0.86rem;color:#cbd5e1;">
+            Now that <code>catalog_items</code> exists in <code>lab10_cql</code>, the operations team asks for <strong>two live schema updates</strong>:
+          </p>
+          <ol class="ch-reqs">
+            <li>Add a new regular column named <code>warranty_months</code> with data type <code>int</code>.</li>
+            <li>Update the table <code>comment</code> property to <code>'Catalog v2 with warranty'</code>.</li>
+          </ol>
 
--- Update a table property
-ALTER TABLE lab10_cql.catalog_items
-WITH comment = 'B2B catalog partitioned by (city, category) and sorted by price ASC';
+          <textarea class="ch-textarea" id="a1-ch-input" aria-label="Write your ALTER TABLE CQL statements" placeholder="-- Write two ALTER TABLE statements for catalog_items:
+ALTER TABLE catalog_items ...;
+ALTER TABLE catalog_items ...;"></textarea>
 
--- Verify the updated DDL
-DESCRIBE TABLE lab10_cql.catalog_items;</code></pre>
+          <div class="ch-actions">
+            <button type="button" class="ch-btn-primary" id="a1-ch-check">Check My CQL</button>
+            <button type="button" class="act-btn" id="a1-ch-reset">Reset</button>
+            <span style="font-size:0.76rem;color:#94a3b8;">Then run your statements in <code>cqlsh</code> &amp; verify with <code>DESCRIBE TABLE catalog_items;</code></span>
+          </div>
+
+          <div class="pg-msg" id="a1-ch-msg">Tip: In Cassandra CQL, adding a column (<code>ADD</code>) and changing table properties (<code>WITH</code>) must be two separate <code>ALTER TABLE</code> statements.</div>
         </div>
 
-        <div class="callout note">
-          <span class="callout-title">What <code>ALTER TABLE</code> Can &amp; Cannot Change</span>
-          <strong>Allowed:</strong> <code>ADD</code> a new regular/static column, <code>DROP</code> a non-key column, or modify table properties (<code>comment</code>, <code>default_time_to_live</code>, <code>gc_grace_seconds</code>).<br />
-          <strong>Forbidden:</strong> You <em>cannot</em> modify the <code>PRIMARY KEY</code> (partition or clustering keys) or change an existing column's data type &mdash; changing keys requires creating a new table and migrating data!
-        </div>
+        <details class="collapse">
+          <summary>Need a Hint? View Solution &amp; <code>cqlsh</code> Verification</summary>
+          <div class="code-block" style="margin:8px 0 0;">
+            <div class="code-toolbar"><span>cql &mdash; activity 1 challenge solution</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre><code>ALTER TABLE catalog_items ADD warranty_months int;
+ALTER TABLE catalog_items WITH comment = 'Catalog v2 with warranty';
 
-        <div class="challenge-card" data-key="c1" data-reason="b">
-          <div class="challenge-top">
-            <span class="challenge-badge">Student Challenge #1 &mdash; Schema Evolution Limits</span>
-            <span class="xp-pill">+10 XP</span>
+DESCRIBE TABLE catalog_items;</code></pre>
           </div>
-          <p class="challenge-q">After deploying <code>catalog_items</code> to production, your product manager asks to add <code>warranty_months int</code> AND change the partition key from <code>(city, category)</code> to <code>(category)</code>. Which statement is true?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Both changes can be performed online with two <code>ALTER TABLE</code> commands.</button>
-            <button type="button" class="reason-chip" data-reason="b">Adding <code>warranty_months</code> works online via <code>ALTER TABLE ... ADD</code>, but changing the Partition Key is impossible &mdash; you must create a new table.</button>
-            <button type="button" class="reason-chip" data-reason="c">Neither change is allowed in Cassandra once a table exists.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Adding regular columns is a fast metadata update, whereas Primary Key columns define physical Murmur3 token placement and disk layout—so keys are immutable after CREATE TABLE."></div>
+        </details>
+
+        <div class="learn-box">
+          <strong>Key Takeaway:</strong> <code>ALTER TABLE</code> can add/drop non-key columns and update table properties instantly without rewriting existing rows, but <strong>Primary Keys and column data types are immutable</strong> after creation.
         </div>
       </section>
 
-      <!-- Activity 2: INSERT, UPDATE & DELETE -->
-      <section class="card" id="activity-2">
-        <h2><span class="badge-num">A2</span> Activity 2: INSERT, UPDATE (Upserts), TTL &amp; DELETE <span class="time-tag">~5 min</span></h2>
-        <p>
-          In Cassandra, <strong>writes never perform a read-before-write</strong>. Both <code>INSERT</code> and <code>UPDATE</code> act as <strong>upserts</strong> (insert if absent, overwrite if present), and <code>DELETE</code> writes a <strong>tombstone</strong> marker!
+      <!-- Activity 2: Manage the IndiaMART Product Catalog (5 min) -->
+      <section class="card" id="a2">
+        <h2><span class="badge-num">2</span> Activity 2: Manage the IndiaMART Product Catalog (INSERT, Upserts, TTL &amp; DELETE) <span class="time-tag">5 min</span></h2>
+
+        <div class="problem-box">
+          <strong>Business Scenario &mdash; Manage the IndiaMART Product Catalog (Duration: 5 minutes):</strong><br />
+          You are an IndiaMART catalog administrator. Your responsibilities are to add new products, update inventory, remove outdated supplier information, and delete discontinued products. During these operations, you will discover how Cassandra behaves differently from traditional relational databases.
+        </div>
+
+        <h3>Understand Your Table First</h3>
+        <div class="ref-schema">
+          <div class="ref-schema-bar">
+            <span>Table Schema &mdash; catalog_items</span>
+            <span class="ref-badge">Reference Only &mdash; Already Created in Activity 1</span>
+          </div>
+          <pre><code>CREATE TABLE catalog_items (
+    city text,
+    category text,
+    price decimal,
+    product_id text,
+    product_name text,
+    stock int,
+    supplier_name text,
+    PRIMARY KEY ((city, category), price, product_id)
+);</code></pre>
+        </div>
+        <p class="ref-note">
+          <em>Note:</em> Displayed for reference to the table already created in Activity 1 &mdash; do <strong>not</strong> re-run this <code>CREATE TABLE</code> statement.
         </p>
 
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-2-1" />
-          <h3><label for="step-2-1">Step 1: Insert 3 products (one with a TTL) and inspect the sorted partition</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
+        <h3>Understand the Primary Key</h3>
+        <div class="pk-explain-grid">
+          <div class="pk-pill-card pk">
+            <span class="pk-pill-label">Partition Key</span>
+            <span class="pk-pill-val">(city, category)</span>
+            <p class="pk-pill-desc">Groups products together</p>
           </div>
-          <pre><code>INSERT INTO lab10_cql.catalog_items (city, category, price, product_id, product_name, stock, supplier_name)
-VALUES ('Pune', 'Pumps', 42000, 'P102', '10HP Slurry Pump', 10, 'Bharat Pumps');
-
-INSERT INTO lab10_cql.catalog_items (city, category, price, product_id, product_name, stock, supplier_name)
-VALUES ('Pune', 'Pumps', 18500, 'P101', '5HP Borewell Pump', 25, 'Bharat Pumps');
-
--- Promotional listing that auto-expires after 3600 seconds (1 hour)
-INSERT INTO lab10_cql.catalog_items (city, category, price, product_id, product_name, stock, supplier_name)
-VALUES ('Ahmedabad', 'Solar', 14200, 'P201', '550W Solar Panel', 40, 'Surya Solar')
-USING TTL 3600;
-
-SELECT city, category, price, product_id, product_name, stock, TTL(stock) AS stock_ttl
-FROM lab10_cql.catalog_items;</code></pre>
-        </div>
-        <p>Notice two things immediately: (1) <code>P101</code> (18500) appears <em>before</em> <code>P102</code> (42000) because of <code>CLUSTERING ORDER BY (price ASC)</code>; (2) <code>TTL(stock)</code> ticks down on <code>P201</code> while remaining <code>null</code> (permanent) on <code>P101</code> and <code>P102</code>!</p>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-2-2" />
-          <h3><label for="step-2-2">Step 2: Prove UPDATE is an upsert (update P101 AND create brand-new row P103 via UPDATE!)</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Normal UPDATE on existing row P101
-UPDATE lab10_cql.catalog_items
-SET stock = 30
-WHERE city = 'Pune' AND category = 'Pumps' AND price = 18500 AND product_id = 'P101';
-
--- Upsert! P103 does NOT exist yet, yet UPDATE creates it automatically!
-UPDATE lab10_cql.catalog_items
-SET product_name = '3HP Booster Pump', stock = 12, supplier_name = 'Ganesh Works'
-WHERE city = 'Pune' AND category = 'Pumps' AND price = 24500 AND product_id = 'P103';
-
-SELECT city, category, price, product_id, product_name, stock, supplier_name
-FROM lab10_cql.catalog_items
-WHERE city = 'Pune' AND category = 'Pumps';</code></pre>
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-2-3" />
-          <h3><label for="step-2-3">Step 3: Contrast cell-level DELETE vs. row-level DELETE</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- 1. Cell-level DELETE: removes ONLY supplier_name on P103 (row remains!)
-DELETE supplier_name FROM lab10_cql.catalog_items
-WHERE city = 'Pune' AND category = 'Pumps' AND price = 24500 AND product_id = 'P103';
-
-SELECT product_id, product_name, supplier_name FROM lab10_cql.catalog_items
-WHERE city = 'Pune' AND category = 'Pumps';
-
--- 2. Row-level DELETE: deletes the entire P103 row (writes a row tombstone)
-DELETE FROM lab10_cql.catalog_items
-WHERE city = 'Pune' AND category = 'Pumps' AND price = 24500 AND product_id = 'P103';
-
-SELECT product_id, product_name, stock FROM lab10_cql.catalog_items
-WHERE city = 'Pune' AND category = 'Pumps';</code></pre>
-        </div>
-
-        <div class="try-box">
-          <span class="try-title">Hands-On Student Sprint (1 min)</span>
-          Before moving to Activity 3, insert ONE new pump of your choice into <code>('Pune', 'Pumps')</code> priced at <code>31000</code> with <code>product_id = 'P104'</code> using <strong>either</strong> <code>INSERT</code> or <code>UPDATE</code>!
-          <details>
-            <summary>Peek at Example Solution</summary>
-            <div class="code-block" style="margin-top: 8px; margin-bottom: 0;">
-              <div class="code-toolbar"><span>cql</span><button class="copy-btn" type="button">Copy</button></div>
-              <pre><code>INSERT INTO lab10_cql.catalog_items (city, category, price, product_id, product_name, stock, supplier_name)
-VALUES ('Pune', 'Pumps', 31000, 'P104', '7.5HP Centrifugal Pump', 8, 'Apex Hydraulics');</code></pre>
-            </div>
-          </details>
-        </div>
-
-        <div class="challenge-card" data-key="c2" data-reason="c">
-          <div class="challenge-top">
-            <span class="challenge-badge">Student Challenge #2 &mdash; Upsert &amp; Tombstone Mechanics</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">You run <code>UPDATE lab10_cql.catalog_items SET stock = 5 WHERE city = 'Pune' AND category = 'Pumps' AND price = 99000 AND product_id = 'P999';</code> even though <code>P999</code> was never inserted. What does Cassandra do?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Returns <code>0 rows updated</code> without writing anything, just like PostgreSQL or MySQL.</button>
-            <button type="button" class="reason-chip" data-reason="b">Throws a <code>RowNotFoundException</code> error.</button>
-            <button type="button" class="reason-chip" data-reason="c">Performs an <strong>upsert</strong>: creates row <code>P999</code> with <code>stock = 5</code> and <code>null</code> for the other non-key columns (unless guarded with <code>IF EXISTS</code>).</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Cassandra avoids read-before-write on normal mutations. Both INSERT and UPDATE are upserts—add IF EXISTS (Lightweight Transaction / Paxos) only when strict existence checks are genuinely required."></div>
-        </div>
-      </section>
-
-      <!-- Activity 3: COPY TO & COPY FROM -->
-      <section class="card" id="activity-3">
-        <h2><span class="badge-num">A3</span> Activity 3: Export &amp; Import CSV Data with COPY <span class="time-tag">~4 min</span></h2>
-        <p>
-          <code>cqlsh</code> includes the built-in <code>COPY TO</code> and <code>COPY FROM</code> commands for quick CSV exports, backups, and loading sample datasets directly from the local filesystem.
-        </p>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-1" />
-          <h3><label for="step-3-1">Step 1: Export catalog_items to CSV with COPY TO, then TRUNCATE the table</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Export all rows with column headers to /tmp inside cassandra1
-COPY lab10_cql.catalog_items (city, category, price, product_id, product_name, stock, supplier_name)
-TO '/tmp/catalog_export.csv' WITH HEADER = TRUE;
-
--- Wipe the table completely to simulate a clean restore
-TRUNCATE lab10_cql.catalog_items;
-
--- Confirm table is empty (0 rows)
-SELECT * FROM lab10_cql.catalog_items;</code></pre>
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-2" />
-          <h3><label for="step-3-2">Step 2: Restore all rows from CSV using COPY FROM and verify</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Bulk import back from the CSV file (skipping the header row)
-COPY lab10_cql.catalog_items (city, category, price, product_id, product_name, stock, supplier_name)
-FROM '/tmp/catalog_export.csv' WITH HEADER = TRUE;
-
--- Confirm every row is back and sorted properly!
-SELECT city, category, price, product_id, product_name, stock
-FROM lab10_cql.catalog_items;</code></pre>
-        </div>
-
-        <div class="callout tip">
-          <span class="callout-title">When to Use <code>COPY</code> vs. Production Loaders (DSBulk / Spark)</span>
-          <code>cqlsh COPY</code> is awesome for dev/testing, quick exports, and datasets up to a few hundred thousand rows. For multi-gigabyte or terabyte production migrations, use <strong>DataStax Bulk Loader (<code>dsbulk</code>)</strong> or the <strong>Spark Cassandra Connector</strong>, which offer resilient retries, parallel workers, and token-aware batching.
-        </div>
-
-        <div class="challenge-card" data-key="c3" data-reason="a">
-          <div class="challenge-top">
-            <span class="challenge-badge">Student Challenge #3 &mdash; COPY FROM Pitfalls</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">You exported a CSV using <code>WITH HEADER = TRUE</code>, then later run <code>COPY lab10_cql.catalog_items FROM '/tmp/catalog_export.csv';</code> <strong>without</strong> <code>WITH HEADER = TRUE</code>. What goes wrong?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a"><code>cqlsh</code> tries to parse the first header line (e.g., <code>'price'</code>, <code>'stock'</code>) as data values and fails with type conversion errors on <code>decimal</code>/<code>int</code> columns.</button>
-            <button type="button" class="reason-chip" data-reason="b">Cassandra automatically detects headers and renames all table columns.</button>
-            <button type="button" class="reason-chip" data-reason="c"><code>COPY FROM</code> silently skips the entire file and imports 0 rows.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="By default HEADER = FALSE. If your CSV contains a header row, omitting WITH HEADER = TRUE causes cqlsh to attempt inserting column names like 'price' into numeric columns!"></div>
-        </div>
-      </section>
-
-      <!-- Activity 4: WHERE Clause Restrictions -->
-      <section class="card" id="activity-4">
-        <h2><span class="badge-num">A4</span> Activity 4: Master WHERE Clause Restrictions <span class="time-tag">~4 min</span></h2>
-        <p>
-          Remember our Primary Key: <code>PRIMARY KEY ((city, category), price, product_id)</code>. Let's run <strong>3 valid queries</strong> and <strong>3 rejected queries</strong> live in <code>cqlsh</code> so you recognize every CQL <code>WHERE</code> error on sight!
-        </p>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-4-1" />
-          <h3><label for="step-4-1">Step 1: Run 3 VALID queries (full partition key + left-to-right clustering slices)</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- VALID 1: Exact composite partition key (city + category)
-SELECT product_id, product_name, price FROM lab10_cql.catalog_items
-WHERE city = 'Pune' AND category = 'Pumps';
-
--- VALID 2: Composite partition key + range on FIRST clustering column (price)
-SELECT product_id, product_name, price FROM lab10_cql.catalog_items
-WHERE city = 'Pune' AND category = 'Pumps' AND price &gt;= 15000 AND price &lt;= 35000;
-
--- VALID 3: Exact full Primary Key match (single row)
-SELECT * FROM lab10_cql.catalog_items
-WHERE city = 'Pune' AND category = 'Pumps' AND price = 18500 AND product_id = 'P101';</code></pre>
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-4-2" />
-          <h3><label for="step-4-2">Step 2: Run 3 INVALID queries to observe Cassandra's exact WHERE rejection errors, then exit</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- INVALID 1: Partial composite partition key (missing 'category')
-SELECT * FROM lab10_cql.catalog_items
-WHERE city = 'Pune';
-
--- INVALID 2: Skipping first clustering column ('price') to filter 'product_id'
-SELECT * FROM lab10_cql.catalog_items
-WHERE city = 'Pune' AND category = 'Pumps' AND product_id = 'P101';
-
--- INVALID 3: Filtering on a regular non-key column ('stock')
-SELECT * FROM lab10_cql.catalog_items
-WHERE city = 'Pune' AND category = 'Pumps' AND stock &gt; 10;
-
-EXIT;</code></pre>
-        </div>
-
-        <!-- Interactive WHERE Clause Validator Drill -->
-        <div class="qv-widget" id="where-drill">
-          <div class="qv-head">
-            <span class="qv-title">Interactive Student Drill: Valid &amp; Fast OR Rejected by Cassandra?</span>
-            <span class="qv-score" id="qv-score">0 / 6 verified</span>
-          </div>
-          <div class="qv-schema">TABLE lab10_cql.catalog_items &mdash; PRIMARY KEY ((city, category), price, product_id)</div>
-          <div class="qv-rows" id="qv-rows"></div>
-        </div>
-
-        <div class="challenge-card" data-key="c4" data-reason="b">
-          <div class="challenge-top">
-            <span class="challenge-badge">Student Challenge #4 &mdash; The Golden WHERE Rule</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">Given <code>PRIMARY KEY ((city, category), price, product_id)</code>, why is <code>WHERE city = 'Pune' AND category = 'Pumps' AND price &gt; 15000 AND product_id = 'P102'</code> rejected?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Because <code>price</code> cannot be used with the <code>&gt;</code> operator in CQL.</button>
-            <button type="button" class="reason-chip" data-reason="b">Because you can only apply a range operator (<code>&lt;, &lt;=, &gt;, &gt;=</code>) on the <strong>last</strong> restricted clustering column &mdash; preceding clustering columns must use equality (<code>=</code>)!</button>
-            <button type="button" class="reason-chip" data-reason="c">Because <code>product_id</code> is a <code>text</code> column and text columns cannot appear in <code>WHERE</code>.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Inside a partition, rows are sorted hierarchically by (price, product_id). Once you open a range on price, matching product_id values are scattered across different price sub-ranges—so preceding clustering columns must use =."></div>
-        </div>
-
-        <!-- CQL Mastery Board -->
-        <div class="discovery-board" aria-live="polite">
-          <div class="discovery-board-head">
-            <span class="discovery-board-title">Lab 10 CQL Mastery Board</span>
-            <span class="discovery-board-sub">Unlock all 4 CQL milestones across Activities 1&ndash;4</span>
-          </div>
-          <div class="discovery-grid">
-            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. CREATE &amp; ALTER</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Upsert &amp; Delete</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. COPY CSV</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. WHERE Rules</div><span class="cl-state">Locked ?</span></div>
+          <div class="pk-pill-card ck">
+            <span class="pk-pill-label">Clustering Columns</span>
+            <span class="pk-pill-val">price, product_id</span>
+            <p class="pk-pill-desc">Orders and distinguishes rows</p>
           </div>
         </div>
-      </section>
 
-      <!-- Activity 5: Cleanup -->
-      <section class="card" id="cleanup">
-        <h2><span class="badge-num">A5</span> Activity 5: Clean Up Lab Resources <span class="time-tag">~1 min</span></h2>
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-5-1" />
-          <h3><label for="step-5-1">Step 1: Drop lab10_cql keyspace and remove temporary CSV file</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab10_cql;"
-docker exec cassandra1 rm -f /tmp/catalog_export.csv</code></pre>
-        </div>
-      </section>
-
-      <!-- 3. CQL Quick Reference -->
-      <section class="card" id="summary">
-        <h2><span class="badge-num">3</span> Essential CQL Cheat Sheet</h2>
-        <div class="table-wrap">
-          <table>
+        <div class="ref-part-box">
+          <p class="ref-part-title">Logical Partition: <code>(Pune, Pumps)</code></p>
+          <table class="ref-table" aria-label="Logical partition Pune, Pumps preview">
             <thead>
               <tr>
-                <th>CQL Category</th>
-                <th>Key Syntax</th>
-                <th>Critical Cassandra Rule to Remember</th>
+                <th>Price &uarr;</th>
+                <th>Product ID</th>
+                <th>Stock</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td><strong>CREATE / ALTER</strong></td>
-                <td><code>ALTER TABLE t ADD col type;</code></td>
-                <td>Adding regular columns is instant; <strong>Primary Keys cannot be altered</strong> after creation.</td>
+                <td>18,500</td>
+                <td>P101</td>
+                <td>25</td>
               </tr>
               <tr>
-                <td><strong>INSERT / UPDATE</strong></td>
-                <td><code>UPDATE t SET c=v WHERE pk=...;</code></td>
-                <td>Both are <strong>upserts</strong> (no read-before-write); use <code>USING TTL</code> for automatic expiration.</td>
-              </tr>
-              <tr>
-                <td><strong>DELETE</strong></td>
-                <td><code>DELETE col FROM t WHERE ...</code> vs <code>DELETE FROM t WHERE ...</code></td>
-                <td>Writes a <strong>cell tombstone</strong> or <strong>row tombstone</strong>; reclaimed after <code>gc_grace_seconds</code> + compaction.</td>
-              </tr>
-              <tr>
-                <td><strong>COPY TO / FROM</strong></td>
-                <td><code>COPY t TO '/path.csv' WITH HEADER = TRUE;</code></td>
-                <td>Great for quick CSV export/import in <code>cqlsh</code>; match <code>HEADER = TRUE</code> on both export &amp; import.</td>
-              </tr>
-              <tr>
-                <td><strong>WHERE Rules</strong></td>
-                <td><code>WHERE pk1 = ? AND pk2 = ? AND ck1 &gt;= ?</code></td>
-                <td>Supply <strong>all</strong> partition key parts with <code>=</code>; restrict clustering columns <strong>left-to-right</strong>; range only on the last restricted clustering column.</td>
+                <td>42,000</td>
+                <td>P102</td>
+                <td>10</td>
               </tr>
             </tbody>
           </table>
+          <p class="ref-note" style="margin-bottom:0;">
+            Both products belong to the same logical partition because they have identical <code>city</code> and <code>category</code> values.
+          </p>
+        </div>
+
+        <!-- Interactive Widget 2: Live Partition Mutation Sandbox -->
+        <div class="playground">
+          <div class="pg-head">
+            <span class="pg-title">Live Partition Mutation Sandbox &mdash; Click Mutations in Order to Watch Upserts &amp; Tombstones!</span>
+            <span class="sim-tag">Browser Simulation</span>
+          </div>
+
+          <div class="action-bar">
+            <button type="button" class="act-btn" id="sb-ins">1. INSERT P102 &amp; P101</button>
+            <button type="button" class="act-btn" id="sb-upd">2. UPDATE Missing Row P103 (Upsert!)</button>
+            <button type="button" class="act-btn" id="sb-del-cell">3. DELETE Cell (supplier_name)</button>
+            <button type="button" class="act-btn" id="sb-del-row">4. DELETE Entire Row P103</button>
+            <button type="button" class="act-btn" id="sb-reset" style="margin-left:auto;">Reset</button>
+          </div>
+
+          <div class="pg-grid">
+            <div class="pg-box">
+              <span class="pg-lbl">Logical Partition: (<span class="pk-c">'Pune', 'Pumps'</span>) &mdash; Sorted by <span class="ck-c">price ASC</span></span>
+              <div class="part-rows" id="sb-rows"></div>
+            </div>
+            <div class="pg-box">
+              <span class="pg-lbl">Executed CQL &amp; Storage Engine Behavior</span>
+              <pre class="ddl-pre" id="sb-cql" style="color:#7dd3fc;">-- Click Step 1 above to start mutating the partition!</pre>
+              <div class="pg-msg" id="sb-msg">Watch how Cassandra sorts rows on write, creates rows via <code>UPDATE</code> without a prior <code>INSERT</code>, and writes tombstones on <code>DELETE</code>.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="learn-box">
+          <strong>Key Takeaway:</strong> Cassandra skips read-before-write &mdash; both <code>INSERT</code> and <code>UPDATE</code> act as <strong>upserts</strong>, <code>USING TTL</code> sets automatic cell expiration, and <code>DELETE</code> writes a cell or row tombstone marker.
         </div>
       </section>
 
-      <!-- 4. Knowledge Check (5 Questions) -->
-      <section class="card" id="knowledge-check">
-        <h2><span class="badge-num">4</span> Knowledge Check</h2>
-        <p>Verify your mastery of CQL operations and <code>WHERE</code> clause rules with these 5 quick questions.</p>
+      <!-- Activity 3: COPY TO & COPY FROM (4 min) -->
+      <section class="card" id="a3">
+        <h2><span class="badge-num">3</span> Activity 3: Export &amp; Restore CSV Data with COPY <span class="time-tag">4 min</span></h2>
 
-        <form id="quiz-form">
-          <div class="quiz-item" data-answer="c">
-            <div class="quiz-question">1. Which schema change is <strong>NOT</strong> supported by <code>ALTER TABLE</code> in Apache Cassandra 5.0?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q1" value="a" /> Adding a new non-key column with <code>ALTER TABLE ... ADD</code></label>
-              <label class="quiz-option"><input type="radio" name="q1" value="b" /> Updating the table's <code>comment</code> or <code>default_time_to_live</code></label>
-              <label class="quiz-option"><input type="radio" name="q1" value="c" /> Changing a table's Partition Key or Clustering Key columns</label>
+        <!-- Interactive Widget 3: CSV Pipeline & HEADER Toggle -->
+        <div class="playground">
+          <div class="pg-head">
+            <span class="pg-title">Interactive CSV Round-Trip &amp; <code>HEADER</code> Pitfall <span class="sim-tag" style="margin-left:6px;">Browser Simulation</span></span>
+            <div class="toggle-group" role="group" aria-label="CSV header toggle">
+              <button type="button" class="toggle-btn active" data-hdr="true">WITH HEADER = TRUE</button>
+              <button type="button" class="toggle-btn" data-hdr="false">HEADER = FALSE (Oops!)</button>
             </div>
-            <div class="quiz-feedback" data-explanation="Primary Key columns determine token hashing and physical disk sort order, so they cannot be altered—create a new table instead."></div>
           </div>
 
-          <div class="quiz-item" data-answer="a">
-            <div class="quiz-question">2. How does <code>DELETE supplier_name FROM catalog_items WHERE ...</code> differ from <code>DELETE FROM catalog_items WHERE ...</code>?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q2" value="a" /> The first writes a cell tombstone clearing only <code>supplier_name</code> (keeping the row); the second writes a row tombstone removing the entire row.</label>
-              <label class="quiz-option"><input type="radio" name="q2" value="b" /> The first drops the <code>supplier_name</code> column from the table schema permanently.</label>
-              <label class="quiz-option"><input type="radio" name="q2" value="c" /> There is no difference; both delete the entire partition.</label>
+          <div class="action-bar" id="a3-steps">
+            <button type="button" class="act-btn active" data-step="export">1. COPY TO CSV</button>
+            <button type="button" class="act-btn" data-step="truncate">2. TRUNCATE Table</button>
+            <button type="button" class="act-btn" data-step="import">3. COPY FROM CSV</button>
+          </div>
+
+          <div class="pg-box" style="margin-bottom:10px;">
+            <span class="pg-lbl">Executed CQL</span>
+            <pre class="ddl-pre" id="a3-cql" style="color:#7dd3fc;"></pre>
+          </div>
+
+          <div class="pg-grid">
+            <div class="pg-box">
+              <span class="pg-lbl">File: /tmp/catalog_export.csv</span>
+              <pre class="ddl-pre" id="a3-csv"></pre>
             </div>
-            <div class="quiz-feedback" data-explanation="Specifying a column name after DELETE clears just that cell on the targeted row; omitting it deletes the entire row."></div>
-          </div>
-
-          <div class="quiz-item" data-answer="b">
-            <div class="quiz-question">3. What does <code>USING TTL 3600</code> do on an <code>INSERT</code> or <code>UPDATE</code> statement?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q3" value="a" /> Locks the row from being updated for 3600 seconds.</label>
-              <label class="quiz-option"><input type="radio" name="q3" value="b" /> Automatically expires the written column values after 3600 seconds by converting them into tombstones.</label>
-              <label class="quiz-option"><input type="radio" name="q3" value="c" /> Delays writing the row to disk for 3600 milliseconds.</label>
+            <div class="pg-box">
+              <span class="pg-lbl">Table State &amp; Import Result</span>
+              <pre class="ddl-pre" id="a3-table"></pre>
+              <div class="pg-msg" id="a3-msg"></div>
             </div>
-            <div class="quiz-feedback" data-explanation="TTL (Time To Live) attaches an expiration timer in seconds to the written cells; once elapsed, they act as tombstones and are purged during compaction."></div>
           </div>
+        </div>
 
-          <div class="quiz-item" data-answer="a">
-            <div class="quiz-question">4. For <code>PRIMARY KEY ((city, category), price, product_id)</code>, which query is <strong>VALID</strong> without <code>ALLOW FILTERING</code>?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q4" value="a" /> <code>WHERE city = 'Pune' AND category = 'Pumps' AND price &lt;= 30000</code></label>
-              <label class="quiz-option"><input type="radio" name="q4" value="b" /> <code>WHERE city = 'Pune' AND price &lt;= 30000</code></label>
-              <label class="quiz-option"><input type="radio" name="q4" value="c" /> <code>WHERE city = 'Pune' AND category = 'Pumps' AND product_id = 'P101'</code></label>
-            </div>
-            <div class="quiz-feedback" data-explanation="Option A provides both composite partition key columns (=) and a range slice on the first clustering column (price). Options B and C omit category or skip price."></div>
-          </div>
+        <h3>Run in <code>cqlsh</code></h3>
+        <div class="code-block">
+          <div class="code-toolbar"><span>cql &mdash; block 2 of 3: export to csv, truncate &amp; restore via copy from</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>-- 1. Export all rows with column headers
+COPY catalog_items (city, category, price, product_id, product_name, stock, supplier_name)
+TO '/tmp/catalog_export.csv' WITH HEADER = TRUE;
 
-          <div class="quiz-item" data-answer="c">
-            <div class="quiz-question">5. When exporting a table to CSV and re-importing it with <code>cqlsh COPY</code>, which option ensures column names on line 1 are written on export and skipped on import?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q5" value="a" /> <code>WITH ALLOW FILTERING</code></label>
-              <label class="quiz-option"><input type="radio" name="q5" value="b" /> <code>WITH CLUSTERING ORDER</code></label>
-              <label class="quiz-option"><input type="radio" name="q5" value="c" /> <code>WITH HEADER = TRUE</code></label>
-            </div>
-            <div class="quiz-feedback" data-explanation="WITH HEADER = TRUE includes the column header line during COPY TO and instructs COPY FROM to skip line 1 during import."></div>
-          </div>
+-- 2. Wipe table cleanly and confirm 0 rows
+TRUNCATE catalog_items;
+SELECT * FROM catalog_items;
 
-          <div class="quiz-actions">
-            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
-            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
-            <span class="score-banner" id="quiz-score"></span>
+-- 3. Restore all rows from CSV and verify!
+COPY catalog_items (city, category, price, product_id, product_name, stock, supplier_name)
+FROM '/tmp/catalog_export.csv' WITH HEADER = TRUE;
+
+SELECT city, category, price, product_id, product_name, stock FROM catalog_items;</code></pre>
+        </div>
+
+        <div class="learn-box">
+          <strong>Key Takeaway:</strong> Match <code>WITH HEADER = TRUE</code> on both <code>COPY TO</code> and <code>COPY FROM</code> so line 1 isn't parsed as numeric data. Use <code>cqlsh COPY</code> for quick dev CSVs; use <strong>DSBulk</strong> for large production datasets.
+        </div>
+      </section>
+
+      <!-- Activity 4: WHERE Clause Restrictions (4 min) -->
+      <section class="card" id="a4">
+        <h2><span class="badge-num">4</span> Activity 4: Master WHERE Clause Restrictions <span class="time-tag">4 min</span></h2>
+
+        <!-- Interactive Widget 4: 6-Query WHERE Judge -->
+        <div class="playground">
+          <div class="pg-head">
+            <span class="pg-title">Interactive WHERE Clause Judge &mdash; Predict Valid &amp; Fast vs. Rejected! <span class="sim-tag" style="margin-left:6px;">Browser Simulation</span></span>
+            <span class="sim-tag" id="w-score">0 / 6 verified</span>
           </div>
-        </form>
+          <div class="ddl-pre" style="margin-bottom:8px;">TABLE catalog_items &mdash; PRIMARY KEY (<span class="pk-c">(city, category)</span>, <span class="ck-c">price, product_id</span>)</div>
+          <div class="where-list" id="where-list"></div>
+        </div>
+
+        <h3>Verify Live in <code>cqlsh</code> (2 Valid + 2 Rejected)</h3>
+        <div class="code-block">
+          <div class="code-toolbar"><span>cql &mdash; block 3 of 3: run valid vs rejected where queries, then exit</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>-- VALID 1: Full composite partition key + range on 1st clustering column (price)
+SELECT product_id, product_name, price FROM catalog_items
+WHERE city = 'Pune' AND category = 'Pumps' AND price &gt;= 15000 AND price &lt;= 35000;
+
+-- VALID 2: Exact full primary key lookup
+SELECT * FROM catalog_items
+WHERE city = 'Pune' AND category = 'Pumps' AND price = 18500 AND product_id = 'P101';
+
+-- REJECTED 1: Missing second half of composite partition key ('category')
+SELECT * FROM catalog_items WHERE city = 'Pune';
+
+-- REJECTED 2: Skipped 1st clustering column ('price') to filter 'product_id'
+SELECT * FROM catalog_items
+WHERE city = 'Pune' AND category = 'Pumps' AND product_id = 'P101';
+
+EXIT;</code></pre>
+        </div>
+
+        <div class="learn-box">
+          <strong>The 3 Golden WHERE Rules:</strong> (1) Restrict <strong>all</strong> partition key columns with <code>=</code>; (2) restrict clustering columns <strong>left-to-right</strong> with range operators (<code>&lt;, &lt;=, &gt;, &gt;=</code>) only on the <strong>last</strong> restricted clustering column; (3) regular non-key columns cannot be filtered without an index (like Cassandra 5.0 SAI) or <code>ALLOW FILTERING</code>.
+        </div>
+      </section>
+
+      <!-- Recap & Cleanup (1 min) -->
+      <section class="card" id="recap">
+        <h2><span class="badge-num">R</span> Recap &amp; Optional Cleanup <span class="time-tag">1 min</span></h2>
+        <ul class="takeaway-list">
+          <li><strong>1. CREATE &amp; ALTER:</strong> Adding non-key columns is instant metadata; Primary Keys and column types cannot be altered later.</li>
+          <li><strong>2. Upserts &amp; TTL:</strong> Both <code>INSERT</code> and <code>UPDATE</code> create or overwrite cells without read-before-write; <code>USING TTL</code> expires cells automatically.</li>
+          <li><strong>3. Cell vs. Row DELETE:</strong> <code>DELETE col FROM ...</code> clears one cell; <code>DELETE FROM ...</code> tombstones the whole row.</li>
+          <li><strong>4. COPY CSV:</strong> Always pair <code>WITH HEADER = TRUE</code> on export and import; use DSBulk for production scale.</li>
+          <li><strong>5. WHERE Restrictions:</strong> Provide the full Partition Key (<code>=</code>) and walk clustering columns strictly left-to-right.</li>
+        </ul>
+
+        <details class="collapse">
+          <summary>Optional Manual Cleanup (Drop <code>lab10_cql</code> &amp; Delete Exported CSV)</summary>
+          <div class="warn-box">
+            <strong>Warning:</strong> Drops <code>lab10_cql</code> and deletes <code>/tmp/catalog_export.csv</code> inside <code>cassandra1</code>.
+          </div>
+          <div class="code-block" style="margin-bottom:0;">
+            <div class="code-toolbar"><span>bash &mdash; optional manual cleanup</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre><code>docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab10_cql;"
+docker exec cassandra1 rm -f /tmp/catalog_export.csv</code></pre>
+          </div>
+        </details>
       </section>
 
       <footer>
-        Apache Cassandra 5.0 Training &bull; Lab 10: Essential CQL &amp; WHERE Clause Restrictions
+        Apache Cassandra 5.0 Training &bull; Lab 10: Interactive CQL Playground (20 Min)
       </footer>
     </main>
   </div>
 
   <script>
-    // Copy-to-clipboard for code blocks
+    // Copy buttons
     document.querySelectorAll(".copy-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const code = btn.closest(".code-block").querySelector("pre code").innerText;
@@ -1404,348 +1150,340 @@ docker exec cassandra1 rm -f /tmp/catalog_export.csv</code></pre>
           await navigator.clipboard.writeText(code);
           btn.textContent = "Copied!";
           btn.classList.add("copied");
-          setTimeout(() => {
-            btn.textContent = "Copy";
-            btn.classList.remove("copied");
-          }, 1600);
+          setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("copied"); }, 1400);
         } catch {
           btn.textContent = "Select & Copy";
-          setTimeout(() => {
-            btn.textContent = "Copy";
-          }, 1600);
+          setTimeout(() => { btn.textContent = "Copy"; }, 1400);
         }
       });
     });
 
-    // Step progress tracker
-    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
-    const progressBar = document.getElementById("progress-bar");
-    const progressText = document.getElementById("progress-text");
+    // =========================================================================
+    // Activity 1: Live ALTER TABLE Schema Evolution Tester
+    // =========================================================================
+    const a1State = { addedSupplier: false, addedComment: false };
+    const a1DdlEl = document.getElementById("a1-ddl");
+    const a1CmdEl = document.getElementById("a1-cmd");
+    const a1MsgEl = document.getElementById("a1-msg");
 
-    function updateProgress() {
-      const done = stepChecks.filter((cb) => cb.checked).length;
-      const total = stepChecks.length;
-      const pct = total ? Math.round((done / total) * 100) : 0;
-      progressBar.style.width = pct + "%";
-      progressText.textContent = `${done} / ${total} steps`;
+    function renderA1Ddl() {
+      const supLine = a1State.addedSupplier ? `\n  <span class="new-c">supplier_name text,  -- ADDED ONLINE!</span>` : "";
+      const cmtLine = a1State.addedComment ? `\n  AND <span class="new-c">comment = 'B2B catalog sorted by price ASC'</span>` : "";
+      a1DdlEl.innerHTML = `CREATE TABLE lab10_cql.catalog_items (
+  <span class="pk-c">city text</span>, <span class="pk-c">category text</span>,
+  <span class="ck-c">price decimal</span>, <span class="ck-c">product_id text</span>,
+  product_name text, stock int,${supLine}
+  PRIMARY KEY (<span class="pk-c">(city, category)</span>, <span class="ck-c">price, product_id</span>)
+) WITH CLUSTERING ORDER BY (<span class="ck-c">price ASC, product_id ASC</span>)${cmtLine};`;
     }
 
-    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
-    updateProgress();
-
-    // Interactive CQL Operation Workbench
-    const cqlTabsData = {
-      ddl: {
-        code: "CREATE TABLE catalog_items (\n  city text, category text,\n  price decimal, product_id text,\n  product_name text, stock int,\n  PRIMARY KEY ((city, category), price, product_id)\n) WITH CLUSTERING ORDER BY (price ASC, product_id ASC);\n\nALTER TABLE catalog_items ADD supplier_name text;",
-        head: "Schema Metadata Update (No Table Rewrite!)",
-        rows: [
-          ["highlight", "Partition Key (Immutable)", "(city, category)"],
-          ["highlight", "Clustering Key (Immutable)", "price ASC, product_id ASC"],
-          ["", "Existing Rows on Disk", "supplier_name reads as null (0 disk I/O)"],
-          ["", "New Writes", "Store supplier_name immediately"]
-        ],
-        gotcha: "<strong>Watch Out:</strong> <code>ALTER TABLE</code> can add/drop non-key columns and tweak table options, but you can <strong>never</strong> alter Primary Key columns or change column data types."
-      },
-      upsert: {
-        code: "-- INSERT & UPDATE are both UPSERTS!\nUPDATE catalog_items\nSET product_name = '3HP Booster Pump',\n    stock = 12\nWHERE city = 'Pune' AND category = 'Pumps'\n  AND price = 24500 AND product_id = 'P103';",
-        head: "Partition: ('Pune', 'Pumps') After UPDATE Upsert",
-        rows: [
-          ["", "18500 | P101", "5HP Borewell Pump | stock=30"],
-          ["highlight", "24500 | P103  (CREATED BY UPDATE!)", "3HP Booster Pump | stock=12"],
-          ["", "42000 | P102", "10HP Slurry Pump | stock=10"]
-        ],
-        gotcha: "<strong>Why No Error?</strong> Cassandra never reads before writing (for extreme write speed). Both <code>INSERT</code> and <code>UPDATE</code> create or overwrite cells by timestamp (Last-Write-Wins)!"
-      },
-      delete: {
-        code: "-- Cell delete (clears 1 column, row stays)\nDELETE supplier_name FROM catalog_items\nWHERE city='Pune' AND category='Pumps'\n  AND price=24500 AND product_id='P103';\n\n-- Row delete (removes whole row)\nDELETE FROM catalog_items\nWHERE city='Pune' AND category='Pumps'\n  AND price=24500 AND product_id='P103';",
-        head: "Storage Engine View: Tombstone Markers",
-        rows: [
-          ["tombstone", "Cell DELETE (supplier_name)", "supplier_name = [TOMBSTONE] | stock=12 stays"],
-          ["tombstone", "Row DELETE (P103)", "Row P103 = [ROW TOMBSTONE] (hidden from reads)"],
-          ["", "Physical Space Reclaimed", "After gc_grace_seconds + SSTable compaction"]
-        ],
-        gotcha: "<strong>Tombstone Rule:</strong> Because SSTables are immutable, deletes are actually <em>writes</em> of deletion markers so replicas know not to resurrect old data!"
-      },
-      copy: {
-        code: "-- Export to CSV inside cqlsh\nCOPY lab10_cql.catalog_items\n  (city, category, price, product_id, product_name, stock, supplier_name)\nTO '/tmp/catalog_export.csv' WITH HEADER = TRUE;\n\n-- Import back from CSV\nCOPY lab10_cql.catalog_items\n  (city, category, price, product_id, product_name, stock, supplier_name)\nFROM '/tmp/catalog_export.csv' WITH HEADER = TRUE;",
-        head: "CSV File: /tmp/catalog_export.csv",
-        rows: [
-          ["highlight", "Line 1 (Header)", "city,category,price,product_id,product_name,stock,supplier_name"],
-          ["", "Line 2", "Pune,Pumps,18500,P101,5HP Borewell Pump,30,Bharat Pumps"],
-          ["", "Line 3", "Ahmedabad,Solar,14200,P201,550W Solar Panel,40,Surya Solar"]
-        ],
-        gotcha: "<strong>Tip:</strong> Always match <code>WITH HEADER = TRUE</code> on both export and import. Use <code>COPY</code> for dev/small CSVs; use <strong>DSBulk</strong> for large production migrations."
-      },
-      where: {
-        code: "-- PRIMARY KEY ((city, category), price, product_id)\n\n-- VALID: Full PK (=) + range on 1st clustering col\nWHERE city='Pune' AND category='Pumps' AND price <= 30000\n\n-- REJECTED: Missing 'category' (half of PK!)\nWHERE city='Pune'\n\n-- REJECTED: Skipped 'price' to filter 'product_id'\nWHERE city='Pune' AND category='Pumps' AND product_id='P101'",
-        head: "The 3 Non-Negotiable CQL WHERE Rules",
-        rows: [
-          ["highlight", "Rule 1: Partition Key", "ALL partition key columns must be restricted with ="],
-          ["highlight", "Rule 2: Clustering Order", "Restrict left-to-right; range (<, <=, >, >=) ONLY on last one"],
-          ["tombstone", "Rule 3: Non-Key Columns", "Cannot filter without ALLOW FILTERING or an index (SAI)"]
-        ],
-        gotcha: "<strong>Mental Model:</strong> Partition Key = hash to node; Clustering Columns = sorted tree inside that partition. You can't skip a level in a sorted index!"
-      }
-    };
-
-    const csTabs = Array.from(document.querySelectorAll(".cs-tab[data-tab]"));
-    const csCodeEl = document.getElementById("cs-code");
-    const csHeadEl = document.getElementById("cs-state-head");
-    const csRowsEl = document.getElementById("cs-state-rows");
-    const csGotchaEl = document.getElementById("cs-gotcha");
-
-    function renderCqlTab(key) {
-      const d = cqlTabsData[key];
-      csCodeEl.textContent = d.code;
-      csHeadEl.textContent = d.head;
-      csRowsEl.innerHTML = d.rows
-        .map(([cls, k, v]) => `<div class="cs-row ${cls}"><span class="k">${k}</span><span class="v">${v}</span></div>`)
-        .join("");
-      csGotchaEl.innerHTML = d.gotcha;
-    }
-
-    csTabs.forEach((btn) => {
+    document.querySelectorAll("#a1-actions .act-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        csTabs.forEach((b) => b.classList.remove("active"));
+        const act = btn.dataset.act;
+        if (act === "add_col") {
+          a1State.addedSupplier = true;
+          btn.classList.add("ok");
+          a1CmdEl.textContent = "ALTER TABLE catalog_items ADD supplier_name text;";
+          a1MsgEl.className = "pg-msg ok";
+          a1MsgEl.innerHTML = "<strong>Allowed!</strong> Instant metadata-only change. Existing rows read <code>supplier_name</code> as <code>null</code> with zero disk rewrite.";
+        } else if (act === "comment") {
+          a1State.addedComment = true;
+          btn.classList.add("ok");
+          a1CmdEl.textContent = "ALTER TABLE catalog_items\nWITH comment = 'B2B catalog sorted by price ASC';";
+          a1MsgEl.className = "pg-msg ok";
+          a1MsgEl.innerHTML = "<strong>Allowed!</strong> Table properties like <code>comment</code>, <code>default_time_to_live</code>, and <code>gc_grace_seconds</code> can be altered online.";
+        } else if (act === "chg_pk") {
+          btn.classList.add("bad");
+          a1CmdEl.textContent = "-- InvalidRequest: Cannot alter PRIMARY KEY columns!";
+          a1MsgEl.className = "pg-msg bad";
+          a1MsgEl.innerHTML = "<strong>Rejected!</strong> Partition and clustering keys define Murmur3 token hashing and on-disk sort order &mdash; create a new table instead.";
+        } else if (act === "chg_type") {
+          btn.classList.add("bad");
+          a1CmdEl.textContent = "-- InvalidRequest: Changing column types is not supported in Cassandra 5.0!";
+          a1MsgEl.className = "pg-msg bad";
+          a1MsgEl.innerHTML = "<strong>Rejected!</strong> SSTables are immutable binary files serialized with the original column type &mdash; add a new column or create a new table.";
+        }
+        renderA1Ddl();
+      });
+    });
+    renderA1Ddl();
+
+    // Activity 1 Student Challenge: ALTER TABLE CQL Validator
+    const a1ChInput = document.getElementById("a1-ch-input");
+    const a1ChMsg = document.getElementById("a1-ch-msg");
+
+    document.getElementById("a1-ch-check").addEventListener("click", () => {
+      const cleaned = a1ChInput.value.replace(/--[^\n]*/g, "").trim();
+      if (!cleaned) {
+        a1ChMsg.className = "pg-msg warn";
+        a1ChMsg.innerHTML = "<strong>Empty input:</strong> Write your two <code>ALTER TABLE catalog_items ...</code> statements above, then click <strong>Check My CQL</strong>.";
+        return;
+      }
+
+      const stmts = cleaned
+        .split(";")
+        .map((s) => s.replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+
+      if (stmts.some((s) => /\bADD\b[\s\S]*\bWITH\b/i.test(s))) {
+        a1ChMsg.className = "pg-msg bad";
+        a1ChMsg.innerHTML = "<strong>CQL Syntax Gotcha!</strong> Cassandra does not allow <code>ADD</code> and <code>WITH</code> in the same <code>ALTER TABLE</code> statement. Split them into two separate statements separated by <code>;</code>.";
+        return;
+      }
+
+      if (stmts.some((s) => /\bADD\s+COLUMN\b/i.test(s))) {
+        a1ChMsg.className = "pg-msg bad";
+        a1ChMsg.innerHTML = "<strong>SQL vs. CQL Gotcha!</strong> Omit the keyword <code>COLUMN</code> &mdash; in Cassandra CQL use <code>ALTER TABLE catalog_items ADD warranty_months int;</code>.";
+        return;
+      }
+
+      if (stmts.some((s) => /\bwarranty_months\s+integer\b/i.test(s))) {
+        a1ChMsg.className = "pg-msg bad";
+        a1ChMsg.innerHTML = "<strong>Type Gotcha!</strong> Cassandra CQL uses <code>int</code> (not <code>integer</code>) for 32-bit integers.";
+        return;
+      }
+
+      const addRe = /^ALTER\s+TABLE\s+(?:lab10_cql\.)?catalog_items\s+ADD\s+(?:IF\s+NOT\s+EXISTS\s+)?\(?\s*warranty_months\s+int\s*\)?$/i;
+      const cmtRe = /^ALTER\s+TABLE\s+(?:lab10_cql\.)?catalog_items\s+WITH\s+comment\s*=\s*'([^']+)'$/i;
+
+      const hasAdd = stmts.some((s) => addRe.test(s));
+      const cmtStmt = stmts.find((s) => cmtRe.test(s));
+      const hasCmt = Boolean(cmtStmt);
+
+      if (hasAdd && hasCmt) {
+        const cmtVal = cmtStmt.match(cmtRe)[1];
+        const safeCmt = cmtVal.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const exactNote = cmtVal.toLowerCase() === "catalog v2 with warranty"
+          ? ""
+          : ` (Note: you set comment to <code>'${safeCmt}'</code>; the prompt suggested <code>'Catalog v2 with warranty'</code>.)`;
+        a1ChMsg.className = "pg-msg ok";
+        a1ChMsg.innerHTML = `<strong>Challenge Passed!</strong> Both <code>ALTER TABLE</code> statements are valid Cassandra 5.0 CQL.${exactNote} Now paste them into <code>cqlsh</code> and run <code>DESCRIBE TABLE catalog_items;</code> to verify!`;
+      } else if (hasAdd && !hasCmt) {
+        a1ChMsg.className = "pg-msg warn";
+        a1ChMsg.innerHTML = "<strong>1 of 2 Complete!</strong> Your <code>ADD warranty_months int</code> statement is right. Now add a second statement using <code>ALTER TABLE catalog_items WITH comment = 'Catalog v2 with warranty';</code>.";
+      } else if (!hasAdd && hasCmt) {
+        a1ChMsg.className = "pg-msg warn";
+        a1ChMsg.innerHTML = "<strong>1 of 2 Complete!</strong> Your <code>WITH comment</code> statement is right. Now add the column using <code>ALTER TABLE catalog_items ADD warranty_months int;</code>.";
+      } else {
+        a1ChMsg.className = "pg-msg bad";
+        a1ChMsg.innerHTML = "<strong>Not quite yet!</strong> Check table name (<code>catalog_items</code>), column (<code>warranty_months int</code>), single quotes around <code>comment</code>, and separate the two <code>ALTER TABLE</code> statements with <code>;</code>.";
+      }
+    });
+
+    document.getElementById("a1-ch-reset").addEventListener("click", () => {
+      a1ChInput.value = "";
+      a1ChMsg.className = "pg-msg";
+      a1ChMsg.innerHTML = "Tip: In Cassandra CQL, adding a column (<code>ADD</code>) and changing table properties (<code>WITH</code>) must be two separate <code>ALTER TABLE</code> statements.";
+    });
+
+    // =========================================================================
+    // Activity 2: Live Partition Mutation Sandbox (Upserts & Tombstones)
+    // =========================================================================
+    let sbRows = [];
+    const sbRowsEl = document.getElementById("sb-rows");
+    const sbCqlEl = document.getElementById("sb-cql");
+    const sbMsgEl = document.getElementById("sb-msg");
+
+    function renderSb() {
+      if (sbRows.length === 0) {
+        sbRowsEl.innerHTML = `<div class="p-row" style="color:#64748b;">(Partition empty &mdash; click Step 1: INSERT P102 &amp; P101)</div>`;
+        return;
+      }
+      const sorted = [...sbRows].sort((a, b) => a.price - b.price);
+      sbRowsEl.innerHTML = sorted.map((r) => {
+        if (r.rowDeleted) {
+          return `<div class="p-row tomb"><span><span class="ck-c">${r.price} | ${r.id}</span></span><span class="tomb-badge">ROW TOMBSTONE (deleted)</span></div>`;
+        }
+        const supHtml = r.supDeleted
+          ? `<span class="tomb-badge">supplier_name = TOMBSTONE</span>`
+          : `<span style="color:#5eead4;">${r.sup}</span>`;
+        return `<div class="p-row ${r.fresh ? "fresh" : ""}"><span><span class="ck-c">${r.price} | ${r.id}</span> &mdash; ${r.name}</span><span>${supHtml}</span></div>`;
+      }).join("");
+    }
+
+    document.getElementById("sb-ins").addEventListener("click", () => {
+      sbRows = [
+        { id: "P102", price: 42000, name: "10HP Slurry Pump", sup: "Bharat Pumps", fresh: true },
+        { id: "P101", price: 18500, name: "5HP Borewell Pump", sup: "Bharat Pumps", fresh: true }
+      ];
+      sbCqlEl.textContent = "INSERT INTO catalog_items ... VALUES ('Pune','Pumps',42000,'P102',...);\nINSERT INTO catalog_items ... VALUES ('Pune','Pumps',18500,'P101',...);";
+      sbMsgEl.className = "pg-msg ok";
+      sbMsgEl.innerHTML = "<strong>Auto-Sorted on Disk!</strong> Even though <code>P102</code> (42,000) was inserted first, Cassandra stores <code>P101</code> (18,500) first due to <code>CLUSTERING ORDER BY (price ASC)</code>.";
+      renderSb();
+    });
+
+    document.getElementById("sb-upd").addEventListener("click", () => {
+      sbRows.forEach((r) => (r.fresh = false));
+      const existing = sbRows.find((r) => r.id === "P103");
+      if (!existing) {
+        sbRows.push({ id: "P103", price: 24500, name: "3HP Booster Pump", sup: "Ganesh Works", fresh: true });
+      } else {
+        existing.rowDeleted = false;
+        existing.supDeleted = false;
+        existing.fresh = true;
+      }
+      sbCqlEl.textContent = "UPDATE catalog_items SET product_name='3HP Booster Pump', supplier_name='Ganesh Works'\nWHERE city='Pune' AND category='Pumps' AND price=24500 AND product_id='P103';";
+      sbMsgEl.className = "pg-msg ok";
+      sbMsgEl.innerHTML = "<strong>UPDATE = Upsert!</strong> Row <code>P103</code> did not exist, yet <code>UPDATE</code> created it cleanly in sorted position (24,500 between 18,500 and 42,000)!";
+      renderSb();
+    });
+
+    document.getElementById("sb-del-cell").addEventListener("click", () => {
+      const p103 = sbRows.find((r) => r.id === "P103" && !r.rowDeleted);
+      if (!p103) {
+        sbMsgEl.className = "pg-msg warn";
+        sbMsgEl.textContent = "Click Step 2 (UPDATE P103) first so row P103 exists!";
+        return;
+      }
+      p103.supDeleted = true;
+      p103.fresh = false;
+      sbCqlEl.textContent = "DELETE supplier_name FROM catalog_items\nWHERE city='Pune' AND category='Pumps' AND price=24500 AND product_id='P103';";
+      sbMsgEl.className = "pg-msg warn";
+      sbMsgEl.innerHTML = "<strong>Cell Tombstone Written:</strong> Only <code>supplier_name</code> is cleared on <code>P103</code> — the rest of the row stays live!";
+      renderSb();
+    });
+
+    document.getElementById("sb-del-row").addEventListener("click", () => {
+      const p103 = sbRows.find((r) => r.id === "P103");
+      if (!p103) {
+        sbMsgEl.className = "pg-msg warn";
+        sbMsgEl.textContent = "Click Step 2 (UPDATE P103) first so row P103 exists!";
+        return;
+      }
+      p103.rowDeleted = true;
+      p103.fresh = false;
+      sbCqlEl.textContent = "DELETE FROM catalog_items\nWHERE city='Pune' AND category='Pumps' AND price=24500 AND product_id='P103';";
+      sbMsgEl.className = "pg-msg bad";
+      sbMsgEl.innerHTML = "<strong>Row Tombstone Written:</strong> Omitting a column name marks the entire row deleted (tombstoned until <code>gc_grace_seconds</code> + compaction).";
+      renderSb();
+    });
+
+    document.getElementById("sb-reset").addEventListener("click", () => {
+      sbRows = [];
+      sbCqlEl.textContent = "-- Partition reset. Click Step 1 to try again!";
+      sbMsgEl.className = "pg-msg";
+      sbMsgEl.textContent = "Watch how Cassandra sorts rows on write, creates rows via UPDATE, and writes tombstones on DELETE.";
+      renderSb();
+    });
+    renderSb();
+
+    // =========================================================================
+    // Activity 3: Interactive COPY CSV Round-Trip & HEADER Pitfall Simulator
+    // =========================================================================
+    let a3Step = "export";
+    let a3Hdr = true;
+    const a3CqlEl = document.getElementById("a3-cql");
+    const a3CsvEl = document.getElementById("a3-csv");
+    const a3TblEl = document.getElementById("a3-table");
+    const a3MsgEl = document.getElementById("a3-msg");
+
+    function renderA3() {
+      a3CsvEl.innerHTML = `<span class="pk-c">city,category,price,product_id,product_name,stock,supplier_name</span>
+Pune,Pumps,18500,P101,5HP Borewell Pump,25,Bharat Pumps
+Pune,Pumps,42000,P102,10HP Slurry Pump,10,Bharat Pumps
+Ahmedabad,Solar,14200,P201,550W Solar Panel,40,Surya Solar`;
+
+      if (a3Step === "export") {
+        a3CqlEl.textContent = "COPY catalog_items (city, category, price, product_id, product_name, stock, supplier_name)\nTO '/tmp/catalog_export.csv' WITH HEADER = TRUE;";
+        a3TblEl.textContent = "Table catalog_items: 3 live rows\nExported -> /tmp/catalog_export.csv (3 rows + header)";
+        a3MsgEl.className = "pg-msg ok";
+        a3MsgEl.innerHTML = "<strong>Step 1 (COPY TO):</strong> Exported all 3 rows to CSV with column names on line 1.";
+      } else if (a3Step === "truncate") {
+        a3CqlEl.textContent = "TRUNCATE catalog_items;\nSELECT * FROM catalog_items;";
+        a3TblEl.textContent = "Table catalog_items: 0 rows (EMPTY!)\nCSV backup safely waiting in /tmp/catalog_export.csv";
+        a3MsgEl.className = "pg-msg warn";
+        a3MsgEl.innerHTML = "<strong>Step 2 (TRUNCATE):</strong> Table wiped clean (0 rows). Now click <strong>Step 3: COPY FROM CSV</strong>!";
+      } else {
+        if (a3Hdr) {
+          a3CqlEl.textContent = "COPY catalog_items (city, category, price, product_id, product_name, stock, supplier_name)\nFROM '/tmp/catalog_export.csv' WITH HEADER = TRUE;";
+          a3TblEl.innerHTML = `<span class="new-c">Table catalog_items: 3 rows RESTORED!</span>\nSkipped line 1 header cleanly -> imported P101, P102, P201.`;
+          a3MsgEl.className = "pg-msg ok";
+          a3MsgEl.innerHTML = "<strong>Success (WITH HEADER = TRUE):</strong> Line 1 header skipped; all 3 rows restored cleanly!";
+        } else {
+          a3CqlEl.textContent = "COPY catalog_items (city, category, price, product_id, product_name, stock, supplier_name)\nFROM '/tmp/catalog_export.csv' WITH HEADER = FALSE;";
+          a3TblEl.innerHTML = `<span style="color:#fca5a5;">Failed to import 1 row: Invalid decimal literal 'price'</span>\nRow 1 ('city,category,price,...') failed type parsing!`;
+          a3MsgEl.className = "pg-msg bad";
+          a3MsgEl.innerHTML = "<strong>Classic Pitfall (HEADER = FALSE):</strong> Without <code>WITH HEADER = TRUE</code>, <code>cqlsh</code> tries to insert the string <code>'price'</code> into a <code>decimal</code> column!";
+        }
+      }
+    }
+
+    document.querySelectorAll("#a3-steps .act-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#a3-steps .act-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        renderCqlTab(btn.dataset.tab);
+        a3Step = btn.dataset.step;
+        renderA3();
       });
     });
 
-    renderCqlTab("ddl");
+    document.querySelectorAll("[data-hdr]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-hdr]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        a3Hdr = btn.dataset.hdr === "true";
+        a3Step = "import";
+        document.querySelectorAll("#a3-steps .act-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.step === "import");
+        });
+        renderA3();
+      });
+    });
+    renderA3();
 
-    // Interactive WHERE Clause Validator Drill
-    const qvItems = [
-      {
-        sql: "WHERE city = 'Pune' AND category = 'Pumps'",
-        ans: "fast",
-        why: "Exact composite Partition Key provided! Cassandra hashes ('Pune', 'Pumps') directly to one partition."
-      },
-      {
-        sql: "WHERE city = 'Pune' AND category = 'Pumps' AND price >= 15000 AND price <= 35000",
-        ans: "fast",
-        why: "Full Partition Key + range slice on the FIRST clustering column (price) = fast sequential slice on disk."
-      },
-      {
-        sql: "WHERE city = 'Pune' AND price <= 30000",
-        ans: "reject",
-        why: "Rejected! Missing the second half of the composite Partition Key (category), so Cassandra cannot compute a token."
-      },
-      {
-        sql: "WHERE city = 'Pune' AND category = 'Pumps' AND product_id = 'P101'",
-        ans: "reject",
-        why: "Rejected! You skipped the first clustering column (price) and tried to restrict product_id directly."
-      },
-      {
-        sql: "WHERE city = 'Pune' AND category = 'Pumps' AND price > 15000 AND product_id = 'P102'",
-        ans: "reject",
-        why: "Rejected! A range predicate (>) is only allowed on the LAST restricted clustering column; price would need = to also restrict product_id."
-      },
-      {
-        sql: "WHERE city = 'Pune' AND category = 'Pumps' AND price = 18500 AND product_id = 'P101'",
-        ans: "fast",
-        why: "Exact full Primary Key match (= on both PK columns + = on both clustering columns) = O(1) single-row read!"
-      }
+    // =========================================================================
+    // Activity 4: Interactive 6-Query WHERE Clause Judge
+    // =========================================================================
+    const whereItems = [
+      { sql: "WHERE city = 'Pune' AND category = 'Pumps'", ans: "valid", why: "Complete composite Partition Key provided with = — targeted single-partition read!" },
+      { sql: "WHERE city = 'Pune' AND category = 'Pumps' AND price >= 15000 AND price <= 35000", ans: "valid", why: "Full Partition Key + range slice on the FIRST clustering column (price)." },
+      { sql: "WHERE city = 'Pune' AND price <= 30000", ans: "reject", why: "Rejected! Missing the second half of the composite Partition Key (category)." },
+      { sql: "WHERE city = 'Pune' AND category = 'Pumps' AND product_id = 'P101'", ans: "reject", why: "Rejected! Skipped the first clustering column (price) — clustering keys must be restricted left-to-right." },
+      { sql: "WHERE city = 'Pune' AND category = 'Pumps' AND price > 15000 AND product_id = 'P102'", ans: "reject", why: "Rejected! Range operators (> / <) are only allowed on the LAST restricted clustering column; price must use = if product_id is also restricted." },
+      { sql: "WHERE city = 'Pune' AND category = 'Pumps' AND stock > 10", ans: "reject", why: "Rejected! 'stock' is a regular non-key column — requires a secondary index (SAI) or ALLOW FILTERING." }
     ];
 
-    const qvRowsEl = document.getElementById("qv-rows");
-    const qvScoreEl = document.getElementById("qv-score");
-    const qvSolved = new Set();
+    const whereListEl = document.getElementById("where-list");
+    const wScoreEl = document.getElementById("w-score");
+    const wSolved = new Set();
 
-    qvRowsEl.innerHTML = qvItems
-      .map((item, idx) => `
-        <div class="qv-row" id="qvr-${idx}">
-          <div class="qv-top">
-            <span class="qv-sql">SELECT * FROM catalog_items ${item.sql};</span>
-            <div class="qv-btns">
-              <button type="button" class="qv-btn" data-idx="${idx}" data-choice="fast">Valid &amp; Fast</button>
-              <button type="button" class="qv-btn" data-idx="${idx}" data-choice="reject">Rejected</button>
-            </div>
+    whereListEl.innerHTML = whereItems.map((item, i) => `
+      <div class="w-row" id="wr-${i}">
+        <div class="w-top">
+          <span class="w-sql">SELECT * FROM catalog_items ${item.sql};</span>
+          <div class="w-btns">
+            <button type="button" class="w-btn" data-i="${i}" data-c="valid">Valid &amp; Fast</button>
+            <button type="button" class="w-btn" data-i="${i}" data-c="reject">Rejected</button>
           </div>
-          <div class="qv-why" id="qvw-${idx}"></div>
         </div>
-      `)
-      .join("");
+        <div class="w-why" id="ww-${i}"></div>
+      </div>
+    `).join("");
 
-    qvRowsEl.querySelectorAll(".qv-btn").forEach((btn) => {
+    whereListEl.querySelectorAll(".w-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.idx);
-        const choice = btn.dataset.choice;
-        const row = document.getElementById(`qvr-${idx}`);
-        const why = document.getElementById(`qvw-${idx}`);
-        const ok = choice === qvItems[idx].ans;
+        const i = Number(btn.dataset.i);
+        const c = btn.dataset.c;
+        const row = document.getElementById(`wr-${i}`);
+        const why = document.getElementById(`ww-${i}`);
+        const ok = c === whereItems[i].ans;
 
-        row.querySelectorAll(".qv-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
+        row.querySelectorAll(".w-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
         row.classList.remove("ok", "bad");
 
         if (ok) {
           btn.classList.add("hit-ok");
           row.classList.add("ok");
-          why.textContent = "Correct! " + qvItems[idx].why;
-          qvSolved.add(idx);
+          why.textContent = "Correct! " + whereItems[i].why;
+          wSolved.add(i);
         } else {
           btn.classList.add("hit-bad");
           row.classList.add("bad");
-          why.textContent = "Not quite \u2014 " + qvItems[idx].why;
-          qvSolved.delete(idx);
+          why.textContent = "Not quite \u2014 " + whereItems[i].why;
+          wSolved.delete(i);
         }
-        qvScoreEl.textContent = `${qvSolved.size} / ${qvItems.length} verified`;
+        wScoreEl.textContent = `${wSolved.size} / ${whereItems.length} verified`;
       });
-    });
-
-    // Gamified Student Challenges + Mastery Board
-    const STORAGE_KEY = "cassandra_lab10_cql_v1";
-    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
-    const obsProgressBar = document.getElementById("obs-progress-bar");
-    const obsProgressText = document.getElementById("obs-progress-text");
-    const xpTotalEl = document.getElementById("xp-total");
-    const streakEl = document.getElementById("streak-count");
-    const resetLabBtn = document.getElementById("reset-lab-btn");
-
-    function loadState() {
-      try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
-      } catch {
-        return { solved: {}, streak: 0 };
-      }
-    }
-
-    function saveState(st) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
-    const labState = loadState();
-    if (!labState.solved) labState.solved = {};
-
-    function unlockTile(key) {
-      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
-      if (!tile) return;
-      tile.classList.add("unlocked");
-      tile.querySelector(".cl-state").textContent = "Mastered";
-    }
-
-    function updateHud() {
-      const solvedCount = challengeCards.filter((c) => labState.solved[c.dataset.key]).length;
-      const total = challengeCards.length;
-      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
-      obsProgressBar.style.width = pct + "%";
-      obsProgressText.textContent = `${solvedCount} / ${total}`;
-      xpTotalEl.textContent = `${solvedCount * 10} XP`;
-      streakEl.textContent = `${labState.streak || 0}`;
-    }
-
-    challengeCards.forEach((card) => {
-      const key = card.dataset.key;
-      const expected = card.dataset.reason;
-      const chips = Array.from(card.querySelectorAll(".reason-chip"));
-      const verifyBtn = card.querySelector(".verify-btn");
-      const feedback = card.querySelector(".challenge-feedback");
-      const xpPill = card.querySelector(".xp-pill");
-      let chosen = null;
-
-      chips.forEach((btn) => {
-        btn.addEventListener("click", () => {
-          chips.forEach((b) => b.classList.remove("selected"));
-          btn.classList.add("selected");
-          chosen = btn.dataset.reason;
-        });
-      });
-
-      function markSolved() {
-        card.classList.add("solved");
-        xpPill.textContent = "Solved +10 XP";
-        verifyBtn.textContent = "Unlocked";
-        feedback.className = "challenge-feedback ok";
-        feedback.textContent = "Correct! " + feedback.dataset.explanation;
-        unlockTile(key);
-      }
-
-      if (labState.solved[key]) {
-        chosen = expected;
-        const matchChip = chips.find((b) => b.dataset.reason === expected);
-        if (matchChip) matchChip.classList.add("selected");
-        markSolved();
-      }
-
-      verifyBtn.addEventListener("click", () => {
-        if (!chosen) {
-          feedback.className = "challenge-feedback bad";
-          feedback.textContent = "Select an option above first, then click Verify & Unlock.";
-          return;
-        }
-        if (chosen === expected) {
-          if (!labState.solved[key]) {
-            labState.solved[key] = true;
-            labState.streak = (labState.streak || 0) + 1;
-            saveState(labState);
-          }
-          markSolved();
-          updateHud();
-        } else {
-          labState.streak = 0;
-          saveState(labState);
-          updateHud();
-          feedback.className = "challenge-feedback bad";
-          feedback.textContent = "Not quite \u2014 check the Interactive CQL Workbench or your cqlsh output and try again!";
-        }
-      });
-    });
-
-    resetLabBtn.addEventListener("click", () => {
-      if (!confirm("Reset all Lab 10 challenges and XP?")) return;
-      try { localStorage.removeItem(STORAGE_KEY); } catch {}
-      location.reload();
-    });
-
-    updateHud();
-
-    // Knowledge Check Quiz
-    const checkBtn = document.getElementById("check-quiz-btn");
-    const resetBtn = document.getElementById("reset-quiz-btn");
-    const scoreBanner = document.getElementById("quiz-score");
-    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
-
-    checkBtn.addEventListener("click", () => {
-      let score = 0;
-      quizItems.forEach((item) => {
-        const expected = item.dataset.answer;
-        const selected = item.querySelector("input[type='radio']:checked");
-        const feedback = item.querySelector(".quiz-feedback");
-        const explanation = feedback.dataset.explanation;
-
-        if (!selected) {
-          feedback.className = "quiz-feedback incorrect";
-          feedback.textContent = "Please select an answer before checking.";
-          return;
-        }
-
-        if (selected.value === expected) {
-          score += 1;
-          feedback.className = "quiz-feedback correct";
-          feedback.textContent = "Correct! " + explanation;
-        } else {
-          feedback.className = "quiz-feedback incorrect";
-          feedback.textContent = "Not quite. " + explanation;
-        }
-      });
-
-      scoreBanner.style.display = "inline-block";
-      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
-    });
-
-    resetBtn.addEventListener("click", () => {
-      document.getElementById("quiz-form").reset();
-      quizItems.forEach((item) => {
-        const feedback = item.querySelector(".quiz-feedback");
-        feedback.className = "quiz-feedback";
-        feedback.textContent = "";
-      });
-      scoreBanner.style.display = "none";
-      scoreBanner.textContent = "";
     });
   </script>
 </body>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lab 9: Query-Driven Data Modeling in Apache Cassandra 5.0 — IndiaMART B2B Marketplace</title>
+  <title>Lab 9: IndiaMART Cassandra Data Modeling (25 Min)</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -19,14 +19,18 @@
       --teal-soft: #f0fdfa;
       --amber: #b45309;
       --amber-soft: #fffbeb;
-      --purple: #7c3aed;
-      --purple-soft: #f5f3ff;
-      --success: #15803d;
-      --success-bg: #f0fdf4;
       --error: #b91c1c;
       --error-bg: #fef2f2;
       --code-bg: #0f172a;
       --code-text: #e2e8f0;
+      --dark-bg: #0b1120;
+      --dark-card: #111827;
+      --dark-border: #1f2937;
+      --cyan: #22d3ee;
+      --purple: #a78bfa;
+      --emerald: #10b981;
+      --warn-amber: #f59e0b;
+      --danger-red: #ef4444;
       --radius: 12px;
       --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -41,177 +45,150 @@
       font-family: var(--font-sans);
       color: var(--text);
       background: var(--bg);
-      line-height: 1.65;
-      font-size: 15.5px;
+      line-height: 1.6;
+      font-size: 15px;
     }
 
     .page-wrapper {
-      max-width: 1240px;
+      max-width: 1180px;
       margin: 0 auto;
-      padding: 28px 24px 64px;
+      padding: 24px 20px 56px;
       display: grid;
-      grid-template-columns: 270px minmax(0, 1fr);
-      gap: 28px;
+      grid-template-columns: 245px minmax(0, 1fr);
+      gap: 24px;
       align-items: start;
     }
 
     /* Sidebar */
     .sidebar {
       position: sticky;
-      top: 24px;
+      top: 20px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 20px;
+      padding: 18px;
       box-shadow: var(--shadow);
     }
 
     .sidebar-title {
-      font-size: 0.78rem;
+      font-size: 0.74rem;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: var(--text-muted);
       font-weight: 700;
-      margin: 0 0 12px;
+      margin: 0 0 10px;
     }
 
-    .toc-list { list-style: none; padding: 0; margin: 0 0 20px; }
-    .toc-list li { margin-bottom: 4px; }
-
+    .toc-list { list-style: none; padding: 0; margin: 0 0 14px; }
+    .toc-list li { margin-bottom: 3px; }
     .toc-list a {
-      display: block;
-      padding: 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 9px;
       border-radius: 7px;
       color: var(--text-muted);
       text-decoration: none;
-      font-size: 0.88rem;
-      transition: background 0.15s ease, color 0.15s ease;
+      font-size: 0.86rem;
     }
-
     .toc-list a:hover { background: var(--primary-soft); color: var(--primary); }
+    .toc-min { font-family: var(--font-mono); font-size: 0.72rem; color: #94a3b8; }
 
-    .progress-box { border-top: 1px solid var(--border); padding-top: 16px; }
-
-    .progress-label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.82rem;
-      font-weight: 600;
+    .sidebar-note {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      font-size: 0.78rem;
       color: var(--text-muted);
-      margin-bottom: 6px;
+      line-height: 1.45;
     }
-
-    .progress-track {
-      width: 100%;
-      height: 8px;
-      background: var(--border);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .progress-bar {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--primary), var(--teal));
-      border-radius: 999px;
-      transition: width 0.25s ease;
-    }
-
-    .hud-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    .hud-stat {
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 9px;
-      text-align: center;
-    }
-
-    .hud-stat .num {
-      display: block;
-      font-size: 1.02rem;
-      font-weight: 800;
-      color: var(--primary);
-      line-height: 1.2;
-    }
-
-    .hud-stat .lbl {
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-      font-weight: 700;
-    }
-
-    .sidebar-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
-    .sidebar-actions .btn { width: 100%; font-size: 0.8rem; padding: 7px 10px; }
 
     /* Main Content */
     .content { min-width: 0; }
 
     .hero {
-      background: linear-gradient(135deg, #0b1f44 0%, #1e3a8a 48%, #0d9488 100%);
+      background: linear-gradient(135deg, #0b1f44 0%, #1e3a8a 55%, #0d9488 100%);
       color: #ffffff;
       border-radius: var(--radius);
-      padding: 32px 34px;
-      margin-bottom: 24px;
+      padding: 26px 28px;
+      margin-bottom: 16px;
       box-shadow: var(--shadow);
     }
 
     .hero-eyebrow {
       display: inline-block;
-      font-size: 0.76rem;
+      font-size: 0.73rem;
       text-transform: uppercase;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.09em;
       font-weight: 700;
       background: rgba(255, 255, 255, 0.16);
-      padding: 4px 10px;
+      padding: 3px 10px;
       border-radius: 999px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
-    .hero h1 { margin: 0 0 12px; font-size: 1.82rem; line-height: 1.25; font-weight: 750; }
-    .hero-sub { margin: 0 0 14px; color: #e2e8f0; font-size: 0.98rem; max-width: 78ch; }
+    .hero h1 { margin: 0 0 8px; font-size: 1.65rem; line-height: 1.25; font-weight: 750; }
+    .hero p { margin: 0 0 12px; color: #e2e8f0; font-size: 0.93rem; max-width: 72ch; }
 
-    .meta-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
     .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.84rem;
+      font-size: 0.8rem;
       background: rgba(255, 255, 255, 0.14);
       border: 1px solid rgba(255, 255, 255, 0.24);
-      padding: 5px 12px;
+      padding: 3px 11px;
       border-radius: 999px;
       color: #f8fafc;
     }
+
+    /* Simple Sequential Flow Bar */
+    .flow-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+    }
+
+    .flow-step {
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .flow-step:hover { border-color: var(--primary); color: var(--primary); }
+    .flow-arrow { color: #94a3b8; font-weight: 700; }
 
     /* Section Cards */
     section.card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 28px 32px;
-      margin-bottom: 22px;
+      padding: 24px 28px;
+      margin-bottom: 20px;
       box-shadow: var(--shadow);
     }
 
     section.card h2 {
       margin: 0 0 14px;
-      font-size: 1.32rem;
+      font-size: 1.24rem;
       color: #0f172a;
       display: flex;
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
       border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
+      padding-bottom: 9px;
     }
 
     .badge-num {
@@ -219,20 +196,20 @@
       align-items: center;
       justify-content: center;
       min-width: 28px;
-      height: 28px;
+      height: 26px;
       padding: 0 8px;
-      border-radius: 8px;
+      border-radius: 7px;
       background: var(--primary-soft);
       color: var(--primary);
-      font-size: 0.86rem;
-      font-weight: 700;
+      font-size: 0.82rem;
+      font-weight: 800;
       flex-shrink: 0;
     }
 
     .time-tag {
       margin-left: auto;
-      font-size: 0.78rem;
-      font-weight: 600;
+      font-size: 0.76rem;
+      font-weight: 700;
       color: var(--teal);
       background: var(--teal-soft);
       border: 1px solid #99f6e4;
@@ -240,106 +217,44 @@
       border-radius: 999px;
     }
 
-    h3 { margin: 22px 0 10px; font-size: 1.06rem; color: #0f172a; }
-    p { margin: 0 0 12px; }
-    ul, ol { margin: 0 0 14px; padding-left: 22px; }
-    li { margin-bottom: 6px; }
+    h3 { margin: 18px 0 8px; font-size: 0.98rem; color: #0f172a; }
+    p { margin: 0 0 10px; }
+    ul { margin: 0 0 12px; padding-left: 20px; }
+    li { margin-bottom: 5px; }
 
     code {
       font-family: var(--font-mono);
-      font-size: 0.87em;
+      font-size: 0.86em;
       background: #f1f5f9;
       color: #0f172a;
-      padding: 2px 6px;
-      border-radius: 5px;
+      padding: 1.5px 5px;
+      border-radius: 4px;
     }
 
-    /* Scenario Grid */
-    .scenario-box {
-      background: linear-gradient(135deg, #f8fafc 0%, #edf5ff 100%);
-      border: 1px solid #cbd5e1;
-      border-left: 4px solid var(--primary);
-      border-radius: 10px;
-      padding: 18px 20px;
-      margin: 14px 0 20px;
-    }
-
-    .scenario-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
-      margin-top: 12px;
-    }
-
-    .scenario-item {
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 0.88rem;
-    }
-
-    .scenario-item strong {
-      display: block;
-      color: #0f172a;
-      font-size: 0.84rem;
-      margin-bottom: 2px;
-    }
-
-    .q-badge {
-      display: inline-block;
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      font-weight: 800;
-      padding: 2px 8px;
-      border-radius: 6px;
+    .problem-box {
       background: var(--primary-soft);
-      color: var(--primary);
-      border: 1px solid #bfdbfe;
-    }
-
-    .q-badge.warn {
-      background: var(--amber-soft);
-      color: var(--amber);
-      border-color: #fde68a;
-    }
-
-    .q-badge.teal {
-      background: var(--teal-soft);
-      color: var(--teal);
-      border-color: #99f6e4;
-    }
-
-    /* Step Checkbox Headers */
-    .step-header {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin: 22px 0 10px;
-      padding: 8px 12px;
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
       border-radius: 8px;
+      padding: 11px 14px;
+      margin-bottom: 14px;
+      font-size: 0.92rem;
     }
 
-    .step-header input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      accent-color: var(--primary);
-      cursor: pointer;
-      flex-shrink: 0;
+    .learn-box {
+      background: var(--teal-soft);
+      border-left: 4px solid var(--teal);
+      border-radius: 8px;
+      padding: 11px 14px;
+      margin-top: 14px;
+      font-size: 0.9rem;
     }
-
-    .step-header h3 { margin: 0; font-size: 1rem; }
-    .step-header label { cursor: pointer; }
 
     /* Code Blocks */
     .code-block {
-      position: relative;
       background: var(--code-bg);
       color: var(--code-text);
       border-radius: 10px;
-      margin: 10px 0 16px;
+      margin: 10px 0 14px;
       overflow: hidden;
       border: 1px solid #1e293b;
     }
@@ -348,9 +263,9 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 7px 14px;
+      padding: 6px 12px;
       background: #1e293b;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       color: #94a3b8;
       font-family: var(--font-mono);
       text-transform: uppercase;
@@ -358,513 +273,425 @@
     }
 
     .copy-btn {
-      background: rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.1);
       color: #e2e8f0;
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 6px;
       padding: 3px 10px;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       font-family: var(--font-sans);
       cursor: pointer;
-      transition: background 0.15s ease;
     }
 
-    .copy-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.2); }
     .copy-btn.copied { background: #15803d; border-color: #15803d; color: #ffffff; }
 
     .code-block pre {
       margin: 0;
-      padding: 14px 16px;
+      padding: 12px 14px;
       overflow-x: auto;
       font-family: var(--font-mono);
-      font-size: 0.85rem;
-      line-height: 1.55;
+      font-size: 0.82rem;
+      line-height: 1.5;
     }
 
     .code-block pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
 
-    /* Callouts */
-    .callout {
-      border-radius: 10px;
-      padding: 14px 16px;
-      margin: 14px 0 18px;
-      border-left: 4px solid var(--primary);
-      background: var(--primary-soft);
-      font-size: 0.93rem;
-    }
-
-    .callout-title { font-weight: 700; display: block; margin-bottom: 4px; color: #0f172a; }
-    .callout.tip { background: var(--teal-soft); border-left-color: var(--teal); }
-    .callout.note { background: var(--amber-soft); border-left-color: #d97706; }
-    .callout.warn { background: var(--error-bg); border-left-color: var(--error); }
-
-    /* Interactive Query-to-Table Modeling Studio */
-    .model-studio {
-      background: #0f172a;
+    /* Dark Technical Diagrams & Simulations */
+    .diagram {
+      background: var(--dark-bg);
       color: #e2e8f0;
-      border-radius: 13px;
-      padding: 20px 22px;
-      margin: 16px 0;
-      border: 1px solid #1e293b;
+      border: 1px solid var(--dark-border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin: 12px 0 16px;
     }
 
-    .ms-patterns {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 9px;
-      margin-bottom: 16px;
-    }
-
-    .ms-pat-btn {
-      text-align: left;
-      background: #1e293b;
-      border: 1.5px solid #334155;
-      border-top: 4px solid #475569;
-      border-radius: 9px;
-      padding: 9px 11px;
-      color: #cbd5e1;
-      cursor: pointer;
-      transition: all 0.16s ease;
-    }
-
-    .ms-pat-btn:hover { border-color: #60a5fa; transform: translateY(-2px); }
-    .ms-pat-btn.active { border-color: #38bdf8; border-top-color: #38bdf8; background: rgba(56, 189, 248, 0.15); color: #ffffff; }
-    .ms-pat-btn.anti.active { border-color: #ef4444; border-top-color: #ef4444; background: rgba(239, 68, 68, 0.16); }
-
-    .ms-pat-tag {
-      font-family: var(--font-mono);
-      font-size: 0.69rem;
-      font-weight: 800;
-      color: #5eead4;
-      margin-bottom: 3px;
-      display: block;
-    }
-
-    .ms-pat-btn.anti .ms-pat-tag { color: #fca5a5; }
-    .ms-pat-title { font-size: 0.8rem; font-weight: 700; color: #ffffff; line-height: 1.3; }
-
-    .ms-body {
-      display: grid;
-      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-      gap: 14px;
-      align-items: stretch;
-    }
-
-    .ms-card {
-      background: #0b1220;
-      border: 1px solid #1e293b;
-      border-radius: 10px;
-      padding: 15px 16px;
+    .diag-head {
       display: flex;
-      flex-direction: column;
-      gap: 11px;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
     }
 
-    .ms-card-lbl {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.07em;
-      font-weight: 800;
-      color: #94a3b8;
+    .diag-title { font-size: 0.88rem; font-weight: 700; color: #ffffff; }
+    .sim-label {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      color: var(--cyan);
     }
 
-    .ms-query-box {
-      background: #111c33;
-      border: 1px solid #263554;
-      border-left: 4px solid #38bdf8;
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 0.85rem;
-      color: #f8fafc;
-    }
-
-    .ms-query-box code {
-      background: rgba(255, 255, 255, 0.1);
-      color: #bae6fd;
-    }
-
-    .ms-query-box.anti { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.1); }
-
-    .key-legend {
+    /* Minimal Marketplace Bar */
+    .mp-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 7px;
-    }
-
-    .k-pill {
-      display: inline-flex;
       align-items: center;
-      gap: 5px;
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      font-weight: 700;
-      padding: 4px 9px;
-      border-radius: 7px;
+      gap: 10px;
+      background: var(--dark-card);
+      border: 1px solid var(--dark-border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+
+    .mp-field {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      background: #0f172a;
       border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 5px 10px;
     }
 
-    .k-pill.pk { background: rgba(15, 98, 254, 0.24); border-color: #3b82f6; color: #93c5fd; }
-    .k-pill.ck { background: rgba(124, 58, 237, 0.25); border-color: #a78bfa; color: #ddd6fe; }
-    .k-pill.col { background: #1e293b; border-color: #334155; color: #cbd5e1; }
-    .k-pill.bad { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fca5a5; }
+    .mp-field strong { color: #ffffff; }
 
-    .ms-ddl {
-      background: #050a14;
-      border: 1px solid #1e293b;
+    /* Toggle Switch */
+    .toggle-group {
+      display: inline-flex;
+      background: #0f172a;
+      border: 1px solid #334155;
       border-radius: 8px;
-      padding: 11px 13px;
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
-      line-height: 1.5;
-      color: #7dd3fc;
-      white-space: pre-wrap;
-      margin: 0;
+      padding: 3px;
+      gap: 3px;
     }
 
-    /* Visual Storage Partition Layout */
-    .part-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
+    .toggle-btn {
+      background: transparent;
+      color: #94a3b8;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 0.79rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .toggle-btn.active {
+      background: rgba(34, 211, 238, 0.18);
+      color: var(--cyan);
+    }
+
+    /* Partition Boxes */
+    .part-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+      gap: 10px;
     }
 
     .part-box {
-      border: 1.5px solid #3b82f6;
-      background: rgba(15, 98, 254, 0.08);
+      background: var(--dark-card);
+      border: 1.5px solid #334155;
       border-radius: 9px;
       overflow: hidden;
     }
 
-    .part-box.scan-all {
-      border-color: #ef4444;
-      background: rgba(239, 68, 68, 0.09);
-    }
+    .part-box.match { border-color: var(--cyan); }
+    .part-box.warn { border-color: var(--warn-amber); }
+    .part-box.err { border-color: var(--danger-red); }
+    .part-box.ok { border-color: var(--emerald); }
 
     .part-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 6px 11px;
-      background: rgba(15, 98, 254, 0.22);
+      padding: 6px 10px;
+      background: #1e293b;
       font-family: var(--font-mono);
       font-size: 0.73rem;
-      font-weight: 800;
-      color: #ffffff;
+      font-weight: 700;
+      color: #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
     }
 
-    .part-box.scan-all .part-head { background: rgba(239, 68, 68, 0.26); color: #fecaca; }
+    .part-box.match .part-head { background: rgba(34, 211, 238, 0.18); color: var(--cyan); }
+    .part-box.warn .part-head { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+    .part-box.err .part-head { background: rgba(239, 68, 68, 0.18); color: #fecaca; }
+    .part-box.ok .part-head { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
 
     .part-rows {
-      padding: 7px 11px;
+      padding: 8px 10px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 5px;
     }
 
-    .part-row {
+    .p-row {
       font-family: var(--font-mono);
-      font-size: 0.72rem;
-      color: #cbd5e1;
-      background: #0f172a;
+      font-size: 0.73rem;
+      background: #0b1120;
       border: 1px solid #1e293b;
-      border-radius: 6px;
+      border-radius: 5px;
       padding: 5px 8px;
       display: flex;
       justify-content: space-between;
       gap: 8px;
+      color: #cbd5e1;
     }
 
-    .part-row .ck-val { color: #c4b5fd; font-weight: 700; }
-    .part-row .pl-val { color: #5eead4; text-align: right; }
+    .p-row .ck { color: var(--purple); font-weight: 700; }
+    .p-row .dup { color: #fcd34d; font-weight: 700; }
 
-    .ms-verdict {
-      font-size: 0.83rem;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: rgba(20, 184, 166, 0.14);
-      border: 1px solid #115e59;
-      color: #ccfbf1;
-      line-height: 1.45;
+    .diag-note {
+      margin-top: 10px;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      padding: 9px 12px;
+      border-radius: 7px;
+      background: #111827;
+      border-left: 3px solid var(--cyan);
     }
 
-    .ms-verdict code { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+    .diag-note.err { border-left-color: var(--danger-red); color: #fecaca; background: rgba(239, 68, 68, 0.12); }
+    .diag-note.ok { border-left-color: var(--emerald); color: #a7f3d0; background: rgba(16, 185, 129, 0.12); }
+    .diag-note.warn { border-left-color: var(--warn-amber); color: #fde68a; background: rgba(245, 158, 11, 0.12); }
+    .diag-note code { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
 
-    .ms-verdict.bad {
-      background: rgba(239, 68, 68, 0.14);
-      border-color: #7f1d1d;
-      color: #fecaca;
-    }
-
-    /* Interactive Query Validator Drill */
-    .qv-widget {
-      background: #f8fafc;
-      border: 1.5px solid #cbd5e1;
-      border-radius: 12px;
-      padding: 18px 20px;
-      margin: 18px 0;
-    }
-
-    .qv-head {
+    /* Key Legend */
+    .legend {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      margin-top: 8px;
+      font-family: var(--font-mono);
+    }
+
+    .lg-pk { color: var(--cyan); font-weight: 700; }
+    .lg-ck { color: var(--purple); font-weight: 700; }
+
+    /* Simple Interactive Question Box */
+    .question-box {
+      background: var(--surface-subtle);
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 12px 0 14px;
+    }
+
+    .q-title { font-weight: 700; font-size: 0.92rem; color: #0f172a; margin: 0 0 10px; }
+
+    .opt-row {
+      display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 8px;
     }
 
-    .qv-title { font-weight: 800; color: #0f172a; font-size: 0.96rem; }
-    .qv-schema {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      background: #0f172a;
-      color: #7dd3fc;
-      padding: 8px 12px;
-      border-radius: 8px;
-      margin-bottom: 12px;
-    }
-
-    .qv-score {
-      font-size: 0.78rem;
-      font-weight: 700;
-      background: var(--primary-soft);
-      color: var(--primary);
-      border: 1px solid #bfdbfe;
-      padding: 3px 10px;
-      border-radius: 999px;
-    }
-
-    .qv-rows { display: flex; flex-direction: column; gap: 8px; }
-
-    .qv-row {
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 10px 12px;
-    }
-
-    .qv-row.ok { border-color: #22c55e; background: #f0fdf4; }
-    .qv-row.bad { border-color: #ef4444; background: #fef2f2; }
-
-    .qv-top {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 10px;
-      align-items: center;
-    }
-
-    .qv-sql { font-family: var(--font-mono); font-size: 0.79rem; font-weight: 700; color: #0f172a; }
-    .qv-btns { display: flex; gap: 6px; flex-wrap: wrap; }
-
-    .qv-btn {
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
-      color: #334155;
-      border-radius: 7px;
-      padding: 5px 10px;
-      font-size: 0.76rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .qv-btn:hover { border-color: var(--primary); color: var(--primary); }
-    .qv-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
-    .qv-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
-
-    .qv-why {
-      display: none;
-      margin-top: 7px;
-      font-size: 0.81rem;
-      color: #334155;
-      padding-top: 6px;
-      border-top: 1px dashed #cbd5e1;
-    }
-
-    .qv-row.ok .qv-why, .qv-row.bad .qv-why { display: block; }
-
-    /* Tables */
-    .table-wrap { overflow-x: auto; margin: 12px 0 18px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
-    thead th { background: var(--surface-subtle); font-weight: 700; color: #0f172a; border-bottom: 2px solid var(--border); }
-
-    /* Gamified Challenge Cards */
-    .challenge-card {
-      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-      border: 1.5px solid #cbd5e1;
-      border-radius: 12px;
-      padding: 16px 18px;
-      margin: 14px 0 20px;
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .challenge-card.solved {
-      border-color: #22c55e;
-      background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
-      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08);
-    }
-
-    .challenge-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 10px;
-      flex-wrap: wrap;
-    }
-
-    .challenge-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.76rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--primary);
-      background: var(--primary-soft);
-      padding: 3px 10px;
-      border-radius: 999px;
-    }
-
-    .challenge-card.solved .challenge-badge { background: #dcfce7; color: var(--success); }
-
-    .xp-pill {
-      font-size: 0.76rem;
-      font-weight: 700;
-      color: var(--amber);
-      background: var(--amber-soft);
-      border: 1px solid #fde68a;
-      padding: 2px 9px;
-      border-radius: 999px;
-    }
-
-    .challenge-card.solved .xp-pill { background: #16a34a; color: #ffffff; border-color: #16a34a; }
-    .challenge-q { font-weight: 650; color: #0f172a; margin: 0 0 12px; font-size: 0.94rem; }
-
-    .reason-chips { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
-
-    .reason-chip {
-      text-align: left;
-      border: 1.5px solid var(--border);
+    .opt-btn {
       background: #ffffff;
       color: var(--text);
-      border-radius: 8px;
-      padding: 9px 12px;
-      font-size: 0.88rem;
+      border: 1.5px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 12px;
+      font-size: 0.84rem;
+      font-weight: 600;
       cursor: pointer;
-      transition: all 0.15s ease;
     }
 
-    .reason-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
-    .reason-chip.selected { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; color: #0f172a; }
+    .opt-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .opt-btn.hit-ok { border-color: var(--teal); background: var(--teal-soft); color: #0f766e; }
+    .opt-btn.hit-bad { border-color: var(--danger-red); background: var(--error-bg); color: var(--error); }
 
-    .challenge-feedback {
+    .q-fb {
       display: none;
       margin-top: 10px;
       padding: 9px 12px;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      font-weight: 500;
+      border-radius: 7px;
+      font-size: 0.86rem;
     }
 
-    .challenge-feedback.ok { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
-    .challenge-feedback.bad { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+    .q-fb.ok { display: block; background: var(--teal-soft); border: 1px solid #99f6e4; color: #0f766e; }
+    .q-fb.bad { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
 
-    /* Mastery Board */
-    .discovery-board {
-      background: #0f172a;
-      color: #e2e8f0;
-      border-radius: 12px;
-      padding: 16px 18px;
-      margin: 18px 0 6px;
-      border: 1px solid #1e293b;
+    /* Denormalization Comparison */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 12px 0;
     }
 
-    .discovery-board-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+    .cmp-box {
+      background: var(--dark-card);
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 12px 14px;
+      font-size: 0.82rem;
+    }
+
+    .cmp-box.good { border-color: var(--emerald); }
+    .cmp-lbl { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 800; color: #94a3b8; display: block; margin-bottom: 6px; }
+    .cmp-box.good .cmp-lbl { color: #6ee7b7; }
+    .cmp-flow { font-family: var(--font-mono); font-size: 0.77rem; color: #f8fafc; line-height: 1.5; }
+
+    /* Activity 3 Bucketing Metrics */
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
       margin-bottom: 12px;
-      flex-wrap: wrap;
+    }
+
+    .stat-card {
+      background: var(--dark-card);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+
+    .stat-card.warn { border-color: var(--warn-amber); background: rgba(245, 158, 11, 0.12); }
+    .stat-card.ok { border-color: var(--emerald); background: rgba(16, 185, 129, 0.1); }
+    .stat-val { display: block; font-family: var(--font-mono); font-size: 1.08rem; font-weight: 800; color: var(--cyan); }
+    .stat-card.warn .stat-val { color: #fcd34d; }
+    .stat-card.ok .stat-val { color: #6ee7b7; }
+    .stat-lbl { font-size: 0.72rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; }
+
+    .pk-line {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin: 10px 0;
+      color: #e2e8f0;
+    }
+
+    /* Tables & Collapsibles */
+    .table-wrap { overflow-x: auto; margin: 10px 0 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    thead th { background: var(--surface-subtle); font-weight: 700; color: #0f172a; border-bottom: 2px solid var(--border); }
+
+    details.collapse {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 13px;
+      margin: 10px 0;
+      font-size: 0.88rem;
+    }
+
+    details.collapse summary { font-weight: 700; cursor: pointer; color: #0f172a; }
+    details.collapse[open] summary { margin-bottom: 8px; }
+
+    .btn { border: none; border-radius: 7px; padding: 6px 13px; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+    .btn-cyan { background: #0891b2; color: #ffffff; }
+    .btn-cyan:hover { background: #0e7490; }
+
+    .warn-box {
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      border-left: 4px solid #d97706;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 12px 0;
+      font-size: 0.86rem;
+    }
+
+    .takeaway-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 16px;
+      display: flex;
+      flex-direction: column;
       gap: 8px;
     }
 
-    .discovery-board-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; }
-    .discovery-board-sub { font-size: 0.78rem; color: #94a3b8; }
-
-    .discovery-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-      gap: 10px;
-    }
-
-    .disc-tile {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 11px 10px;
-      text-align: center;
-      transition: all 0.25s ease;
-    }
-
-    .disc-tile .cl-name { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; }
-    .disc-tile .cl-state { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #334155; color: #94a3b8; }
-    .disc-tile.unlocked { background: rgba(22, 163, 74, 0.16); border-color: #22c55e; }
-    .disc-tile.unlocked .cl-name { color: #ffffff; }
-    .disc-tile.unlocked .cl-state { background: #16a34a; color: #ffffff; }
-
-    /* Buttons */
-    .btn { border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
-    .btn-sm { padding: 7px 14px; font-size: 0.83rem; border-radius: 7px; }
-    .btn-primary { background: var(--primary); color: #ffffff; }
-    .btn-primary:hover { background: var(--primary-dark); }
-    .btn-secondary { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover { background: #e2e8f0; }
-
-    /* Knowledge Check */
-    .quiz-item { border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; background: #fcfdff; }
-    .quiz-question { font-weight: 700; margin-bottom: 12px; color: #0f172a; }
-    .quiz-options { display: flex; flex-direction: column; gap: 8px; }
-    .quiz-option {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      padding: 9px 12px;
+    .takeaway-list li {
+      background: var(--surface-subtle);
       border: 1px solid var(--border);
-      border-radius: 7px;
-      background: var(--surface);
+      border-left: 4px solid var(--teal);
+      border-radius: 8px;
+      padding: 9px 13px;
+      margin: 0;
+      font-size: 0.91rem;
+    }
+
+    /* Activity 4 & 5: CQL Choice Cards */
+    .req-cols {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 0 0 12px;
+    }
+
+    .req-col {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+    }
+
+    .cql-choices {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .cql-opt-card {
+      text-align: left;
+      background: var(--dark-bg);
+      color: #e2e8f0;
+      border: 2px solid #334155;
+      border-radius: 10px;
+      padding: 12px 13px;
       cursor: pointer;
-      transition: border-color 0.15s ease, background 0.15s ease;
-      font-size: 0.92rem;
+      transition: border-color 0.16s ease, transform 0.14s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
     }
-    .quiz-option:hover { border-color: var(--primary); background: var(--primary-soft); }
-    .quiz-option input[type="radio"] { margin-top: 3px; accent-color: var(--primary); }
-    .quiz-feedback { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 7px; font-size: 0.9rem; }
-    .quiz-feedback.correct { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
-    .quiz-feedback.incorrect { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
-    .quiz-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
-    .score-banner { display: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; font-size: 0.92rem; background: var(--teal-soft); color: #0f766e; border: 1px solid #99f6e4; }
 
-    footer { text-align: center; font-size: 0.84rem; color: var(--text-muted); margin-top: 24px; }
+    .cql-opt-card:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .cql-opt-card.hit-ok { border-color: var(--emerald); background: #071c16; }
+    .cql-opt-card.hit-bad { border-color: var(--danger-red); background: #1f0d12; }
 
-    @media (max-width: 960px) {
-      .page-wrapper { grid-template-columns: 1fr; padding: 16px 14px 48px; }
+    .cql-opt-lbl {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--cyan);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .cql-opt-card.hit-ok .cql-opt-lbl { color: #6ee7b7; }
+    .cql-opt-card.hit-bad .cql-opt-lbl { color: #fca5a5; }
+
+    .cql-opt-card pre {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      line-height: 1.48;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+    }
+
+    footer { text-align: center; font-size: 0.82rem; color: var(--text-muted); margin-top: 18px; }
+
+    @media (max-width: 900px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 14px 12px 40px; }
       .sidebar { position: static; }
-      .ms-patterns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .ms-body { grid-template-columns: 1fr; }
-      .hero { padding: 24px 22px; }
-      section.card { padding: 22px 18px; }
-    }
-
-    @media (max-width: 680px) {
-      .ms-patterns { grid-template-columns: 1fr; }
-      .qv-top { grid-template-columns: 1fr; }
+      .compare-grid, .stat-row, .cql-choices { grid-template-columns: 1fr; }
+      section.card { padding: 18px 16px; }
     }
 
     @media print {
       body { background: #ffffff; }
-      .sidebar, .copy-btn, .quiz-actions, .ms-patterns { display: none !important; }
+      .sidebar, .copy-btn { display: none !important; }
       .page-wrapper { display: block; padding: 0; }
       section.card { box-shadow: none; break-inside: avoid; }
     }
@@ -873,51 +700,22 @@
 <body>
   <div class="page-wrapper">
     <!-- Sidebar -->
-    <aside class="sidebar" aria-label="Lab navigation">
-      <p class="sidebar-title">Lab 9 Contents</p>
+    <aside class="sidebar" aria-label="Lab 9 navigation">
+      <p class="sidebar-title">Lab 9 &bull; 25 Minutes</p>
       <ul class="toc-list">
-        <li><a href="#scenario">1. Business Scenario &amp; Q1&ndash;Q7</a></li>
-        <li><a href="#model-studio">2. Interactive Modeling Studio</a></li>
-        <li><a href="#activity-1">A1. Suppliers &amp; Products (Q1&ndash;Q3)</a></li>
-        <li><a href="#activity-2">A2. Why RDBMS Fails (Trace)</a></li>
-        <li><a href="#activity-3">A3. Enquiries &amp; Bucketing (Q4&ndash;Q5)</a></li>
-        <li><a href="#activity-4">A4. Buyer &amp; Status Flows (Q6&ndash;Q7)</a></li>
-        <li><a href="#cleanup">A5. Cleanup</a></li>
-        <li><a href="#summary">3. IndiaMART Schema Blueprint</a></li>
-        <li><a href="#knowledge-check">4. Knowledge Check (6 Qs)</a></li>
+        <li><a href="#setup"><span>Setup</span><span class="toc-min">3m</span></a></li>
+        <li><a href="#discover"><span>1. Discover the Problem</span><span class="toc-min">6m</span></a></li>
+        <li><a href="#design"><span>2. Design the Solution</span><span class="toc-min">10m</span></a></li>
+        <li><a href="#scale"><span>3. Partition Growth</span><span class="toc-min">5m</span></a></li>
+        <li><a href="#activity-4"><span>4. Pick DDL: Buyer History</span><span class="toc-min">2m</span></a></li>
+        <li><a href="#activity-5"><span>5. Pick DDL: Monthly Status</span><span class="toc-min">2m</span></a></li>
+        <li><a href="#recap"><span>Recap &amp; Cleanup</span><span class="toc-min">1m</span></a></li>
       </ul>
-
-      <div class="progress-box">
-        <div class="progress-label">
-          <span>Lab Progress</span>
-          <span id="progress-text">0 / 14 steps</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-bar" id="progress-bar"></div>
-        </div>
-
-        <div class="progress-label" style="margin-top: 12px;">
-          <span>Challenges Solved</span>
-          <span id="obs-progress-text">0 / 5</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-bar" id="obs-progress-bar"></div>
-        </div>
-
-        <div class="hud-grid">
-          <div class="hud-stat">
-            <span class="num" id="xp-total">0 XP</span>
-            <span class="lbl">Lab Score</span>
-          </div>
-          <div class="hud-stat">
-            <span class="num" id="streak-count">0</span>
-            <span class="lbl">Streak</span>
-          </div>
-        </div>
-
-        <div class="sidebar-actions">
-          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
-        </div>
+      <div class="sidebar-note">
+        <strong>Keyspace:</strong> <code>indiamart_lab9</code><br />
+        <strong>Tables:</strong> 3 physical tables<br />
+        <strong>Cluster:</strong> Cassandra 5.0 (DC1: 2, DC2: 1)<br /><br />
+        Visual diagrams in this page are <strong>browser simulations</strong>. Execute the CQL blocks in your live <code>cqlsh</code> terminal.
       </div>
     </aside>
 
@@ -925,1081 +723,509 @@
     <main class="content">
       <!-- Hero -->
       <header class="hero">
-        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
-        <h1>Lab 9: Query-Driven Data Modeling in Cassandra &mdash; Designing the IndiaMART B2B Marketplace</h1>
-        <p class="hero-sub">
-          Start from real-world B2B marketplace query requirements (<strong>Q1&ndash;Q7</strong>) and engineer a scalable, high-throughput Apache Cassandra 5.0 schema using query-per-table design, composite partition keys, monthly time bucketing, clustering sort order, and write-time denormalization.
+        <span class="hero-eyebrow">Apache Cassandra 5.0 &bull; Guided Hands-On Lab</span>
+        <h1>Lab 9: Query-Driven Data Modeling &mdash; IndiaMART Marketplace</h1>
+        <p>
+          Learn how Cassandra's partition keys, clustering columns, composite partition keys, and denormalization solve a real B2B marketplace search problem in 25 minutes.
         </p>
         <div class="meta-pills">
-          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 3-Node Cluster</span>
-          <span class="pill"><strong>Scenario:</strong> IndiaMART Marketplace (Q1&ndash;Q7)</span>
-          <span class="pill"><strong>Duration:</strong> 40 minutes</span>
-          <span class="pill"><strong>Difficulty:</strong> Intermediate</span>
+          <span class="pill"><strong>Duration:</strong> 25&ndash;30 minutes</span>
+          <span class="pill"><strong>Level:</strong> Beginner</span>
+          <span class="pill"><strong>Focus:</strong> Partition Keys, Clustering Columns &amp; Denormalization</span>
         </div>
       </header>
 
-      <!-- 1. Business Scenario & Query Patterns -->
-      <section class="card" id="scenario">
-        <h2><span class="badge-num">1</span> Business Scenario &amp; Query Patterns (Q1&ndash;Q7)</h2>
-
-        <h3>Learning Objectives</h3>
-        <ul>
-          <li>Apply <strong>Query-Driven Design</strong>: identify every application access pattern first, then build one optimized Cassandra table per query.</li>
-          <li>Design single and <strong>Composite Partition Keys</strong> (<code>(category, city)</code>, <code>(supplier_id, enquiry_month)</code>, <code>(supplier_id, status)</code>) for fast single-partition reads.</li>
-          <li>Prove via <code>TRACING ON</code> why relational entity-first tables and <code>ALLOW FILTERING</code> degrade cluster scalability.</li>
-          <li>Prevent <strong>unbounded hot partitions</strong> for high-volume suppliers receiving thousands of enquiries over time using <strong>monthly time bucketing</strong> and verify ring distribution with <code>token()</code>.</li>
-          <li>Implement write-time denormalization and safe <strong>state transitions</strong> (<code>OPEN &rarr; RESPONDED</code>) when a status column is part of the primary key.</li>
-        </ul>
-
-        <h3>1.1 Business Scenario: IndiaMART B2B Marketplace</h3>
-        <div class="scenario-box">
-          <p style="margin-bottom: 6px;">
-            <strong>IndiaMART</strong> connects buyers with manufacturers, wholesalers, and suppliers across different product categories. Our objective is to design a scalable Cassandra data model to support these core marketplace operations:
-          </p>
-          <div class="scenario-grid">
-            <div class="scenario-item">
-              <strong>Supplier Onboarding &amp; Catalog</strong>
-              Suppliers register their business profiles and list industrial &amp; commercial products.
-            </div>
-            <div class="scenario-item">
-              <strong>Location-Aware Product Search</strong>
-              Buyers search for products by <em>category</em> and <em>city/location</em>.
-            </div>
-            <div class="scenario-item">
-              <strong>Buyer-to-Supplier Enquiries</strong>
-              Buyers send product enquiries to suppliers and track their enquiry history.
-            </div>
-            <div class="scenario-item">
-              <strong>High-Volume Supplier Inbox</strong>
-              Suppliers view, filter by status, and respond to <strong>thousands of enquiries over time</strong>.
-            </div>
-          </div>
-        </div>
-
-        <h3>1.2 Identify Query Patterns First (Before Writing Any DDL!)</h3>
-        <p>
-          In relational databases, you start with entities (<code>Suppliers</code>, <code>Products</code>, <code>Enquiries</code>) and normalize to 3NF. In Apache Cassandra, <strong>there are no <code>JOIN</code>s</strong> and cross-partition filtering kills latency &mdash; so we start strictly from the <strong>7 business queries</strong>:
-        </p>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Query</th>
-                <th>Business Requirement</th>
-                <th>Dedicated Cassandra Table</th>
-                <th>Primary Key Design</th>
-                <th>Key Modeling Pattern</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><span class="q-badge">Q1</span></td>
-                <td>Find supplier details by supplier ID</td>
-                <td><code>suppliers_by_id</code></td>
-                <td><code>((supplier_id))</code></td>
-                <td>O(1) single-row point lookup</td>
-              </tr>
-              <tr>
-                <td><span class="q-badge">Q2</span></td>
-                <td>Retrieve all products listed by a supplier</td>
-                <td><code>products_by_supplier</code></td>
-                <td><code>((supplier_id), product_id)</code></td>
-                <td>Single-partition supplier catalog</td>
-              </tr>
-              <tr>
-                <td><span class="q-badge">Q3</span></td>
-                <td>Find products by category and city</td>
-                <td><code>products_by_category_city</code></td>
-                <td><code>((category, city), product_id)</code></td>
-                <td>Composite partition key + denormalized supplier info</td>
-              </tr>
-              <tr>
-                <td><span class="q-badge warn">Q4</span></td>
-                <td>Retrieve all enquiries received by a supplier</td>
-                <td><code>enquiries_by_supplier</code></td>
-                <td><code>((supplier_id), created_at, enquiry_id)</code></td>
-                <td>Pre-sorted <code>DESC</code> timeline (risks unbounded growth!)</td>
-              </tr>
-              <tr>
-                <td><span class="q-badge teal">Q5</span></td>
-                <td>Retrieve enquiries received by a supplier in a specific month</td>
-                <td><code>enquiries_by_supplier_month</code></td>
-                <td><code>((supplier_id, enquiry_month), created_at, enquiry_id)</code></td>
-                <td><strong>Monthly time bucketing</strong> (bounded partitions!)</td>
-              </tr>
-              <tr>
-                <td><span class="q-badge">Q6</span></td>
-                <td>Retrieve enquiry history for a buyer</td>
-                <td><code>enquiries_by_buyer</code></td>
-                <td><code>((buyer_id), created_at, enquiry_id)</code></td>
-                <td>Write-time denormalization (buyer timeline)</td>
-              </tr>
-              <tr>
-                <td><span class="q-badge teal">Q7</span></td>
-                <td>Retrieve enquiries by status for a supplier</td>
-                <td><code>enquiries_by_supplier_status</code></td>
-                <td><code>((supplier_id, status), created_at, enquiry_id)</code></td>
-                <td>Composite status partition + <code>DELETE</code>/<code>INSERT</code> transition</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 2. Interactive Query-to-Table Modeling Studio -->
-      <section class="card" id="model-studio">
-        <h2><span class="badge-num">2</span> Interactive IndiaMART Modeling Studio (Q1&ndash;Q7) <span class="time-tag">~5 min</span></h2>
-        <p>
-          Explore every IndiaMART access pattern below before running CQL. Click any query button (<strong>Q1&ndash;Q7</strong> or the <strong>Anti-Pattern</strong>) to inspect its <strong>Partition Key (<code>K</code>)</strong>, <strong>Clustering Columns (<code>C</code>)</strong>, exact CQL DDL, and physical partition layout on disk!
-        </p>
-
-        <div class="model-studio" id="modeling-studio">
-          <div class="ms-patterns" role="tablist" aria-label="IndiaMART Query Patterns">
-            <button type="button" class="ms-pat-btn active" data-pat="q1">
-              <span class="ms-pat-tag">Q1 &bull; Point Lookup</span>
-              <div class="ms-pat-title">Supplier details by <code>supplier_id</code></div>
-            </button>
-            <button type="button" class="ms-pat-btn" data-pat="q2">
-              <span class="ms-pat-tag">Q2 &bull; Catalog</span>
-              <div class="ms-pat-title">All products listed by a supplier</div>
-            </button>
-            <button type="button" class="ms-pat-btn" data-pat="q3">
-              <span class="ms-pat-tag">Q3 &bull; Search</span>
-              <div class="ms-pat-title">Products by category &amp; city</div>
-            </button>
-            <button type="button" class="ms-pat-btn" data-pat="q4">
-              <span class="ms-pat-tag">Q4 &bull; Timeline</span>
-              <div class="ms-pat-title">All enquiries for a supplier</div>
-            </button>
-            <button type="button" class="ms-pat-btn" data-pat="q5">
-              <span class="ms-pat-tag">Q5 &bull; Time Bucket</span>
-              <div class="ms-pat-title">Supplier enquiries by month</div>
-            </button>
-            <button type="button" class="ms-pat-btn" data-pat="q6">
-              <span class="ms-pat-tag">Q6 &bull; Buyer View</span>
-              <div class="ms-pat-title">Enquiry history for a buyer</div>
-            </button>
-            <button type="button" class="ms-pat-btn" data-pat="q7">
-              <span class="ms-pat-tag">Q7 &bull; Workflow</span>
-              <div class="ms-pat-title">Supplier enquiries by status</div>
-            </button>
-            <button type="button" class="ms-pat-btn anti" data-pat="anti">
-              <span class="ms-pat-tag">ANTI-PATTERN</span>
-              <div class="ms-pat-title">Filter non-key (<code>ALLOW FILTERING</code>)</div>
-            </button>
-          </div>
-
-          <div class="ms-body">
-            <!-- Left: Access Pattern + Keys + CQL -->
-            <div class="ms-card">
-              <span class="ms-card-lbl">1. Application Query &amp; Primary Key Anatomy</span>
-              <div class="ms-query-box" id="ms-query"></div>
-              <div class="key-legend" id="ms-keys"></div>
-              <pre class="ms-ddl" id="ms-ddl"></pre>
-            </div>
-
-            <!-- Right: Physical Partition Layout on Disk -->
-            <div class="ms-card">
-              <span class="ms-card-lbl">2. Physical Partition Layout on Disk</span>
-              <div class="part-stack" id="ms-partitions"></div>
-              <div class="ms-verdict" id="ms-verdict"></div>
-            </div>
-          </div>
-        </div>
-
-        <p>Ensure your 3-node <code>TrainingCluster</code> is running before starting Activity 1:</p>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker compose -f cluster/docker-compose.yaml up -d
-docker exec -it cassandra1 nodetool status</code></pre>
-        </div>
-      </section>
-
-      <!-- Activity 1: Suppliers & Product Discovery (Q1, Q2, Q3) -->
-      <section class="card" id="activity-1">
-        <h2><span class="badge-num">A1</span> Activity 1: Model Suppliers &amp; Product Discovery (Q1, Q2, Q3) <span class="time-tag">~10 min</span></h2>
-        <p>
-          Let's build the <code>indiamart</code> keyspace and implement our first three query tables:
-          <strong>Q1</strong> (supplier lookup), <strong>Q2</strong> (supplier product catalog), and <strong>Q3</strong> (buyer search by category &amp; city).
-        </p>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-1-1" />
-          <h3><label for="step-1-1">Step 1: Connect to cqlsh on cassandra1 and create the indiamart keyspace</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CREATE KEYSPACE IF NOT EXISTS indiamart
-WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
-
-USE indiamart;</code></pre>
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-1-2" />
-          <h3><label for="step-1-2">Step 2: Create Q1 (suppliers_by_id) &amp; Q2 (products_by_supplier) and load sample data</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Q1: Find supplier details by supplier ID
-CREATE TABLE IF NOT EXISTS indiamart.suppliers_by_id (
-  supplier_id text,
-  company_name text,
-  gst_number text,
-  city text,
-  state text,
-  contact_phone text,
-  verified boolean,
-  created_at timestamp,
-  PRIMARY KEY ((supplier_id))
-);
-
--- Q2: Retrieve all products listed by a supplier
-CREATE TABLE IF NOT EXISTS indiamart.products_by_supplier (
-  supplier_id text,
-  product_id text,
-  product_name text,
-  category text,
-  city text,
-  unit_price decimal,
-  moq int,
-  listed_at timestamp,
-  PRIMARY KEY ((supplier_id), product_id)
-);
-
--- Register 3 IndiaMART suppliers
-INSERT INTO indiamart.suppliers_by_id
-  (supplier_id, company_name, gst_number, city, state, contact_phone, verified, created_at)
-VALUES
-  ('SUP-101', 'Bharat Industrial Pumps Pvt Ltd', '27AABCB1234F1Z5', 'Pune', 'Maharashtra', '+91-98201-11001', true, '2025-04-10 09:00:00+0000');
-
-INSERT INTO indiamart.suppliers_by_id
-  (supplier_id, company_name, gst_number, city, state, contact_phone, verified, created_at)
-VALUES
-  ('SUP-102', 'Shree Ganesh Hydraulic Works', '27AADCS5678K1Z2', 'Pune', 'Maharashtra', '+91-98202-22002', true, '2025-06-22 10:30:00+0000');
-
-INSERT INTO indiamart.suppliers_by_id
-  (supplier_id, company_name, gst_number, city, state, contact_phone, verified, created_at)
-VALUES
-  ('SUP-103', 'Surya Grid Solar Tech', '24AABCS9012M1Z8', 'Ahmedabad', 'Gujarat', '+91-98980-33003', true, '2025-09-05 11:15:00+0000');
-
--- List products under each supplier (Q2 table)
-INSERT INTO indiamart.products_by_supplier
-  (supplier_id, product_id, product_name, category, city, unit_price, moq, listed_at)
-VALUES
-  ('SUP-101', 'PROD-501', '5HP Submersible Borewell Pump', 'Industrial Pumps', 'Pune', 18500.00, 5, '2026-01-12 08:00:00+0000');
-
-INSERT INTO indiamart.products_by_supplier
-  (supplier_id, product_id, product_name, category, city, unit_price, moq, listed_at)
-VALUES
-  ('SUP-101', 'PROD-502', '10HP Centrifugal Slurry Pump', 'Industrial Pumps', 'Pune', 42000.00, 2, '2026-02-18 14:20:00+0000');
-
-INSERT INTO indiamart.products_by_supplier
-  (supplier_id, product_id, product_name, category, city, unit_price, moq, listed_at)
-VALUES
-  ('SUP-102', 'PROD-503', 'High-Pressure Booster Pump', 'Industrial Pumps', 'Pune', 24500.00, 4, '2026-03-04 09:45:00+0000');
-
-INSERT INTO indiamart.products_by_supplier
-  (supplier_id, product_id, product_name, category, city, unit_price, moq, listed_at)
-VALUES
-  ('SUP-103', 'PROD-504', '550W Mono PERC Solar Panel', 'Solar Panels', 'Ahmedabad', 14200.00, 20, '2026-04-01 11:00:00+0000');</code></pre>
-        </div>
-
-        <div class="callout tip">
-          <span class="callout-title">Production Tip: Human-Readable IDs vs. <code>uuid</code> / <code>timeuuid</code></span>
-          We use readable string keys like <code>'SUP-101'</code> and <code>'PROD-501'</code> so outputs are easy to verify in <code>cqlsh</code>. In production clusters, prefer <code>uuid</code> for entity IDs and <code>timeuuid</code> for chronologically ordered event IDs.
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-1-3" />
-          <h3><label for="step-1-3">Step 3: Create Q3 (products_by_category_city) with a composite partition key and denormalized supplier info</label></h3>
-        </div>
-        <p>
-          When a buyer searches for <em>"Industrial Pumps in Pune"</em>, the UI must display each product alongside the supplier's <code>company_name</code> and <code>verified</code> badge. Since Cassandra has no <code>JOIN</code>s, we <strong>denormalize</strong> those two fields right into <code>products_by_category_city</code>!
-        </p>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Q3: Find products by category and city
-CREATE TABLE IF NOT EXISTS indiamart.products_by_category_city (
-  category text,
-  city text,
-  product_id text,
-  product_name text,
-  supplier_id text,
-  company_name text,
-  verified boolean,
-  unit_price decimal,
-  moq int,
-  PRIMARY KEY ((category, city), product_id)
-);
-
--- Denormalize the same 4 products into the buyer search table
-INSERT INTO indiamart.products_by_category_city
-  (category, city, product_id, product_name, supplier_id, company_name, verified, unit_price, moq)
-VALUES
-  ('Industrial Pumps', 'Pune', 'PROD-501', '5HP Submersible Borewell Pump', 'SUP-101', 'Bharat Industrial Pumps Pvt Ltd', true, 18500.00, 5);
-
-INSERT INTO indiamart.products_by_category_city
-  (category, city, product_id, product_name, supplier_id, company_name, verified, unit_price, moq)
-VALUES
-  ('Industrial Pumps', 'Pune', 'PROD-502', '10HP Centrifugal Slurry Pump', 'SUP-101', 'Bharat Industrial Pumps Pvt Ltd', true, 42000.00, 2);
-
-INSERT INTO indiamart.products_by_category_city
-  (category, city, product_id, product_name, supplier_id, company_name, verified, unit_price, moq)
-VALUES
-  ('Industrial Pumps', 'Pune', 'PROD-503', 'High-Pressure Booster Pump', 'SUP-102', 'Shree Ganesh Hydraulic Works', true, 24500.00, 4);
-
-INSERT INTO indiamart.products_by_category_city
-  (category, city, product_id, product_name, supplier_id, company_name, verified, unit_price, moq)
-VALUES
-  ('Solar Panels', 'Ahmedabad', 'PROD-504', '550W Mono PERC Solar Panel', 'SUP-103', 'Surya Grid Solar Tech', true, 14200.00, 20);</code></pre>
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-1-4" />
-          <h3><label for="step-1-4">Step 4: Execute Q1, Q2, and Q3 and verify instant single-partition reads</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Q1: Supplier profile lookup
-SELECT supplier_id, company_name, city, verified
-FROM indiamart.suppliers_by_id
-WHERE supplier_id = 'SUP-101';
-
--- Q2: All products listed by supplier SUP-101
-SELECT product_id, product_name, category, unit_price, moq
-FROM indiamart.products_by_supplier
-WHERE supplier_id = 'SUP-101';
-
--- Q3: Buyer searches Industrial Pumps in Pune (zero JOINs needed!)
-SELECT product_id, product_name, company_name, verified, unit_price, moq
-FROM indiamart.products_by_category_city
-WHERE category = 'Industrial Pumps' AND city = 'Pune';</code></pre>
-        </div>
-        <p>
-          Keep your <code>cqlsh</code> session open for Activity 2! Notice how <strong>Q3</strong> returns all 3 matching pumps from both <code>SUP-101</code> and <code>SUP-102</code> along with their company names and verification badges in <strong>a single partition read</strong>.
-        </p>
-
-        <div class="challenge-card" data-key="c1" data-reason="b">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Check #1 &mdash; Composite Partition Key &amp; Denormalization (Q3)</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">In <code>products_by_category_city</code>, why did we make <code>((category, city))</code> a composite partition key AND copy <code>company_name</code> &amp; <code>verified</code> into the table?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Because Cassandra does not allow storing more than 5 columns in <code>suppliers_by_id</code>.</button>
-            <button type="button" class="reason-chip" data-reason="b">Combining <code>(category, city)</code> shards each category across cities into small single-partition lookups, and duplicating supplier metadata eliminates cross-table JOINs on buyer search pages.</button>
-            <button type="button" class="reason-chip" data-reason="c">Because <code>city</code> must always be a partition key in <code>NetworkTopologyStrategy</code>.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="A composite partition key (category, city) guarantees that both search filters hash directly to one bounded partition, while denormalizing company_name and verified lets the search screen render in one read with zero JOINs."></div>
-        </div>
-      </section>
-
-      <!-- Activity 2: Why RDBMS Thinking Fails -->
-      <section class="card" id="activity-2">
-        <h2><span class="badge-num">A2</span> Activity 2: Prove Why RDBMS Thinking &amp; ALLOW FILTERING Fail <span class="time-tag">~6 min</span></h2>
-        <p>
-          A developer coming from PostgreSQL or MySQL might ask: <em>"Why duplicate products into <code>products_by_category_city</code> when <code>category</code> and <code>city</code> are already columns in <code>products_by_supplier</code>?"</em> Let's test that directly in <code>cqlsh</code> and inspect the live execution trace!
-        </p>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-2-1" />
-          <h3><label for="step-2-1">Step 1: Try running Q3 directly against products_by_supplier</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>SELECT product_id, product_name, unit_price
-FROM indiamart.products_by_supplier
-WHERE category = 'Industrial Pumps' AND city = 'Pune';</code></pre>
-        </div>
-        <p>
-          Cassandra immediately blocks the query with:
-          <code>InvalidRequest: Cannot execute this query as it might involve data filtering and thus may have unpredictable performance... ALLOW FILTERING</code>.
-        </p>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-2-2" />
-          <h3><label for="step-2-2">Step 2: Compare TRACING ON for ALLOW FILTERING vs. our Query-Driven Q3 table</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>TRACING ON;
-
--- Anti-pattern: forced full-ring scatter-gather scan across EVERY supplier partition
-SELECT product_id, product_name, unit_price
-FROM indiamart.products_by_supplier
-WHERE category = 'Industrial Pumps' AND city = 'Pune'
-ALLOW FILTERING;
-
--- Query-driven design: direct O(1) single-partition read!
-SELECT product_id, product_name, company_name, unit_price
-FROM indiamart.products_by_category_city
-WHERE category = 'Industrial Pumps' AND city = 'Pune';
-
-TRACING OFF;</code></pre>
-        </div>
-        <p>
-          Compare the two traces carefully! The <code>ALLOW FILTERING</code> query triggers <strong>multiple range requests across nodes</strong>, reading every supplier partition (including Ahmedabad's solar panels!) and discarding non-matches in memory. In contrast, <code>products_by_category_city</code> hashes <code>('Industrial Pumps', 'Pune')</code> to <strong>one token and one replica</strong>!
-        </p>
-
-        <div class="challenge-card" data-key="c2" data-reason="a">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Check #2 &mdash; Why ALLOW FILTERING Breaks Horizontal Scale</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">What happened internally when you ran <code>WHERE category = 'Industrial Pumps' AND city = 'Pune' ALLOW FILTERING</code> on <code>products_by_supplier</code>?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Because <code>supplier_id</code> (the Partition Key) was missing, the coordinator could not compute a Murmur3 token and had to scan every partition across the ring, discarding non-matching rows.</button>
-            <button type="button" class="reason-chip" data-reason="b">Cassandra automatically created a hidden B-Tree index on <code>category</code> and <code>city</code>.</button>
-            <button type="button" class="reason-chip" data-reason="c">Cassandra routed the query only to <code>cassandra1</code> because all Pune rows live on node 1.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Without the Partition Key, Cassandra cannot locate data via consistent hashing—it executes range scans across all token ranges in the cluster, so latency worsens linearly as total catalog size grows."></div>
-        </div>
-      </section>
-
-      <!-- Activity 3: Supplier Enquiries & Time Bucketing (Q4 & Q5) -->
-      <section class="card" id="activity-3">
-        <h2><span class="badge-num">A3</span> Activity 3: Supplier Enquiries &amp; Time Bucketing (Q4 &amp; Q5) <span class="time-tag">~10 min</span></h2>
-        <p>
-          Now let's tackle the heart of IndiaMART's write &amp; read volume: <strong>business enquiries</strong>. Remember a critical constraint from our business scenario:
-          <em>"Suppliers receive thousands of enquiries over time."</em>
-        </p>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-1" />
-          <h3><label for="step-3-1">Step 1: Create Q4 (enquiries_by_supplier) sorted newest-first and insert enquiries across Nov &amp; Dec 2026</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Q4: Retrieve all enquiries received by a supplier (newest first)
-CREATE TABLE IF NOT EXISTS indiamart.enquiries_by_supplier (
-  supplier_id text,
-  created_at timestamp,
-  enquiry_id text,
-  buyer_id text,
-  buyer_name text,
-  product_id text,
-  product_name text,
-  quantity int,
-  status text,
-  message text,
-  PRIMARY KEY ((supplier_id), created_at, enquiry_id)
-) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);
-
-INSERT INTO indiamart.enquiries_by_supplier
-  (supplier_id, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, status, message)
-VALUES
-  ('SUP-101', '2026-11-18 10:15:00+0000', 'ENQ-9001', 'BUY-201', 'Mehta Agro Farms', 'PROD-501', '5HP Submersible Borewell Pump', 10, 'CLOSED', 'Need urgent quote for Nashik farm');
-
-INSERT INTO indiamart.enquiries_by_supplier
-  (supplier_id, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, status, message)
-VALUES
-  ('SUP-101', '2026-11-27 16:40:00+0000', 'ENQ-9002', 'BUY-202', 'Deccan Infra Builders', 'PROD-502', '10HP Centrifugal Slurry Pump', 4, 'RESPONDED', 'Share pump head curve and GST invoice');
-
-INSERT INTO indiamart.enquiries_by_supplier
-  (supplier_id, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, status, message)
-VALUES
-  ('SUP-101', '2026-12-01 09:20:00+0000', 'ENQ-9003', 'BUY-201', 'Mehta Agro Farms', 'PROD-501', '5HP Submersible Borewell Pump', 15, 'OPEN', 'Repeat bulk order pricing for Dec');
-
-INSERT INTO indiamart.enquiries_by_supplier
-  (supplier_id, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, status, message)
-VALUES
-  ('SUP-101', '2026-12-02 11:05:00+0000', 'ENQ-9004', 'BUY-203', 'Kaveri Textiles Ltd', 'PROD-502', '10HP Centrifugal Slurry Pump', 6, 'OPEN', 'Delivery lead time to Surat?');</code></pre>
-        </div>
-
-        <div class="callout tip">
-          <span class="callout-title">Why Include <code>enquiry_id</code> as the Second Clustering Column?</span>
-          If two buyers send enquiries to <code>SUP-101</code> in the exact same millisecond, a primary key of <code>((supplier_id), created_at)</code> would silently <strong>overwrite</strong> the first enquiry! Appending <code>enquiry_id</code> guarantees every enquiry is uniquely stored.
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-2" />
-          <h3><label for="step-3-2">Step 2: Run Q4 &mdash; fetch latest enquiries and date-range slices pre-sorted off disk</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Latest 2 enquiries for SUP-101 (pre-sorted DESC on disk!)
-SELECT enquiry_id, created_at, buyer_name, product_name, quantity, status
-FROM indiamart.enquiries_by_supplier
-WHERE supplier_id = 'SUP-101'
-LIMIT 2;
-
--- Fast clustering range slice inside SUP-101's partition
-SELECT enquiry_id, created_at, buyer_name, status
-FROM indiamart.enquiries_by_supplier
-WHERE supplier_id = 'SUP-101'
-  AND created_at &gt;= '2026-11-25 00:00:00+0000';</code></pre>
-        </div>
-
-        <div class="callout warn">
-          <span class="callout-title">The Unbounded Wide Partition Trap in Q4!</span>
-          <code>enquiries_by_supplier</code> works nicely with 4 rows, but what happens over 5 years when a top IndiaMART manufacturer receives <strong>100,000+ enquiries</strong>? All of them pile into a <strong>single giant partition</strong> on one replica set &mdash; causing JVM GC pauses, slow compaction/repair, and hot nodes!
-          <br /><strong>Solution:</strong> Add a monthly time bucket (<code>enquiry_month</code>) to the Partition Key! This solves <strong>Q5</strong> directly AND lets the application serve <strong>Q4</strong> safely at scale by paginating month-by-month (<code>2026-12</code> &rarr; <code>2026-11</code> &rarr; ...).
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-3" />
-          <h3><label for="step-3-3">Step 3: Create Q5 (enquiries_by_supplier_month) with monthly time bucketing and load data</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Q5: Retrieve enquiries received by a supplier in a specific month
-CREATE TABLE IF NOT EXISTS indiamart.enquiries_by_supplier_month (
-  supplier_id text,
-  enquiry_month text,
-  created_at timestamp,
-  enquiry_id text,
-  buyer_id text,
-  buyer_name text,
-  product_id text,
-  product_name text,
-  quantity int,
-  status text,
-  message text,
-  PRIMARY KEY ((supplier_id, enquiry_month), created_at, enquiry_id)
-) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);
-
-INSERT INTO indiamart.enquiries_by_supplier_month
-  (supplier_id, enquiry_month, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, status, message)
-VALUES
-  ('SUP-101', '2026-11', '2026-11-18 10:15:00+0000', 'ENQ-9001', 'BUY-201', 'Mehta Agro Farms', 'PROD-501', '5HP Submersible Borewell Pump', 10, 'CLOSED', 'Need urgent quote for Nashik farm');
-
-INSERT INTO indiamart.enquiries_by_supplier_month
-  (supplier_id, enquiry_month, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, status, message)
-VALUES
-  ('SUP-101', '2026-11', '2026-11-27 16:40:00+0000', 'ENQ-9002', 'BUY-202', 'Deccan Infra Builders', 'PROD-502', '10HP Centrifugal Slurry Pump', 4, 'RESPONDED', 'Share pump head curve and GST invoice');
-
-INSERT INTO indiamart.enquiries_by_supplier_month
-  (supplier_id, enquiry_month, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, status, message)
-VALUES
-  ('SUP-101', '2026-12', '2026-12-01 09:20:00+0000', 'ENQ-9003', 'BUY-201', 'Mehta Agro Farms', 'PROD-501', '5HP Submersible Borewell Pump', 15, 'OPEN', 'Repeat bulk order pricing for Dec');
-
-INSERT INTO indiamart.enquiries_by_supplier_month
-  (supplier_id, enquiry_month, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, status, message)
-VALUES
-  ('SUP-101', '2026-12', '2026-12-02 11:05:00+0000', 'ENQ-9004', 'BUY-203', 'Kaveri Textiles Ltd', 'PROD-502', '10HP Centrifugal Slurry Pump', 6, 'OPEN', 'Delivery lead time to Surat?');</code></pre>
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-4" />
-          <h3><label for="step-3-4">Step 4: Run Q5 and prove partition distribution across the ring with token()</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Q5: Enquiries received by SUP-101 in December 2026
-SELECT enquiry_id, created_at, buyer_name, product_name, quantity, status
-FROM indiamart.enquiries_by_supplier_month
-WHERE supplier_id = 'SUP-101' AND enquiry_month = '2026-12';
-
--- Inspect exact Murmur3 ring tokens for each monthly bucket!
-SELECT supplier_id, enquiry_month, token(supplier_id, enquiry_month) AS ring_token, enquiry_id
-FROM indiamart.enquiries_by_supplier_month;</code></pre>
-        </div>
-        <p>
-          Look at <code>ring_token</code>! Both December enquiries for <code>('SUP-101', '2026-12')</code> share the <strong>exact same token</strong> (co-located for a fast single-partition read), while <code>('SUP-101', '2026-11')</code> hashes to a <strong>completely different token</strong> &mdash; capping partition growth and balancing data across all 3 cluster nodes!
-        </p>
-
-        <div class="challenge-card" data-key="c3" data-reason="c">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Check #3 &mdash; Monthly Time Bucketing (Q5)</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">Why is <code>PRIMARY KEY ((supplier_id, enquiry_month), created_at, enquiry_id)</code> far more scalable than <code>PRIMARY KEY ((supplier_id), created_at, enquiry_id)</code> for active IndiaMART suppliers?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Because Cassandra refuses to store more than 1,000 rows in a non-bucketed partition.</button>
-            <button type="button" class="reason-chip" data-reason="b">Because adding <code>enquiry_month</code> automatically deletes last month's rows without TTL.</button>
-            <button type="button" class="reason-chip" data-reason="c">It bounds each partition to a single month of enquiries (preventing giant hot partitions) and hashes each month to a distinct Murmur3 token across the cluster ring.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Time-bucketing keeps partitions safely within Cassandra's recommended size (~10-100 MiB) while evenly distributing each supplier's historical write and read load across the ring."></div>
-        </div>
-      </section>
-
-      <!-- Activity 4: Buyer History (Q6) & Status Workflows (Q7) -->
-      <section class="card" id="activity-4">
-        <h2><span class="badge-num">A4</span> Activity 4: Buyer History (Q6), Status Inbox &amp; State Transitions (Q7) <span class="time-tag">~11 min</span></h2>
-        <p>
-          Next, let's complete our IndiaMART schema with <strong>Q6</strong> (a buyer's cross-supplier enquiry history) and <strong>Q7</strong> (a supplier's enquiry inbox filtered by <code>status</code>), and then handle a realistic <strong>status update workflow</strong> (<code>OPEN &rarr; RESPONDED</code>)!
-        </p>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-4-1" />
-          <h3><label for="step-4-1">Step 1: Create Q6 (enquiries_by_buyer), load buyer BUY-201's history across suppliers, and query it</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Q6: Retrieve enquiry history for a buyer (newest first)
-CREATE TABLE IF NOT EXISTS indiamart.enquiries_by_buyer (
-  buyer_id text,
-  created_at timestamp,
-  enquiry_id text,
-  supplier_id text,
-  company_name text,
-  product_id text,
-  product_name text,
-  quantity int,
-  status text,
-  message text,
-  PRIMARY KEY ((buyer_id), created_at, enquiry_id)
-) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);
-
--- Denormalize BUY-201 (Mehta Agro Farms) enquiries across multiple suppliers
-INSERT INTO indiamart.enquiries_by_buyer
-  (buyer_id, created_at, enquiry_id, supplier_id, company_name, product_id, product_name, quantity, status, message)
-VALUES
-  ('BUY-201', '2026-11-18 10:15:00+0000', 'ENQ-9001', 'SUP-101', 'Bharat Industrial Pumps Pvt Ltd', 'PROD-501', '5HP Submersible Borewell Pump', 10, 'CLOSED', 'Need urgent quote for Nashik farm');
-
-INSERT INTO indiamart.enquiries_by_buyer
-  (buyer_id, created_at, enquiry_id, supplier_id, company_name, product_id, product_name, quantity, status, message)
-VALUES
-  ('BUY-201', '2026-11-29 15:10:00+0000', 'ENQ-9005', 'SUP-103', 'Surya Grid Solar Tech', 'PROD-504', '550W Mono PERC Solar Panel', 30, 'RESPONDED', 'Solar array for cold storage roof');
-
-INSERT INTO indiamart.enquiries_by_buyer
-  (buyer_id, created_at, enquiry_id, supplier_id, company_name, product_id, product_name, quantity, status, message)
-VALUES
-  ('BUY-201', '2026-12-01 09:20:00+0000', 'ENQ-9003', 'SUP-101', 'Bharat Industrial Pumps Pvt Ltd', 'PROD-501', '5HP Submersible Borewell Pump', 15, 'OPEN', 'Repeat bulk order pricing for Dec');
-
--- Q6: Fetch BUY-201's complete enquiry history in a single partition read
-SELECT enquiry_id, created_at, company_name, product_name, quantity, status
-FROM indiamart.enquiries_by_buyer
-WHERE buyer_id = 'BUY-201';</code></pre>
-        </div>
-        <p>
-          Notice why <code>enquiries_by_buyer</code> doesn't need monthly bucketing for typical B2B buyers: an individual buyer sends dozens to a few hundred enquiries over years (well under a few MB), whereas top manufacturers receive thousands! (For enterprise procurement accounts sending tens of thousands of enquiries, you could optionally add <code>enquiry_year</code> to the partition key.)
-        </p>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-4-2" />
-          <h3><label for="step-4-2">Step 2: Create Q7 (enquiries_by_supplier_status), load data, and query OPEN enquiries</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- Q7: Retrieve enquiries by status for a supplier
-CREATE TABLE IF NOT EXISTS indiamart.enquiries_by_supplier_status (
-  supplier_id text,
-  status text,
-  created_at timestamp,
-  enquiry_id text,
-  buyer_id text,
-  buyer_name text,
-  product_id text,
-  product_name text,
-  quantity int,
-  message text,
-  PRIMARY KEY ((supplier_id, status), created_at, enquiry_id)
-) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);
-
-INSERT INTO indiamart.enquiries_by_supplier_status
-  (supplier_id, status, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, message)
-VALUES
-  ('SUP-101', 'CLOSED', '2026-11-18 10:15:00+0000', 'ENQ-9001', 'BUY-201', 'Mehta Agro Farms', 'PROD-501', '5HP Submersible Borewell Pump', 10, 'Need urgent quote for Nashik farm');
-
-INSERT INTO indiamart.enquiries_by_supplier_status
-  (supplier_id, status, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, message)
-VALUES
-  ('SUP-101', 'RESPONDED', '2026-11-27 16:40:00+0000', 'ENQ-9002', 'BUY-202', 'Deccan Infra Builders', 'PROD-502', '10HP Centrifugal Slurry Pump', 4, 'Share pump head curve and GST invoice');
-
-INSERT INTO indiamart.enquiries_by_supplier_status
-  (supplier_id, status, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, message)
-VALUES
-  ('SUP-101', 'OPEN', '2026-12-01 09:20:00+0000', 'ENQ-9003', 'BUY-201', 'Mehta Agro Farms', 'PROD-501', '5HP Submersible Borewell Pump', 15, 'Repeat bulk order pricing for Dec');
-
-INSERT INTO indiamart.enquiries_by_supplier_status
-  (supplier_id, status, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, message)
-VALUES
-  ('SUP-101', 'OPEN', '2026-12-02 11:05:00+0000', 'ENQ-9004', 'BUY-203', 'Kaveri Textiles Ltd', 'PROD-502', '10HP Centrifugal Slurry Pump', 6, 'Delivery lead time to Surat?');
-
--- Q7: Fetch only OPEN enquiries awaiting SUP-101's response
-SELECT enquiry_id, created_at, buyer_name, product_name, quantity
-FROM indiamart.enquiries_by_supplier_status
-WHERE supplier_id = 'SUP-101' AND status = 'OPEN';</code></pre>
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-4-3" />
-          <h3><label for="step-4-3">Step 3: Handle a real status transition (ENQ-9003: OPEN &rarr; RESPONDED) across all enquiry tables, then exit</label></h3>
-        </div>
-        <p>
-          Suppose <strong>Bharat Industrial Pumps (<code>SUP-101</code>)</strong> sends a quotation for <code>ENQ-9003</code>!
-          In <code>enquiries_by_supplier_status</code>, <code>status</code> is part of the <strong>Partition Key</strong> &mdash; so Cassandra <strong>cannot</strong> run <code>UPDATE ... SET status = 'RESPONDED'</code> in place (that would move the row to a completely different partition!). Instead, the application performs a <code>DELETE</code> from the old status partition, an <code>INSERT</code> into the new status partition, and updates the regular <code>status</code> column in the other enquiry tables:
-        </p>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>-- 1. Move ENQ-9003 from ('SUP-101', 'OPEN') -> ('SUP-101', 'RESPONDED')
-DELETE FROM indiamart.enquiries_by_supplier_status
-WHERE supplier_id = 'SUP-101'
-  AND status = 'OPEN'
-  AND created_at = '2026-12-01 09:20:00+0000'
-  AND enquiry_id = 'ENQ-9003';
-
-INSERT INTO indiamart.enquiries_by_supplier_status
-  (supplier_id, status, created_at, enquiry_id, buyer_id, buyer_name, product_id, product_name, quantity, message)
-VALUES
-  ('SUP-101', 'RESPONDED', '2026-12-01 09:20:00+0000', 'ENQ-9003', 'BUY-201', 'Mehta Agro Farms', 'PROD-501', '5HP Submersible Borewell Pump', 15, 'Repeat bulk order pricing for Dec');
-
--- 2. Keep denormalized enquiry views in sync (status is a regular column here!)
-UPDATE indiamart.enquiries_by_supplier_month
-SET status = 'RESPONDED'
-WHERE supplier_id = 'SUP-101'
-  AND enquiry_month = '2026-12'
-  AND created_at = '2026-12-01 09:20:00+0000'
-  AND enquiry_id = 'ENQ-9003';
-
-UPDATE indiamart.enquiries_by_supplier
-SET status = 'RESPONDED'
-WHERE supplier_id = 'SUP-101'
-  AND created_at = '2026-12-01 09:20:00+0000'
-  AND enquiry_id = 'ENQ-9003';
-
-UPDATE indiamart.enquiries_by_buyer
-SET status = 'RESPONDED'
-WHERE buyer_id = 'BUY-201'
-  AND created_at = '2026-12-01 09:20:00+0000'
-  AND enquiry_id = 'ENQ-9003';
-
--- 3. Verify Q7 (OPEN vs RESPONDED) and Q6 (Buyer History)
-SELECT enquiry_id, buyer_name, product_name FROM indiamart.enquiries_by_supplier_status
-WHERE supplier_id = 'SUP-101' AND status = 'OPEN';
-
-SELECT enquiry_id, buyer_name, product_name FROM indiamart.enquiries_by_supplier_status
-WHERE supplier_id = 'SUP-101' AND status = 'RESPONDED';
-
-SELECT enquiry_id, company_name, status FROM indiamart.enquiries_by_buyer
-WHERE buyer_id = 'BUY-201';
-
-EXIT;</code></pre>
-        </div>
-
-        <div class="callout note">
-          <span class="callout-title">Architect's Note: Tombstones, Multi-Table Atomicity &amp; Cassandra 5.0 SAI</span>
-          <ul style="margin-bottom: 0;">
-            <li><strong>Atomicity across query tables:</strong> In production, wrap the 3&ndash;4 denormalized writes for a single enquiry event in a small logged <code>BEGIN BATCH ... APPLY BATCH</code> so all query views eventually converge atomically (never use logged batches for bulk loading!).</li>
-            <li><strong>Tombstone awareness &amp; Cassandra 5.0 SAI:</strong> Frequent <code>DELETE + INSERT</code> on <code>('SUP-101', 'OPEN')</code> creates tombstones that stay until <code>gc_grace_seconds</code>. At ultra-high churn (or if <code>('SUP-101', 'CLOSED')</code> grows huge over years), either bucket by <code>((supplier_id, status, enquiry_month))</code> or use <strong>Cassandra 5.0 Storage-Attached Indexes (SAI)</strong> on <code>status</code> inside <code>enquiries_by_supplier_month</code> so status updates remain lightweight in-place <code>UPDATE</code>s!</li>
+      <!-- Sequential Progress Bar -->
+      <nav class="flow-bar" aria-label="Lab sequence">
+        <a href="#setup" class="flow-step">Setup</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#discover" class="flow-step">1. Discover</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#design" class="flow-step">2. Design</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#scale" class="flow-step">3. Scale</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#activity-4" class="flow-step">4. Pick DDL (A)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#activity-5" class="flow-step">5. Pick DDL (B)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#recap" class="flow-step">Recap</a>
+      </nav>
+
+      <!-- Setup (3 minutes) -->
+      <section class="card" id="setup">
+        <h2><span class="badge-num">0</span> Setup: Business Scenario &amp; Initial Tables <span class="time-tag">3 min</span></h2>
+
+        <div class="problem-box">
+          <strong>Business Scenario (IndiaMART Supplier Portal):</strong> IndiaMART connects B2B buyers with manufacturers and wholesalers across India. To power its supplier portal, the engineering team has already built two initial tables:
+          <ul style="margin:6px 0 0;">
+            <li><strong><code>suppliers_by_id</code> (3 suppliers):</strong> Supports <em>"Look up a supplier's company profile by <code>supplier_id</code>"</em> &mdash; used to render a supplier's storefront header (<code>SUP-101</code> Bharat Industrial Pumps in Pune, <code>SUP-102</code> Shree Ganesh Hydraulic Works in Pune, and <code>SUP-103</code> Surya Grid Solar Tech in Ahmedabad).</li>
+            <li><strong><code>products_by_supplier</code> (4 products):</strong> Supports <em>"List all products listed by a specific supplier"</em> &mdash; used when a supplier manages their own product catalog or a visitor views all listings on a supplier's page (<code>PRIMARY KEY ((supplier_id), product_id)</code>).</li>
           </ul>
         </div>
 
-        <!-- Interactive Query Validator Drill -->
-        <div class="qv-widget" id="query-tester">
-          <div class="qv-head">
-            <span class="qv-title">Interactive Query Validator: Fast Single-Partition Read or Rejected?</span>
-            <span class="qv-score" id="qv-score">0 / 6 verified</span>
-          </div>
-          <div class="qv-schema">TABLE indiamart.enquiries_by_supplier_month &mdash; PRIMARY KEY ((supplier_id, enquiry_month), created_at, enquiry_id)</div>
-          <div class="qv-rows" id="qv-rows"></div>
-        </div>
+        <p>
+          Open <code>cqlsh</code> on <code>cassandra1</code> and paste the setup script below once to create keyspace <code>indiamart_lab9</code> and seed these two starting tables.
+        </p>
 
-        <div class="challenge-card" data-key="c4" data-reason="a">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Check #4 &mdash; Mutable Key Columns &amp; Status Transitions (Q7)</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">Why couldn't we simply run <code>UPDATE enquiries_by_supplier_status SET status = 'RESPONDED'</code> when supplier <code>SUP-101</code> replied to <code>ENQ-9003</code>?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Because <code>status</code> is part of the <code>PRIMARY KEY</code> &mdash; changing it changes the row's partition token, so Cassandra requires a <code>DELETE</code> from the old partition and an <code>INSERT</code> into the new one.</button>
-            <button type="button" class="reason-chip" data-reason="b">Because Cassandra does not support the <code>UPDATE</code> statement on <code>text</code> columns.</button>
-            <button type="button" class="reason-chip" data-reason="c">Because <code>enquiries_by_supplier_status</code> is a read-only materialized view.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Primary key columns (partition key and clustering columns) are immutable in Cassandra. Changing status requires deleting the old key and inserting under the new key (or using a Cassandra 5.0 SAI index on a regular status column)."></div>
-        </div>
-
-        <div class="challenge-card" data-key="c5" data-reason="b">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Check #5 &mdash; Write-Time Denormalization Across Q4&ndash;Q7</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">When a buyer sends one enquiry on IndiaMART, we write it to <code>enquiries_by_supplier_month</code>, <code>enquiries_by_buyer</code>, and <code>enquiries_by_supplier_status</code>. Why is this intentional duplication encouraged in Cassandra?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Because Cassandra restricts each table to a maximum of one <code>SELECT</code> query per second.</button>
-            <button type="button" class="reason-chip" data-reason="b">Cassandra writes are fast sequential appends and disk is cheap &mdash; duplicating data per query pattern avoids JOINs and guarantees predictable millisecond single-partition reads at scale.</button>
-            <button type="button" class="reason-chip" data-reason="c">Because Cassandra automatically syncs all tables whenever you update <code>suppliers_by_id</code>.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Denormalization is the cornerstone of Cassandra modeling: trading cheap disk space and fast write fan-out for pre-organized, query-specific partitions delivers consistent low-latency reads regardless of cluster size."></div>
-        </div>
-
-        <!-- Modeling Mastery Board -->
-        <div class="discovery-board" aria-live="polite">
-          <div class="discovery-board-head">
-            <span class="discovery-board-title">IndiaMART Query-Driven Design Mastery Board</span>
-            <span class="discovery-board-sub">Unlock all 5 milestones across Activities 1&ndash;4</span>
-          </div>
-          <div class="discovery-grid">
-            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. Composite Search</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Zero Filtering</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. Monthly Buckets</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. Status Moves</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c5"><div class="cl-name">5. Denormalization</div><span class="cl-state">Locked ?</span></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Activity 5: Cleanup -->
-      <section class="card" id="cleanup">
-        <h2><span class="badge-num">A5</span> Activity 5: Clean Up Lab Resources <span class="time-tag">~1 min</span></h2>
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-5-1" />
-          <h3><label for="step-5-1">Step 1: Drop the indiamart keyspace once you finish testing</label></h3>
-        </div>
         <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
+          <div class="code-toolbar"><span>bash &mdash; open cqlsh</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-toolbar"><span>cql &mdash; block 1 of 4: setup keyspace, 2 tables &amp; sample data</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>CREATE KEYSPACE IF NOT EXISTS indiamart_lab9
+WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
+
+USE indiamart_lab9;
+
+CREATE TABLE IF NOT EXISTS suppliers_by_id (
+    supplier_id text PRIMARY KEY,
+    company_name text,
+    city text
+);
+
+CREATE TABLE IF NOT EXISTS products_by_supplier (
+    supplier_id text,
+    product_id text,
+    product_name text,
+    category text,
+    city text,
+    unit_price decimal,
+    PRIMARY KEY ((supplier_id), product_id)
+);
+
+INSERT INTO suppliers_by_id (supplier_id, company_name, city) VALUES ('SUP-101', 'Bharat Industrial Pumps Pvt Ltd', 'Pune');
+INSERT INTO suppliers_by_id (supplier_id, company_name, city) VALUES ('SUP-102', 'Shree Ganesh Hydraulic Works', 'Pune');
+INSERT INTO suppliers_by_id (supplier_id, company_name, city) VALUES ('SUP-103', 'Surya Grid Solar Tech', 'Ahmedabad');
+
+INSERT INTO products_by_supplier (supplier_id, product_id, product_name, category, city, unit_price) VALUES ('SUP-101', 'PROD-501', '5HP Submersible Borewell Pump', 'Industrial Pumps', 'Pune', 18500.00);
+INSERT INTO products_by_supplier (supplier_id, product_id, product_name, category, city, unit_price) VALUES ('SUP-101', 'PROD-502', '10HP Centrifugal Slurry Pump', 'Industrial Pumps', 'Pune', 42000.00);
+INSERT INTO products_by_supplier (supplier_id, product_id, product_name, category, city, unit_price) VALUES ('SUP-102', 'PROD-503', 'High-Pressure Booster Pump', 'Industrial Pumps', 'Pune', 24500.00);
+INSERT INTO products_by_supplier (supplier_id, product_id, product_name, category, city, unit_price) VALUES ('SUP-103', 'PROD-504', '550W Mono PERC Solar Panel', 'Solar Panels', 'Ahmedabad', 14200.00);
+
+DESCRIBE TABLES;</code></pre>
+        </div>
+        <p style="font-size:0.86rem; color:var(--text-muted);">Expected: <code>DESCRIBE TABLES;</code> lists <code>products_by_supplier</code> and <code>suppliers_by_id</code>.</p>
+      </section>
+
+      <!-- Activity 1: Discover the problem (6 minutes) -->
+      <section class="card" id="discover">
+        <h2><span class="badge-num">1</span> Activity 1: Discover the Problem <span class="time-tag">6 min</span></h2>
+
+        <h3>1. Business Problem</h3>
+        <div class="problem-box">
+          An IndiaMART buyer opens the marketplace to search for <strong>Industrial Pumps</strong> in <strong>Pune</strong>. Our database currently only has <code>products_by_supplier</code>, whose partition key is <code>supplier_id</code>.
+        </div>
+
+        <h3>2. Visual Explanation</h3>
+        <div class="diagram">
+          <div class="diag-head">
+            <span class="diag-title">IndiaMART Buyer Search vs. Existing <code>products_by_supplier</code> Layout</span>
+            <span class="sim-label">Browser Simulation</span>
           </div>
-          <pre><code>docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS indiamart;"</code></pre>
+
+          <div class="mp-bar">
+            <span class="mp-field">Category: <strong>Industrial Pumps</strong></span>
+            <span class="mp-field">City: <strong>Pune</strong></span>
+            <button type="button" class="btn btn-cyan" id="a1-search-btn">Search Products</button>
+          </div>
+
+          <div class="part-grid" id="a1-partitions">
+            <div class="part-box">
+              <div class="part-head"><span>Logical Partition: SUP-101</span><span>PK: supplier_id</span></div>
+              <div class="part-rows">
+                <div class="p-row"><span class="ck">PROD-501</span><span>Industrial Pumps &bull; Pune</span></div>
+                <div class="p-row"><span class="ck">PROD-502</span><span>Industrial Pumps &bull; Pune</span></div>
+              </div>
+            </div>
+            <div class="part-box">
+              <div class="part-head"><span>Logical Partition: SUP-102</span><span>PK: supplier_id</span></div>
+              <div class="part-rows">
+                <div class="p-row"><span class="ck">PROD-503</span><span>Industrial Pumps &bull; Pune</span></div>
+              </div>
+            </div>
+            <div class="part-box">
+              <div class="part-head"><span>Logical Partition: SUP-103</span><span>PK: supplier_id</span></div>
+              <div class="part-rows">
+                <div class="p-row"><span class="ck">PROD-504</span><span>Solar Panels &bull; Ahmedabad</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="legend">
+            <span><span class="lg-pk">&#9632; Cyan</span> = Partition Key (<code>supplier_id</code>)</span>
+            <span><span class="lg-ck">&#9632; Purple</span> = Clustering Column (<code>product_id</code>)</span>
+          </div>
+
+          <div class="diag-note err" id="a1-sim-msg" style="display:none;">
+            <strong>Search Blocked!</strong> The buyer searched by <code>category</code> and <code>city</code>, but does <em>not</em> know <code>supplier_id</code> (the partition key). Without a partition key or suitable index, Cassandra cannot locate a single partition for this query.
+          </div>
+        </div>
+
+        <h3>3. Try It Yourself</h3>
+        <div class="question-box">
+          <p class="q-title">Predict before running: Which query below will succeed in Cassandra without an index?</p>
+          <div class="opt-row">
+            <button type="button" class="opt-btn a1-pred" data-v="q1">Only Query 1 (by <code>supplier_id</code>)</button>
+            <button type="button" class="opt-btn a1-pred" data-v="q2">Only Query 2 (by <code>category</code> and <code>city</code>)</button>
+            <button type="button" class="opt-btn a1-pred" data-v="both">Both Query 1 and Query 2</button>
+          </div>
+          <div class="q-fb" id="a1-pred-fb"></div>
+        </div>
+
+        <div class="code-block">
+          <div class="code-toolbar"><span>cql &mdash; block 2 of 4: run both queries in cqlsh</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>-- Query 1: Retrieve products using supplier_id (partition key provided)
+SELECT * FROM products_by_supplier
+WHERE supplier_id = 'SUP-101';
+
+-- Query 2: Retrieve products using category and city (no partition key!)
+SELECT * FROM products_by_supplier
+WHERE category = 'Industrial Pumps'
+  AND city = 'Pune';</code></pre>
+        </div>
+
+        <details class="collapse">
+          <summary>Optional Demonstration: What happens if you add <code>ALLOW FILTERING</code>?</summary>
+          <p style="font-size:0.85rem;">Adding <code>ALLOW FILTERING</code> forces Cassandra to scan across partitions and discard non-matching rows. It works on tiny datasets, but degrades as data grows and is avoided in production data models (some clusters disable it via guardrails).</p>
+          <div class="code-block" style="margin-bottom:0;">
+            <div class="code-toolbar"><span>cql &mdash; optional demo</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre><code>SELECT * FROM products_by_supplier
+WHERE category = 'Industrial Pumps'
+  AND city = 'Pune'
+ALLOW FILTERING;</code></pre>
+          </div>
+        </details>
+
+        <h3>4. What Did You Learn?</h3>
+        <div class="learn-box">
+          Query 1 succeeds because it supplies the partition key (<code>supplier_id</code>). Query 2 fails when no suitable index exists because Cassandra locates data using the partition key &mdash; which is why <strong>Cassandra tables are designed around application queries</strong>, not around relational entity diagrams.
         </div>
       </section>
 
-      <!-- 3. Complete IndiaMART Schema Blueprint & Cheat Sheet -->
-      <section class="card" id="summary">
-        <h2><span class="badge-num">3</span> Complete IndiaMART Schema Blueprint &amp; Quick Reference</h2>
+      <!-- Activity 2: Design the solution (10 minutes) -->
+      <section class="card" id="design">
+        <h2><span class="badge-num">2</span> Activity 2: Design the Solution <span class="time-tag">10 min</span></h2>
 
-        <h3>3.1 End-to-End Query-to-Table Mapping (Q1&ndash;Q7)</h3>
+        <h3>1. Business Problem</h3>
+        <div class="problem-box">
+          We need a query-driven table that lets a buyer search for <strong>Industrial Pumps in Pune</strong> in a single-partition query and immediately see each product alongside its supplier's <code>company_name</code> &mdash; with no <code>JOIN</code>.
+        </div>
+
+        <h3>2. Visual Explanation</h3>
+        <div class="diagram">
+          <div class="diag-head">
+            <span class="diag-title">Interactive Partition Re-Organization (Same 4 Products)</span>
+            <span class="sim-label">Browser Simulation</span>
+          </div>
+
+          <div class="mp-bar">
+            <span class="mp-field">Category: <strong>Industrial Pumps</strong></span>
+            <span class="mp-field">City: <strong>Pune</strong></span>
+            <button type="button" class="btn btn-cyan" id="a2-search-btn">Search Products</button>
+            <div class="toggle-group" style="margin-left:auto;" role="group" aria-label="Partition strategy">
+              <button type="button" class="toggle-btn active" data-mode="supplier">Partition by Supplier</button>
+              <button type="button" class="toggle-btn" data-mode="cat_city">Partition by Category and City</button>
+            </div>
+          </div>
+
+          <div class="part-grid" id="a2-partitions"></div>
+
+          <div class="diag-note" id="a2-caption"></div>
+          <div class="legend">
+            <span><span class="lg-pk">&#9632; Cyan</span> = Logical Partition Key</span>
+            <span><span class="lg-ck">&#9632; Purple</span> = Clustering Column (<code>product_id</code>)</span>
+            <span>&bull; Logical partitions group rows; physical nodes replicate and store many logical partitions.</span>
+          </div>
+        </div>
+
+        <h3>3. Try It Yourself</h3>
+        <div class="question-box">
+          <p class="q-title">Primary Key Design Question: Which partition key supports searching by category and city?</p>
+          <div class="opt-row" id="a2-pk-opts">
+            <button type="button" class="opt-btn" data-pk="supplier_id"><code>supplier_id</code></button>
+            <button type="button" class="opt-btn" data-pk="product_id"><code>product_id</code></button>
+            <button type="button" class="opt-btn" data-pk="category"><code>category</code></button>
+            <button type="button" class="opt-btn" data-pk="category_city"><code>(category, city)</code></button>
+          </div>
+          <div class="q-fb" id="a2-pk-fb"></div>
+        </div>
+
+        <p>Create <code>products_by_category_city</code> and insert all four products (notice <code>company_name</code> is duplicated inside this table):</p>
+        <div class="code-block">
+          <div class="code-toolbar"><span>cql &mdash; block 3 of 4: create products_by_category_city &amp; load 4 products</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>CREATE TABLE IF NOT EXISTS products_by_category_city (
+    category text,
+    city text,
+    product_id text,
+    product_name text,
+    supplier_id text,
+    company_name text,
+    unit_price decimal,
+    PRIMARY KEY ((category, city), product_id)
+);
+
+INSERT INTO products_by_category_city (category, city, product_id, product_name, supplier_id, company_name, unit_price) VALUES ('Industrial Pumps', 'Pune', 'PROD-501', '5HP Submersible Borewell Pump', 'SUP-101', 'Bharat Industrial Pumps Pvt Ltd', 18500.00);
+INSERT INTO products_by_category_city (category, city, product_id, product_name, supplier_id, company_name, unit_price) VALUES ('Industrial Pumps', 'Pune', 'PROD-502', '10HP Centrifugal Slurry Pump', 'SUP-101', 'Bharat Industrial Pumps Pvt Ltd', 42000.00);
+INSERT INTO products_by_category_city (category, city, product_id, product_name, supplier_id, company_name, unit_price) VALUES ('Industrial Pumps', 'Pune', 'PROD-503', 'High-Pressure Booster Pump', 'SUP-102', 'Shree Ganesh Hydraulic Works', 24500.00);
+INSERT INTO products_by_category_city (category, city, product_id, product_name, supplier_id, company_name, unit_price) VALUES ('Solar Panels', 'Ahmedabad', 'PROD-504', '550W Mono PERC Solar Panel', 'SUP-103', 'Surya Grid Solar Tech', 14200.00);</code></pre>
+        </div>
+
+        <p>Run the buyer's search query:</p>
+        <div class="code-block">
+          <div class="code-toolbar"><span>cql &mdash; block 4 of 4: run single-partition marketplace search</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>SELECT * FROM products_by_category_city
+WHERE category = 'Industrial Pumps'
+  AND city = 'Pune';</code></pre>
+        </div>
+
         <div class="table-wrap">
           <table>
             <thead>
-              <tr>
-                <th>Query</th>
-                <th>Table</th>
-                <th>Partition Key</th>
-                <th>Clustering Key &amp; Order</th>
-                <th>Scaling &amp; Write Notes</th>
-              </tr>
+              <tr><th colspan="5">Expected Output &mdash; 3 Matching Products in Pune</th></tr>
+              <tr><th>product_id</th><th>product_name</th><th>supplier_id</th><th>company_name (duplicated)</th><th>unit_price</th></tr>
             </thead>
             <tbody>
-              <tr>
-                <td><strong>Q1</strong></td>
-                <td><code>suppliers_by_id</code></td>
-                <td><code>(supplier_id)</code></td>
-                <td><em>None</em> (1 row / partition)</td>
-                <td>Source of truth for supplier profile &amp; GST details.</td>
-              </tr>
-              <tr>
-                <td><strong>Q2</strong></td>
-                <td><code>products_by_supplier</code></td>
-                <td><code>(supplier_id)</code></td>
-                <td><code>product_id ASC</code></td>
-                <td>Easy in-place <code>UPDATE</code> for price/MOQ changes.</td>
-              </tr>
-              <tr>
-                <td><strong>Q3</strong></td>
-                <td><code>products_by_category_city</code></td>
-                <td><code>(category, city)</code></td>
-                <td><code>product_id ASC</code></td>
-                <td>Denormalizes <code>company_name</code> &amp; <code>verified</code>; written alongside Q2.</td>
-              </tr>
-              <tr>
-                <td><strong>Q4</strong></td>
-                <td><code>enquiries_by_supplier</code></td>
-                <td><code>(supplier_id)</code></td>
-                <td><code>created_at DESC, enquiry_id ASC</code></td>
-                <td>Good for low volume; replace with Q5 monthly pagination at IndiaMART scale!</td>
-              </tr>
-              <tr>
-                <td><strong>Q5</strong></td>
-                <td><code>enquiries_by_supplier_month</code></td>
-                <td><code>(supplier_id, enquiry_month)</code></td>
-                <td><code>created_at DESC, enquiry_id ASC</code></td>
-                <td>Bounds partition size per month; spreads tokens across ring.</td>
-              </tr>
-              <tr>
-                <td><strong>Q6</strong></td>
-                <td><code>enquiries_by_buyer</code></td>
-                <td><code>(buyer_id)</code></td>
-                <td><code>created_at DESC, enquiry_id ASC</code></td>
-                <td>Buyer timeline across all suppliers; denormalizes <code>company_name</code>.</td>
-              </tr>
-              <tr>
-                <td><strong>Q7</strong></td>
-                <td><code>enquiries_by_supplier_status</code></td>
-                <td><code>(supplier_id, status)</code></td>
-                <td><code>created_at DESC, enquiry_id ASC</code></td>
-                <td>Status change needs <code>DELETE + INSERT</code> (or consider Cassandra 5.0 SAI).</td>
-              </tr>
+              <tr><td><code>PROD-501</code></td><td>5HP Submersible Borewell Pump</td><td>SUP-101</td><td>Bharat Industrial Pumps Pvt Ltd</td><td>18500.00</td></tr>
+              <tr><td><code>PROD-502</code></td><td>10HP Centrifugal Slurry Pump</td><td>SUP-101</td><td>Bharat Industrial Pumps Pvt Ltd</td><td>42000.00</td></tr>
+              <tr><td><code>PROD-503</code></td><td>High-Pressure Booster Pump</td><td>SUP-102</td><td>Shree Ganesh Hydraulic Works</td><td>24500.00</td></tr>
             </tbody>
           </table>
         </div>
 
-        <h3>3.2 RDBMS vs. Cassandra Query-Driven Modeling</h3>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Design Principle</th>
-                <th>Relational Database (RDBMS)</th>
-                <th>Apache Cassandra (Query-Driven)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Starting Point</strong></td>
-                <td>Entities &amp; ER diagram first (3NF)</td>
-                <td><strong>Application queries (Q1&ndash;Q7) first</strong> &mdash; one table per query</td>
-              </tr>
-              <tr>
-                <td><strong>Data Duplication</strong></td>
-                <td>Avoided (normalized tables)</td>
-                <td><strong>Embraced</strong> (denormalize on write for O(1) reads)</td>
-              </tr>
-              <tr>
-                <td><strong>Combining Data</strong></td>
-                <td>Server-side <code>JOIN</code>s</td>
-                <td>No <code>JOIN</code>s &mdash; embed needed fields (e.g., <code>company_name</code>) in query table</td>
-              </tr>
-              <tr>
-                <td><strong>Sorting</strong></td>
-                <td>Runtime <code>ORDER BY</code></td>
-                <td>Pre-sorted on disk via <code>CLUSTERING ORDER BY (created_at DESC)</code></td>
-              </tr>
-              <tr>
-                <td><strong>Partition Sizing</strong></td>
-                <td>Single server / B-Tree indexes</td>
-                <td>Keep partitions bounded (~10&ndash;100 MiB) using <strong>Time Bucketing</strong></td>
-              </tr>
-              <tr>
-                <td><strong>Filtering Non-Keys</strong></td>
-                <td>Ad-hoc <code>WHERE</code> + secondary indexes</td>
-                <td>Avoid <code>ALLOW FILTERING</code>; design a query table (or evaluate Cassandra 5.0 SAI)</td>
-              </tr>
-            </tbody>
-          </table>
+        <!-- Denormalization Comparison -->
+        <div class="diagram" style="padding:14px 16px;">
+          <div class="diag-head" style="margin-bottom:8px;">
+            <span class="diag-title">Why We Duplicated <code>company_name</code>: Relational vs. Query-Driven</span>
+          </div>
+          <div class="compare-grid">
+            <div class="cmp-box">
+              <span class="cmp-lbl">Relational Model (Normalized)</span>
+              <div class="cmp-flow">Supplier table + Product table &rarr; JOIN &rarr; Product &amp; supplier details</div>
+            </div>
+            <div class="cmp-box good">
+              <span class="cmp-lbl">Cassandra Model (Denormalized)</span>
+              <div class="cmp-flow"><code>products_by_category_city</code> (includes <span style="color:#fcd34d;">company_name</span>) &rarr; Single-partition query</div>
+            </div>
+          </div>
+          <div class="diag-note" style="margin-top:8px;">
+            <strong>Trade-off:</strong> Duplicating <code>company_name</code> avoids joins for this read access pattern, but if a supplier renames their company, the application must update the duplicated value across tables where it is stored.
+          </div>
+        </div>
+
+        <h3>4. What Did You Learn?</h3>
+        <div class="learn-box">
+          In <code>PRIMARY KEY ((category, city), product_id)</code>, <strong><code>(category, city)</code></strong> is a composite partition key that groups matching products together, <strong><code>product_id</code></strong> is the clustering column that distinguishes multiple rows within the same partition, and duplicating <code>company_name</code> eliminates joins on read.
         </div>
       </section>
 
-      <!-- 4. Knowledge Check (6 Questions) -->
-      <section class="card" id="knowledge-check">
-        <h2><span class="badge-num">4</span> Knowledge Check</h2>
-        <p>Test your mastery of Query-Driven Data Modeling for the IndiaMART marketplace with these 6 questions.</p>
+      <!-- Activity 3: Understand partition growth (5 minutes) -->
+      <section class="card" id="scale">
+        <h2><span class="badge-num">3</span> Activity 3: Enquiry Table, Partition Growth &amp; Hot Partitions <span class="time-tag">5 min</span></h2>
 
-        <form id="quiz-form">
-          <div class="quiz-item" data-answer="b">
-            <div class="quiz-question">1. What is the very first step when designing a Cassandra data model for IndiaMART?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q1" value="a" /> Normalize Suppliers, Products, Buyers, and Enquiries into Third Normal Form (3NF) with foreign keys.</label>
-              <label class="quiz-option"><input type="radio" name="q1" value="b" /> Identify every business query pattern (Q1&ndash;Q7) first, then design one dedicated table per query.</label>
-              <label class="quiz-option"><input type="radio" name="q1" value="c" /> Put all marketplace records in a single table and enable <code>ALLOW FILTERING</code> on every query.</label>
+        <h3>1. Business Problem: Introducing the Supplier Enquiry Table</h3>
+        <div class="problem-box">
+          Next, IndiaMART wants to store buyer enquiries so a supplier can open their inbox and view incoming enquiries newest-first (<code>supplier_id</code>, <code>created_at</code>, <code>enquiry_id</code>, <code>buyer_name</code>, <code>product_id</code>, <code>message</code>). Imagine a popular supplier receiving <strong>10,000 enquiries per month for 3 years</strong>. <em>(Conceptual &amp; visual exercise &mdash; no CQL execution required.)</em>
+        </div>
+
+        <h3>2. Visual Explanation: Unbounded Partition vs. Monthly Bucketing</h3>
+        <div class="diagram">
+          <div class="diag-head">
+            <span class="diag-title">Partition Growth: 10,000 Enquiries/Month &times; 3 Years (1 KiB avg row &mdash; illustrative estimates)</span>
+            <div class="toggle-group" role="group" aria-label="Bucketing mode">
+              <button type="button" class="toggle-btn active" data-bmode="none">Without Bucketing</button>
+              <button type="button" class="toggle-btn" data-bmode="monthly">Monthly Bucketing</button>
             </div>
-            <div class="quiz-feedback" data-explanation="Cassandra modeling is strictly query-driven: start from concrete access patterns (Q1-Q7) so every production read targets a single partition."></div>
           </div>
 
-          <div class="quiz-item" data-answer="c">
-            <div class="quiz-question">2. In <code>products_by_category_city</code> with <code>PRIMARY KEY ((category, city), product_id)</code>, what happens if you run <code>SELECT * FROM products_by_category_city WHERE category = 'Industrial Pumps';</code> (omitting <code>city</code>)?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q2" value="a" /> Cassandra hashes only <code>category</code> and performs a single-partition lookup.</label>
-              <label class="quiz-option"><input type="radio" name="q2" value="b" /> Cassandra automatically returns results for the most popular city.</label>
-              <label class="quiz-option"><input type="radio" name="q2" value="c" /> Cassandra rejects the query because BOTH components of a composite partition key (<code>category</code> and <code>city</code>) are required to compute the partition token.</label>
-            </div>
-            <div class="quiz-feedback" data-explanation="A composite partition key hashes all its columns together into one Murmur3 token. You must supply equality (=) on every partition key column."></div>
+          <div class="stat-row">
+            <div class="stat-card" id="a3-c1"><span class="stat-val" id="a3-parts">1</span><span class="stat-lbl">Logical Partitions</span></div>
+            <div class="stat-card" id="a3-c2"><span class="stat-val" id="a3-rows">360,000</span><span class="stat-lbl">Rows / Partition</span></div>
+            <div class="stat-card warn" id="a3-c3"><span class="stat-val" id="a3-size">~351.6 MiB</span><span class="stat-lbl">Est. Size / Partition</span></div>
           </div>
 
-          <div class="quiz-item" data-answer="a">
-            <div class="quiz-question">3. Why do <code>enquiries_by_supplier_month</code> and <code>enquiries_by_buyer</code> include <code>enquiry_id</code> after <code>created_at</code> in the clustering key?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q3" value="a" /> To guarantee row uniqueness if two enquiries arrive at the exact same millisecond, preventing silent overwrites.</label>
-              <label class="quiz-option"><input type="radio" name="q3" value="b" /> Because Cassandra requires every table to have at least 4 primary key columns.</label>
-              <label class="quiz-option"><input type="radio" name="q3" value="c" /> To allow querying directly by <code>enquiry_id</code> without specifying <code>created_at</code>.</label>
-            </div>
-            <div class="quiz-feedback" data-explanation="Without a tie-breaker like enquiry_id, two writes with the same partition key and timestamp share the exact same primary key, causing Cassandra's upsert semantics to overwrite the first enquiry."></div>
-          </div>
+          <div class="pk-line" id="a3-pk"></div>
+          <div class="part-grid" id="a3-viz"></div>
+          <div class="diag-note warn" id="a3-note"></div>
+        </div>
 
-          <div class="quiz-item" data-answer="b">
-            <div class="quiz-question">4. Given <code>PRIMARY KEY ((supplier_id, enquiry_month), created_at, enquiry_id)</code>, which query is <strong>INVALID</strong> without <code>ALLOW FILTERING</code>?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q4" value="a" /> <code>WHERE supplier_id = 'SUP-101' AND enquiry_month = '2026-12' AND created_at &gt;= '2026-12-01 00:00:00+0000'</code></label>
-              <label class="quiz-option"><input type="radio" name="q4" value="b" /> <code>WHERE supplier_id = 'SUP-101' AND enquiry_month = '2026-12' AND enquiry_id = 'ENQ-9003'</code></label>
-              <label class="quiz-option"><input type="radio" name="q4" value="c" /> <code>WHERE supplier_id = 'SUP-101' AND enquiry_month = '2026-12' LIMIT 10</code></label>
-            </div>
-            <div class="quiz-feedback" data-explanation="Clustering columns must be restricted in strict left-to-right order. You cannot skip created_at and filter directly on enquiry_id."></div>
-          </div>
+        <h3>3. Try It Yourself</h3>
+        <p>Toggle between <strong>Without Bucketing</strong> and <strong>Monthly Bucketing</strong> above and compare how adding <code>enquiry_month</code> to the composite partition key bounds partition count and estimated size.</p>
 
-          <div class="quiz-item" data-answer="c">
-            <div class="quiz-question">5. How does <code>enquiries_by_supplier_month</code> solve the scaling challenge of suppliers receiving thousands of enquiries over several years?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q5" value="a" /> It compresses all enquiries into a single giant partition on node 1.</label>
-              <label class="quiz-option"><input type="radio" name="q5" value="b" /> It stores only the latest 100 enquiries and drops older rows automatically.</label>
-              <label class="quiz-option"><input type="radio" name="q5" value="c" /> It splits each supplier's timeline into bounded monthly partitions that hash to different ring tokens across the cluster.</label>
-            </div>
-            <div class="quiz-feedback" data-explanation="Monthly time bucketing prevents unbounded multi-GB hot partitions and distributes a busy supplier's historical buckets across multiple tokens and nodes."></div>
-          </div>
+        <h3>4. What Did You Learn? (Hot Partitions &amp; How to Solve Them)</h3>
+        <div class="learn-box">
+          <strong>What causes a hot partition?</strong> Two issues often occur together: (1) an <strong>unbounded wide partition</strong> growing to hundreds of MiB over years under a single <code>(supplier_id)</code> key, and (2) <strong>heavy traffic concentration</strong> when one flagship supplier receives intense concurrent reads and writes on the same partition and its replica set.<br /><br />
+          <strong>How to solve it:</strong>
+          <ul style="margin:6px 0 0;">
+            <li><strong>Time Bucketing:</strong> Add <code>enquiry_month</code> (or <code>enquiry_day</code> for higher volume) to the composite partition key &mdash; <code>PRIMARY KEY ((supplier_id, enquiry_month), created_at, enquiry_id)</code> &mdash; to cap historical partition growth.</li>
+            <li><strong>Synthetic Bucketing / Salting (for extreme current-month bursts):</strong> Because time bucketing alone does not stop burst traffic hitting the <em>current</em> month's partition, very high-volume suppliers can add a small shard key (e.g., <code>(supplier_id, enquiry_month, bucket_id)</code> where <code>bucket_id</code> is <code>0..3</code>) to spread writes across multiple partitions, merging those few buckets on read.</li>
+          </ul>
+        </div>
+      </section>
 
-          <div class="quiz-item" data-answer="a">
-            <div class="quiz-question">6. In <code>enquiries_by_supplier_status</code> with <code>PRIMARY KEY ((supplier_id, status), created_at, enquiry_id)</code>, what is required when an enquiry transitions from <code>'OPEN'</code> to <code>'RESPONDED'</code>?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q6" value="a" /> <code>DELETE</code> the row from the <code>('SUP-101', 'OPEN')</code> partition and <code>INSERT</code> it into the <code>('SUP-101', 'RESPONDED')</code> partition, plus update other denormalized enquiry tables.</label>
-              <label class="quiz-option"><input type="radio" name="q6" value="b" /> Run <code>UPDATE enquiries_by_supplier_status SET status = 'RESPONDED' WHERE enquiry_id = 'ENQ-9003'</code>.</label>
-              <label class="quiz-option"><input type="radio" name="q6" value="c" /> Run <code>ALTER TABLE</code> to rename the partition key value.</label>
-            </div>
-            <div class="quiz-feedback" data-explanation="Because status is part of the Partition Key, Cassandra cannot mutate it in place—moving a row across partitions requires DELETE + INSERT (or using a Cassandra 5.0 SAI index on a non-key status column)."></div>
-          </div>
+      <!-- Activity 4: Choose the Right Table Design (Buyer Enquiry History) -->
+      <section class="card" id="activity-4">
+        <h2><span class="badge-num">4</span> Activity 4: Choose the Right CQL Design &mdash; Buyer Enquiry History <span class="time-tag">2 min</span></h2>
 
-          <div class="quiz-actions">
-            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
-            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
-            <span class="score-banner" id="quiz-score"></span>
+        <div class="problem-box">
+          <strong>Business Query:</strong> <em>"Retrieve all enquiries sent by a specific buyer (<code>buyer_id</code>), ordered <strong>newest first</strong>, showing each supplier's name, product name, and current status."</em>
+        </div>
+
+        <p style="margin-bottom:6px;"><strong>Required Columns:</strong></p>
+        <div class="req-cols">
+          <span class="req-col">buyer_id text</span>
+          <span class="req-col">created_at timestamp</span>
+          <span class="req-col">enquiry_id text</span>
+          <span class="req-col">supplier_id text</span>
+          <span class="req-col">company_name text</span>
+          <span class="req-col">product_name text</span>
+          <span class="req-col">status text</span>
+        </div>
+
+        <p><strong>Pick the CQL <code>CREATE TABLE</code> statement that best fits this business query:</strong></p>
+        <div class="cql-choices" data-quiz="a4" data-correct="b">
+          <button type="button" class="cql-opt-card" data-opt="a" data-why="Partitioning by enquiry_id only supports looking up one enquiry by ID — you cannot retrieve a buyer's full history without scanning across partitions.">
+            <span class="cql-opt-lbl">Option A</span>
+            <pre>CREATE TABLE enquiries_by_buyer (
+  buyer_id text, created_at timestamp,
+  enquiry_id text, supplier_id text,
+  company_name text, product_name text, status text,
+  PRIMARY KEY ((enquiry_id), buyer_id, created_at)
+);</pre>
+          </button>
+
+          <button type="button" class="cql-opt-card" data-opt="b" data-why="buyer_id groups a buyer's entire history into one logical partition, created_at DESC returns newest enquiries first directly from disk, enquiry_id guarantees uniqueness on timestamp ties, and company_name avoids a join!">
+            <span class="cql-opt-lbl">Option B</span>
+            <pre>CREATE TABLE enquiries_by_buyer (
+  buyer_id text, created_at timestamp,
+  enquiry_id text, supplier_id text,
+  company_name text, product_name text, status text,
+  PRIMARY KEY ((buyer_id), created_at, enquiry_id)
+) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);</pre>
+          </button>
+
+          <button type="button" class="cql-opt-card" data-opt="c" data-why="Missing enquiry_id as a tie-breaker in the clustering key! If a buyer submits two enquiries at the exact same millisecond, the second row silently overwrites the first.">
+            <span class="cql-opt-lbl">Option C</span>
+            <pre>CREATE TABLE enquiries_by_buyer (
+  buyer_id text, created_at timestamp,
+  enquiry_id text, supplier_id text,
+  company_name text, product_name text, status text,
+  PRIMARY KEY ((buyer_id), created_at)
+) WITH CLUSTERING ORDER BY (created_at DESC);</pre>
+          </button>
+
+          <button type="button" class="cql-opt-card" data-opt="d" data-why="Putting created_at inside the partition key means you must know an exact timestamp in WHERE just to query — you cannot fetch all enquiries for a buyer in a single partition read!">
+            <span class="cql-opt-lbl">Option D</span>
+            <pre>CREATE TABLE enquiries_by_buyer (
+  buyer_id text, created_at timestamp,
+  enquiry_id text, supplier_id text,
+  company_name text, product_name text, status text,
+  PRIMARY KEY ((buyer_id, created_at), enquiry_id)
+);</pre>
+          </button>
+        </div>
+        <div class="q-fb" id="fb-a4"></div>
+      </section>
+
+      <!-- Activity 5: Choose the Right Table Design (Supplier Monthly Enquiries by Status) -->
+      <section class="card" id="activity-5">
+        <h2><span class="badge-num">5</span> Activity 5: Choose the Right CQL Design &mdash; Monthly Enquiries by Status <span class="time-tag">2 min</span></h2>
+
+        <div class="problem-box">
+          <strong>Business Query:</strong> <em>"Retrieve all <code>OPEN</code> enquiries received by a supplier (<code>supplier_id</code>) during a specific month (<code>enquiry_month</code>), ordered <strong>newest first</strong>, without creating an unbounded status partition."</em>
+        </div>
+
+        <p style="margin-bottom:6px;"><strong>Required Columns:</strong></p>
+        <div class="req-cols">
+          <span class="req-col">supplier_id text</span>
+          <span class="req-col">status text</span>
+          <span class="req-col">enquiry_month text</span>
+          <span class="req-col">created_at timestamp</span>
+          <span class="req-col">enquiry_id text</span>
+          <span class="req-col">buyer_name text</span>
+          <span class="req-col">product_name text</span>
+          <span class="req-col">quantity int</span>
+        </div>
+
+        <p><strong>Pick the CQL <code>CREATE TABLE</code> statement that best fits this business query:</strong></p>
+        <div class="cql-choices" data-quiz="a5" data-correct="d">
+          <button type="button" class="cql-opt-card" data-opt="a" data-why="Partitioning only by supplier_id stores every month and every status (including years of CLOSED enquiries) inside one single unbounded wide partition.">
+            <span class="cql-opt-lbl">Option A</span>
+            <pre>CREATE TABLE enquiries_by_status_month (
+  supplier_id text, status text, enquiry_month text,
+  created_at timestamp, enquiry_id text,
+  buyer_name text, product_name text, quantity int,
+  PRIMARY KEY ((supplier_id), status, enquiry_month, created_at, enquiry_id)
+) WITH CLUSTERING ORDER BY (status ASC, enquiry_month DESC, created_at DESC, enquiry_id ASC);</pre>
+          </button>
+
+          <button type="button" class="cql-opt-card" data-opt="b" data-why="Missing enquiry_month in the partition key! A busy supplier's status partition will still grow unbounded across years and cannot target a single month partition directly.">
+            <span class="cql-opt-lbl">Option B</span>
+            <pre>CREATE TABLE enquiries_by_status_month (
+  supplier_id text, status text, enquiry_month text,
+  created_at timestamp, enquiry_id text,
+  buyer_name text, product_name text, quantity int,
+  PRIMARY KEY ((supplier_id, status), created_at, enquiry_id)
+) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);</pre>
+          </button>
+
+          <button type="button" class="cql-opt-card" data-opt="c" data-why="Partitioning by (status, enquiry_month) groups ALL suppliers across India into one giant shared partition — creating a severe multi-tenant hotspot!">
+            <span class="cql-opt-lbl">Option C</span>
+            <pre>CREATE TABLE enquiries_by_status_month (
+  supplier_id text, status text, enquiry_month text,
+  created_at timestamp, enquiry_id text,
+  buyer_name text, product_name text, quantity int,
+  PRIMARY KEY ((status, enquiry_month), supplier_id, created_at, enquiry_id)
+) WITH CLUSTERING ORDER BY (supplier_id ASC, created_at DESC, enquiry_id ASC);</pre>
+          </button>
+
+          <button type="button" class="cql-opt-card" data-opt="d" data-why="The composite partition key (supplier_id, status, enquiry_month) isolates one supplier's OPEN enquiries for a single bounded month, while (created_at DESC, enquiry_id ASC) returns newest enquiries first and prevents timestamp collisions!">
+            <span class="cql-opt-lbl">Option D</span>
+            <pre>CREATE TABLE enquiries_by_status_month (
+  supplier_id text, status text, enquiry_month text,
+  created_at timestamp, enquiry_id text,
+  buyer_name text, product_name text, quantity int,
+  PRIMARY KEY ((supplier_id, status, enquiry_month), created_at, enquiry_id)
+) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);</pre>
+          </button>
+        </div>
+        <div class="q-fb" id="fb-a5"></div>
+      </section>
+
+      <!-- Recap (1 minute) -->
+      <section class="card" id="recap">
+        <h2><span class="badge-num">R</span> Recap &amp; Optional Cleanup <span class="time-tag">1 min</span></h2>
+
+        <ul class="takeaway-list">
+          <li><strong>1. Design tables around queries:</strong> Start with how the application reads data rather than relational entity tables.</li>
+          <li><strong>2. Partition keys determine logical data grouping:</strong> Every targeted read supplies the complete partition key.</li>
+          <li><strong>3. Clustering columns organize and distinguish rows within partitions:</strong> They allow multiple unique rows inside the same logical partition.</li>
+          <li><strong>4. Composite partition keys combine multiple attributes:</strong> Examples include <code>(category, city)</code> for search and <code>(supplier_id, enquiry_month)</code> for bounded time buckets.</li>
+          <li><strong>5. Denormalization avoids joins for specific access patterns:</strong> Duplicating fields like <code>company_name</code> simplifies reads at the cost of updating copies on change.</li>
+        </ul>
+
+        <details class="collapse">
+          <summary>Optional Manual Cleanup (Drop <code>indiamart_lab9</code> Keyspace)</summary>
+          <div class="warn-box">
+            <strong>Warning:</strong> Running the command below permanently deletes the <code>indiamart_lab9</code> keyspace and its three tables. Run it manually only when you are finished with the lab.
           </div>
-        </form>
+          <div class="code-block" style="margin-bottom:0;">
+            <div class="code-toolbar"><span>bash &mdash; optional manual cleanup</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre><code>docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS indiamart_lab9;"</code></pre>
+          </div>
+        </details>
       </section>
 
       <footer>
-        Apache Cassandra 5.0 Training &bull; Lab 9: Query-Driven Data Modeling (IndiaMART B2B Marketplace)
+        Apache Cassandra 5.0 Training &bull; Lab 9: Query-Driven Data Modeling
       </footer>
     </main>
   </div>
 
   <script>
-    // Copy-to-clipboard for code blocks
+    // Copy buttons
     document.querySelectorAll(".copy-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const code = btn.closest(".code-block").querySelector("pre code").innerText;
@@ -2007,497 +1233,212 @@ EXIT;</code></pre>
           await navigator.clipboard.writeText(code);
           btn.textContent = "Copied!";
           btn.classList.add("copied");
-          setTimeout(() => {
-            btn.textContent = "Copy";
-            btn.classList.remove("copied");
-          }, 1600);
+          setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("copied"); }, 1400);
         } catch {
           btn.textContent = "Select & Copy";
-          setTimeout(() => {
-            btn.textContent = "Copy";
-          }, 1600);
+          setTimeout(() => { btn.textContent = "Copy"; }, 1400);
         }
       });
     });
 
-    // Step progress tracker
-    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
-    const progressBar = document.getElementById("progress-bar");
-    const progressText = document.getElementById("progress-text");
-
-    function updateProgress() {
-      const done = stepChecks.filter((cb) => cb.checked).length;
-      const total = stepChecks.length;
-      const pct = total ? Math.round((done / total) * 100) : 0;
-      progressBar.style.width = pct + "%";
-      progressText.textContent = `${done} / ${total} steps`;
-    }
-
-    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
-    updateProgress();
-
-    // Interactive IndiaMART Query-to-Table Modeling Studio (Q1-Q7 + Anti-Pattern)
-    const studioPatterns = {
-      q1: {
-        anti: false,
-        query: "<strong>Q1:</strong> \"Find supplier details by supplier ID\"<br/><code>WHERE supplier_id = 'SUP-101'</code>",
-        keys: [
-          ["pk", "K: supplier_id"],
-          ["col", "company_name"],
-          ["col", "gst_number"],
-          ["col", "city / state"],
-          ["col", "verified"]
-        ],
-        ddl: "CREATE TABLE indiamart.suppliers_by_id (\n  supplier_id text,\n  company_name text,\n  gst_number text,\n  city text,\n  state text,\n  contact_phone text,\n  verified boolean,\n  created_at timestamp,\n  PRIMARY KEY ((supplier_id))\n);",
-        partitions: [
-          { head: "Partition: 'SUP-101'  (Node: cassandra1)  <-- HIT!", rows: [["(single row)", "Bharat Industrial Pumps | Pune | verified=true"]] },
-          { head: "Partition: 'SUP-103'  (Node: cassandra2)", rows: [["(single row)", "Surya Grid Solar Tech | Ahmedabad | verified=true"]] }
-        ],
-        verdict: "<strong>O(1) Point Lookup:</strong> Murmur3 hashes <code>'SUP-101'</code> directly to one replica set. One partition, one row, sub-millisecond latency!"
-      },
-      q2: {
-        anti: false,
-        query: "<strong>Q2:</strong> \"Retrieve all products listed by a supplier\"<br/><code>WHERE supplier_id = 'SUP-101'</code>",
-        keys: [
-          ["pk", "K: supplier_id"],
-          ["ck", "C\u2191: product_id ASC"],
-          ["col", "product_name"],
-          ["col", "category / city"],
-          ["col", "unit_price / moq"]
-        ],
-        ddl: "CREATE TABLE indiamart.products_by_supplier (\n  supplier_id text,\n  product_id text,\n  product_name text,\n  category text,\n  city text,\n  unit_price decimal,\n  moq int,\n  listed_at timestamp,\n  PRIMARY KEY ((supplier_id), product_id)\n);",
-        partitions: [
-          {
-            head: "Partition: 'SUP-101'  (All Supplier Products Co-Located!)",
-            rows: [
-              ["PROD-501", "5HP Submersible Pump | INR 18,500 | MOQ 5"],
-              ["PROD-502", "10HP Centrifugal Slurry Pump | INR 42,000 | MOQ 2"]
-            ]
-          }
-        ],
-        verdict: "<strong>Single-Partition Catalog:</strong> All products for <code>SUP-101</code> live in one partition. Keeping <code>product_id</code> as the clustering key also enables direct in-place price/MOQ updates."
-      },
-      q3: {
-        anti: false,
-        query: "<strong>Q3:</strong> \"Find products by category and city\"<br/><code>WHERE category = 'Industrial Pumps' AND city = 'Pune'</code>",
-        keys: [
-          ["pk", "K1: category"],
-          ["pk", "K2: city"],
-          ["ck", "C\u2191: product_id ASC"],
-          ["col", "company_name (denorm)"],
-          ["col", "verified (denorm)"]
-        ],
-        ddl: "CREATE TABLE indiamart.products_by_category_city (\n  category text,\n  city text,\n  product_id text,\n  product_name text,\n  supplier_id text,\n  company_name text,\n  verified boolean,\n  unit_price decimal,\n  moq int,\n  PRIMARY KEY ((category, city), product_id)\n);",
-        partitions: [
-          {
-            head: "Partition: ('Industrial Pumps', 'Pune')  <-- HIT!",
-            rows: [
-              ["PROD-501", "Bharat Industrial Pumps (SUP-101) | INR 18,500"],
-              ["PROD-502", "Bharat Industrial Pumps (SUP-101) | INR 42,000"],
-              ["PROD-503", "Shree Ganesh Hydraulic (SUP-102) | INR 24,500"]
-            ]
-          },
-          {
-            head: "Partition: ('Solar Panels', 'Ahmedabad')",
-            rows: [["PROD-504", "Surya Grid Solar Tech (SUP-103) | INR 14,200"]]
-          }
-        ],
-        verdict: "<strong>Composite Search Partition + Zero JOINs:</strong> Shards nationwide categories by city AND embeds <code>company_name</code> &amp; <code>verified</code> so buyer search renders in 1 read!"
-      },
-      q4: {
-        anti: false,
-        query: "<strong>Q4:</strong> \"Retrieve all enquiries received by a supplier (newest first)\"<br/><code>WHERE supplier_id = 'SUP-101' LIMIT 2</code>",
-        keys: [
-          ["pk", "K: supplier_id"],
-          ["ck", "C\u2193: created_at DESC"],
-          ["ck", "C\u2191: enquiry_id ASC"],
-          ["col", "buyer_name"],
-          ["col", "status / quantity"]
-        ],
-        ddl: "CREATE TABLE indiamart.enquiries_by_supplier (\n  supplier_id text,\n  created_at timestamp,\n  enquiry_id text,\n  buyer_id text,\n  buyer_name text,\n  product_id text,\n  product_name text,\n  quantity int,\n  status text,\n  message text,\n  PRIMARY KEY ((supplier_id), created_at, enquiry_id)\n) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);",
-        partitions: [
-          {
-            head: "Partition: 'SUP-101'  (Pre-Sorted DESC — WARNING: Grows Forever!)",
-            rows: [
-              ["2026-12-02 | ENQ-9004", "Kaveri Textiles | OPEN"],
-              ["2026-12-01 | ENQ-9003", "Mehta Agro Farms | OPEN"],
-              ["2026-11-27 | ENQ-9002", "Deccan Infra | RESPONDED"],
-              ["2026-11-18 | ENQ-9001", "Mehta Agro Farms | CLOSED"]
-            ]
-          }
-        ],
-        verdict: "<strong>Fast Initially, Risky at Scale:</strong> Pre-sorted newest-first on disk, but if a top supplier receives 100k+ enquiries over years, this single partition becomes huge. Evolve to <strong>Q5</strong>!"
-      },
-      q5: {
-        anti: false,
-        query: "<strong>Q5:</strong> \"Retrieve enquiries received by a supplier in a specific month\"<br/><code>WHERE supplier_id = 'SUP-101' AND enquiry_month = '2026-12'</code>",
-        keys: [
-          ["pk", "K1: supplier_id"],
-          ["pk", "K2: enquiry_month"],
-          ["ck", "C\u2193: created_at DESC"],
-          ["ck", "C\u2191: enquiry_id ASC"],
-          ["col", "buyer_name / status"]
-        ],
-        ddl: "CREATE TABLE indiamart.enquiries_by_supplier_month (\n  supplier_id text,\n  enquiry_month text,\n  created_at timestamp,\n  enquiry_id text,\n  buyer_id text,\n  buyer_name text,\n  product_id text,\n  product_name text,\n  quantity int,\n  status text,\n  message text,\n  PRIMARY KEY ((supplier_id, enquiry_month), created_at, enquiry_id)\n) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);",
-        partitions: [
-          {
-            head: "Partition: ('SUP-101', '2026-12')  [Token A -> cassandra1]  <-- HIT!",
-            rows: [
-              ["Dec 02 11:05 | ENQ-9004", "Kaveri Textiles | qty 6 | OPEN"],
-              ["Dec 01 09:20 | ENQ-9003", "Mehta Agro Farms | qty 15 | OPEN"]
-            ]
-          },
-          {
-            head: "Partition: ('SUP-101', '2026-11')  [Token B -> cassandra3]",
-            rows: [
-              ["Nov 27 16:40 | ENQ-9002", "Deccan Infra | qty 4 | RESPONDED"],
-              ["Nov 18 10:15 | ENQ-9001", "Mehta Agro Farms | qty 10 | CLOSED"]
-            ]
-          }
-        ],
-        verdict: "<strong>Bounded &amp; Ring-Balanced:</strong> Each month hashes to a separate token across the cluster, capping partition size even for suppliers receiving thousands of enquiries!"
-      },
-      q6: {
-        anti: false,
-        query: "<strong>Q6:</strong> \"Retrieve enquiry history for a buyer (newest first)\"<br/><code>WHERE buyer_id = 'BUY-201'</code>",
-        keys: [
-          ["pk", "K: buyer_id"],
-          ["ck", "C\u2193: created_at DESC"],
-          ["ck", "C\u2191: enquiry_id ASC"],
-          ["col", "company_name (denorm)"],
-          ["col", "status"]
-        ],
-        ddl: "CREATE TABLE indiamart.enquiries_by_buyer (\n  buyer_id text,\n  created_at timestamp,\n  enquiry_id text,\n  supplier_id text,\n  company_name text,\n  product_id text,\n  product_name text,\n  quantity int,\n  status text,\n  message text,\n  PRIMARY KEY ((buyer_id), created_at, enquiry_id)\n) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);",
-        partitions: [
-          {
-            head: "Partition: 'BUY-201' (Mehta Agro Farms — Across All Suppliers!)",
-            rows: [
-              ["Dec 01 | ENQ-9003", "Bharat Industrial Pumps | OPEN"],
-              ["Nov 29 | ENQ-9005", "Surya Grid Solar Tech | RESPONDED"],
-              ["Nov 18 | ENQ-9001", "Bharat Industrial Pumps | CLOSED"]
-            ]
-          }
-        ],
-        verdict: "<strong>Buyer-Centric Denormalization:</strong> Written at enquiry submission time so buyers view their cross-supplier history in one pre-sorted partition read."
-      },
-      q7: {
-        anti: false,
-        query: "<strong>Q7:</strong> \"Retrieve enquiries by status for a supplier\"<br/><code>WHERE supplier_id = 'SUP-101' AND status = 'OPEN'</code>",
-        keys: [
-          ["pk", "K1: supplier_id"],
-          ["pk", "K2: status"],
-          ["ck", "C\u2193: created_at DESC"],
-          ["ck", "C\u2191: enquiry_id ASC"],
-          ["col", "buyer_name / message"]
-        ],
-        ddl: "CREATE TABLE indiamart.enquiries_by_supplier_status (\n  supplier_id text,\n  status text,\n  created_at timestamp,\n  enquiry_id text,\n  buyer_id text,\n  buyer_name text,\n  product_id text,\n  product_name text,\n  quantity int,\n  message text,\n  PRIMARY KEY ((supplier_id, status), created_at, enquiry_id)\n) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);",
-        partitions: [
-          {
-            head: "Partition: ('SUP-101', 'OPEN')  <-- Tiny Active Inbox!",
-            rows: [
-              ["Dec 02 | ENQ-9004", "Kaveri Textiles | 10HP Slurry Pump"],
-              ["Dec 01 | ENQ-9003", "Mehta Agro Farms | 5HP Borewell Pump"]
-            ]
-          },
-          {
-            head: "Partition: ('SUP-101', 'RESPONDED')",
-            rows: [["Nov 27 | ENQ-9002", "Deccan Infra | 10HP Slurry Pump"]]
-          }
-        ],
-        verdict: "<strong>Fast Status Inbox:</strong> Keeps active <code>OPEN</code> leads isolated from archived <code>CLOSED</code> leads. State change (<code>OPEN &rarr; RESPONDED</code>) uses <code>DELETE + INSERT</code> (or Cassandra 5.0 SAI)."
-      },
-      anti: {
-        anti: true,
-        query: "<strong>ANTI-PATTERN:</strong> Running Q3 on <code>products_by_supplier</code><br/><code>WHERE category = 'Industrial Pumps' AND city = 'Pune' ALLOW FILTERING</code>",
-        keys: [
-          ["pk", "K: supplier_id (MISSING!)"],
-          ["bad", "category (non-key scan!)"],
-          ["bad", "city (non-key scan!)"]
-        ],
-        ddl: "-- Coordinator has NO partition key (supplier_id)!\n-- Forces full-ring range scans across EVERY supplier on EVERY node:\nSELECT * FROM indiamart.products_by_supplier\nWHERE category = 'Industrial Pumps' AND city = 'Pune'\nALLOW FILTERING;",
-        partitions: [
-          { head: "SCAN Partition 'SUP-101' on cassandra1", rows: [["PROD-501 / PROD-502", "match (kept)"]] },
-          { head: "SCAN Partition 'SUP-103' on cassandra2 (WASTED I/O!)", rows: [["PROD-504 (Solar / Ahmedabad)", "DISCARDED IN RAM!"]] }
-        ],
-        verdict: "<strong>Cluster Killer at Scale:</strong> Scanning millions of supplier catalogs on every buyer search collapses cluster throughput. Always model a dedicated query table (<code>products_by_category_city</code>)!"
-      }
-    };
-
-    const msBtns = Array.from(document.querySelectorAll(".ms-pat-btn[data-pat]"));
-    const msQueryEl = document.getElementById("ms-query");
-    const msKeysEl = document.getElementById("ms-keys");
-    const msDdlEl = document.getElementById("ms-ddl");
-    const msPartsEl = document.getElementById("ms-partitions");
-    const msVerdictEl = document.getElementById("ms-verdict");
-
-    function renderStudio(patKey) {
-      const p = studioPatterns[patKey];
-      msQueryEl.className = p.anti ? "ms-query-box anti" : "ms-query-box";
-      msQueryEl.innerHTML = p.query;
-
-      msKeysEl.innerHTML = p.keys
-        .map(([cls, txt]) => `<span class="k-pill ${cls}">${txt}</span>`)
-        .join("");
-
-      msDdlEl.textContent = p.ddl;
-
-      msPartsEl.innerHTML = p.partitions
-        .map((part) => `
-          <div class="part-box ${p.anti ? "scan-all" : ""}">
-            <div class="part-head">${part.head}</div>
-            <div class="part-rows">
-              ${part.rows.map(([ck, pl]) => `<div class="part-row"><span class="ck-val">${ck}</span><span class="pl-val">${pl}</span></div>`).join("")}
-            </div>
-          </div>
-        `)
-        .join("");
-
-      msVerdictEl.className = p.anti ? "ms-verdict bad" : "ms-verdict";
-      msVerdictEl.innerHTML = p.verdict;
-    }
-
-    msBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        msBtns.forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        renderStudio(btn.dataset.pat);
-      });
+    // Activity 1: Search button & prediction
+    document.getElementById("a1-search-btn").addEventListener("click", () => {
+      document.querySelectorAll("#a1-partitions .part-box").forEach((box) => box.classList.add("err"));
+      document.getElementById("a1-sim-msg").style.display = "block";
     });
 
-    renderStudio("q1");
-
-    // Interactive Query Validator Drill (IndiaMART enquiries_by_supplier_month)
-    const qvItems = [
-      {
-        sql: "WHERE supplier_id = 'SUP-101' AND enquiry_month = '2026-12'",
-        ans: "fast",
-        why: "Exact composite Partition Key provided! Cassandra hashes ('SUP-101', '2026-12') directly to one bounded monthly partition."
-      },
-      {
-        sql: "WHERE supplier_id = 'SUP-101' AND enquiry_month = '2026-12' AND created_at >= '2026-12-01 00:00:00+0000'",
-        ans: "fast",
-        why: "Full Partition Key + range slice on the FIRST clustering column (created_at) = fast sequential read inside one partition."
-      },
-      {
-        sql: "WHERE supplier_id = 'SUP-101'",
-        ans: "reject",
-        why: "Rejected! Missing the second half of the composite Partition Key (enquiry_month), so Murmur3 cannot compute a single token."
-      },
-      {
-        sql: "WHERE supplier_id = 'SUP-101' AND enquiry_month = '2026-12' AND enquiry_id = 'ENQ-9003'",
-        ans: "reject",
-        why: "Rejected! You skipped the first clustering column (created_at) and jumped straight to enquiry_id."
-      },
-      {
-        sql: "WHERE supplier_id = 'SUP-101' AND enquiry_month = '2026-12' AND status = 'OPEN'",
-        ans: "reject",
-        why: "Rejected! 'status' is a regular non-key column in this table — use enquiries_by_supplier_status (Q7) or a Cassandra 5.0 SAI index."
-      },
-      {
-        sql: "WHERE supplier_id = 'SUP-101' AND enquiry_month = '2026-12' AND created_at = '2026-12-01 09:20:00+0000' AND enquiry_id = 'ENQ-9003'",
-        ans: "fast",
-        why: "Exact full Primary Key match! Locates one exact enquiry row inside the monthly partition in O(1) time."
-      }
-    ];
-
-    const qvRowsEl = document.getElementById("qv-rows");
-    const qvScoreEl = document.getElementById("qv-score");
-    const qvSolved = new Set();
-
-    qvRowsEl.innerHTML = qvItems
-      .map((item, idx) => `
-        <div class="qv-row" id="qvr-${idx}">
-          <div class="qv-top">
-            <span class="qv-sql">SELECT * FROM enquiries_by_supplier_month ${item.sql};</span>
-            <div class="qv-btns">
-              <button type="button" class="qv-btn" data-idx="${idx}" data-choice="fast">Fast (Valid)</button>
-              <button type="button" class="qv-btn" data-idx="${idx}" data-choice="reject">Rejected (Needs Filtering)</button>
-            </div>
-          </div>
-          <div class="qv-why" id="qvw-${idx}"></div>
-        </div>
-      `)
-      .join("");
-
-    qvRowsEl.querySelectorAll(".qv-btn").forEach((btn) => {
+    const a1PredFb = document.getElementById("a1-pred-fb");
+    document.querySelectorAll(".a1-pred").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.idx);
-        const choice = btn.dataset.choice;
-        const row = document.getElementById(`qvr-${idx}`);
-        const why = document.getElementById(`qvw-${idx}`);
-        const ok = choice === qvItems[idx].ans;
-
-        row.querySelectorAll(".qv-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
-        row.classList.remove("ok", "bad");
-
-        if (ok) {
+        document.querySelectorAll(".a1-pred").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
+        if (btn.dataset.v === "q1") {
           btn.classList.add("hit-ok");
-          row.classList.add("ok");
-          why.textContent = "Correct! " + qvItems[idx].why;
-          qvSolved.add(idx);
+          a1PredFb.className = "q-fb ok";
+          a1PredFb.innerHTML = "<strong>Correct!</strong> Query 1 supplies the partition key (<code>supplier_id</code>). Query 2 omits <code>supplier_id</code>, so Cassandra rejects it without a suitable index. Run both in <code>cqlsh</code> to confirm.";
         } else {
           btn.classList.add("hit-bad");
-          row.classList.add("bad");
-          why.textContent = "Not quite \u2014 " + qvItems[idx].why;
-          qvSolved.delete(idx);
+          a1PredFb.className = "q-fb bad";
+          a1PredFb.innerHTML = "<strong>Not quite.</strong> <code>products_by_supplier</code> is partitioned by <code>supplier_id</code>, so Query 2 (which only filters <code>category</code> and <code>city</code>) will be rejected. Run both queries in <code>cqlsh</code> to see the error.";
         }
-        qvScoreEl.textContent = `${qvSolved.size} / ${qvItems.length} verified`;
       });
     });
 
-    // Gamified Quick Challenges + Mastery Board
-    const STORAGE_KEY = "cassandra_lab9_indiamart_v1";
-    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
-    const obsProgressBar = document.getElementById("obs-progress-bar");
-    const obsProgressText = document.getElementById("obs-progress-text");
-    const xpTotalEl = document.getElementById("xp-total");
-    const streakEl = document.getElementById("streak-count");
-    const resetLabBtn = document.getElementById("reset-lab-btn");
+    // Activity 2: Partition visualization toggle & search highlight
+    let a2Mode = "supplier";
+    let a2Searched = false;
+    const a2PartsEl = document.getElementById("a2-partitions");
+    const a2CapEl = document.getElementById("a2-caption");
 
-    function loadState() {
-      try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
-      } catch {
-        return { solved: {}, streak: 0 };
+    function renderA2() {
+      if (a2Mode === "supplier") {
+        const cls = a2Searched ? "warn" : "";
+        a2PartsEl.innerHTML = `
+          <div class="part-box ${cls}">
+            <div class="part-head"><span>Logical Partition: (SUP-101)</span><span>${a2Searched ? "SCANNED" : "2 rows"}</span></div>
+            <div class="part-rows">
+              <div class="p-row"><span class="ck">PROD-501</span><span>5HP Borewell Pump &bull; Pune</span></div>
+              <div class="p-row"><span class="ck">PROD-502</span><span>10HP Slurry Pump &bull; Pune</span></div>
+            </div>
+          </div>
+          <div class="part-box ${cls}">
+            <div class="part-head"><span>Logical Partition: (SUP-102)</span><span>${a2Searched ? "SCANNED" : "1 row"}</span></div>
+            <div class="part-rows">
+              <div class="p-row"><span class="ck">PROD-503</span><span>Booster Pump &bull; Pune</span></div>
+            </div>
+          </div>
+          <div class="part-box ${cls}">
+            <div class="part-head"><span>Logical Partition: (SUP-103)</span><span>${a2Searched ? "SCANNED" : "1 row"}</span></div>
+            <div class="part-rows">
+              <div class="p-row"><span class="ck">PROD-504</span><span>550W Solar Panel &bull; Ahmedabad</span></div>
+            </div>
+          </div>
+        `;
+        a2CapEl.className = a2Searched ? "diag-note warn" : "diag-note";
+        a2CapEl.innerHTML = a2Searched
+          ? "<strong>Partitioned by Supplier:</strong> Matching Pune pumps are split across <code>SUP-101</code> and <code>SUP-102</code>, while <code>SUP-103</code> holds unrelated Solar Panels &mdash; no single partition answers the buyer's search."
+          : "Click <strong>Partition by Category and City</strong> (or click <strong>Search Products</strong>) to see how the same 4 products reorganize.";
+      } else {
+        a2PartsEl.innerHTML = `
+          <div class="part-box match">
+            <div class="part-head"><span>Logical Partition: ('Industrial Pumps', 'Pune')</span><span>${a2Searched ? "MATCHING PARTITION" : "3 rows"}</span></div>
+            <div class="part-rows">
+              <div class="p-row"><span class="ck">PROD-501</span><span>5HP Borewell Pump &bull; <span class="dup">Bharat Pumps</span></span></div>
+              <div class="p-row"><span class="ck">PROD-502</span><span>10HP Slurry Pump &bull; <span class="dup">Bharat Pumps</span></span></div>
+              <div class="p-row"><span class="ck">PROD-503</span><span>Booster Pump &bull; <span class="dup">Shree Ganesh</span></span></div>
+            </div>
+          </div>
+          <div class="part-box">
+            <div class="part-head"><span>Logical Partition: ('Solar Panels', 'Ahmedabad')</span><span>${a2Searched ? "SKIPPED" : "1 row"}</span></div>
+            <div class="part-rows">
+              <div class="p-row"><span class="ck">PROD-504</span><span>550W Solar Panel &bull; <span class="dup">Surya Grid</span></span></div>
+            </div>
+          </div>
+        `;
+        a2CapEl.className = "diag-note ok";
+        a2CapEl.innerHTML = "<strong>Partitioned by Category and City:</strong> All 3 Industrial Pumps in Pune live together in logical partition <code>('Industrial Pumps', 'Pune')</code> with duplicated <code>company_name</code> &mdash; answered by a single-partition read!";
       }
     }
 
-    function saveState(st) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
-      } catch {
-        // Ignore storage errors
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-mode]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        a2Mode = btn.dataset.mode;
+        renderA2();
+      });
+    });
+
+    document.getElementById("a2-search-btn").addEventListener("click", () => {
+      a2Searched = true;
+      renderA2();
+    });
+
+    renderA2();
+
+    // Activity 2: Single Primary Key Design Question
+    const a2PkFb = document.getElementById("a2-pk-fb");
+    document.querySelectorAll("#a2-pk-opts .opt-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#a2-pk-opts .opt-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
+        const v = btn.dataset.pk;
+        if (v === "category_city") {
+          btn.classList.add("hit-ok");
+          a2PkFb.className = "q-fb ok";
+          a2PkFb.innerHTML = "<strong>Correct!</strong> <code>(category, city)</code> forms a <strong>composite partition key</strong>, and <code>product_id</code> is the <strong>clustering column</strong>. Multiple products can live inside the same <code>(category, city)</code> partition, and the complete primary key <code>((category, city), product_id)</code> uniquely identifies each row.";
+        } else {
+          btn.classList.add("hit-bad");
+          a2PkFb.className = "q-fb bad";
+          if (v === "supplier_id") a2PkFb.textContent = "Not quite — the buyer does not know supplier_id when searching by category and city.";
+          else if (v === "product_id") a2PkFb.textContent = "Not quite — partitioning by product_id only supports lookups by a specific product ID.";
+          else a2PkFb.textContent = "Close, but incomplete — partitioning only by category mixes all cities together and still cannot filter by city without an index.";
+        }
+      });
+    });
+
+    // Activity 3: Two-Option Partition Growth Visualization (No sliders, no CQL)
+    const a3PartsEl = document.getElementById("a3-parts");
+    const a3RowsEl = document.getElementById("a3-rows");
+    const a3SizeEl = document.getElementById("a3-size");
+    const a3Card3 = document.getElementById("a3-c3");
+    const a3PkEl = document.getElementById("a3-pk");
+    const a3VizEl = document.getElementById("a3-viz");
+    const a3NoteEl = document.getElementById("a3-note");
+
+    function renderA3(mode) {
+      if (mode === "none") {
+        a3PartsEl.textContent = "1";
+        a3RowsEl.textContent = "360,000";
+        a3SizeEl.textContent = "~351.6 MiB";
+        a3Card3.className = "stat-card warn";
+        a3PkEl.innerHTML = `PRIMARY KEY (<span style="color:var(--cyan); font-weight:800;">supplier_id</span>, <span style="color:var(--purple); font-weight:800;">created_at, enquiry_id</span>)`;
+        a3VizEl.innerHTML = `
+          <div class="part-box warn">
+            <div class="part-head"><span>1 Logical Partition: (SUP-101)</span><span>~351.6 MiB (Growing!)</span></div>
+            <div class="part-rows">
+              <div class="p-row"><span class="ck">36 months combined</span><span>360,000 rows in one unbounded partition</span></div>
+            </div>
+          </div>
+        `;
+        a3NoteEl.className = "diag-note warn";
+        a3NoteEl.innerHTML = "<strong>Unbounded Growth:</strong> Every new month appends another 10,000 rows to the same partition (~351.6 MiB after 3 years &mdash; well above the ~100 MiB practical modeling guideline).";
+      } else {
+        a3PartsEl.textContent = "36";
+        a3RowsEl.textContent = "10,000";
+        a3SizeEl.textContent = "~9.8 MiB";
+        a3Card3.className = "stat-card ok";
+        a3PkEl.innerHTML = `PRIMARY KEY (<span style="color:var(--cyan); font-weight:800;">(supplier_id, enquiry_month)</span>, <span style="color:var(--purple); font-weight:800;">created_at, enquiry_id</span>)`;
+        a3VizEl.innerHTML = `
+          <div class="part-box ok">
+            <div class="part-head"><span>Logical Partition: (SUP-101, 2026-10)</span><span>~9.8 MiB</span></div>
+            <div class="part-rows"><div class="p-row"><span class="ck">Oct 2026</span><span>10,000 rows</span></div></div>
+          </div>
+          <div class="part-box ok">
+            <div class="part-head"><span>Logical Partition: (SUP-101, 2026-11)</span><span>~9.8 MiB</span></div>
+            <div class="part-rows"><div class="p-row"><span class="ck">Nov 2026</span><span>10,000 rows</span></div></div>
+          </div>
+          <div class="part-box ok">
+            <div class="part-head"><span>Logical Partition: (SUP-101, 2026-12)</span><span>~9.8 MiB</span></div>
+            <div class="part-rows"><div class="p-row"><span class="ck">Dec 2026</span><span>10,000 rows</span></div></div>
+          </div>
+        `;
+        a3NoteEl.className = "diag-note ok";
+        a3NoteEl.innerHTML = "<strong>Bounded Partitions:</strong> 36 monthly logical partitions keep each partition at ~9.8 MiB instead of ~351.6 MiB. (Note: bucketing limits historical growth, though extreme single-month traffic bursts can still create a hot partition.)";
       }
     }
 
-    const labState = loadState();
-    if (!labState.solved) labState.solved = {};
+    document.querySelectorAll("[data-bmode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-bmode]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderA3(btn.dataset.bmode);
+      });
+    });
 
-    function unlockTile(key) {
-      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
-      if (!tile) return;
-      tile.classList.add("unlocked");
-      tile.querySelector(".cl-state").textContent = "Mastered";
-    }
+    renderA3("none");
 
-    function updateHud() {
-      const solvedCount = challengeCards.filter((c) => labState.solved[c.dataset.key]).length;
-      const total = challengeCards.length;
-      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
-      obsProgressBar.style.width = pct + "%";
-      obsProgressText.textContent = `${solvedCount} / ${total}`;
-      xpTotalEl.textContent = `${solvedCount * 10} XP`;
-      streakEl.textContent = `${labState.streak || 0}`;
-    }
+    // Activities 4 & 5: Interactive CQL Design Chooser
+    document.querySelectorAll(".cql-choices").forEach((group) => {
+      const quizId = group.dataset.quiz;
+      const correct = group.dataset.correct;
+      const fbEl = document.getElementById(`fb-${quizId}`);
+      const cards = Array.from(group.querySelectorAll(".cql-opt-card"));
 
-    challengeCards.forEach((card) => {
-      const key = card.dataset.key;
-      const expected = card.dataset.reason;
-      const chips = Array.from(card.querySelectorAll(".reason-chip"));
-      const verifyBtn = card.querySelector(".verify-btn");
-      const feedback = card.querySelector(".challenge-feedback");
-      const xpPill = card.querySelector(".xp-pill");
-      let chosen = null;
-
-      chips.forEach((btn) => {
-        btn.addEventListener("click", () => {
-          chips.forEach((b) => b.classList.remove("selected"));
-          btn.classList.add("selected");
-          chosen = btn.dataset.reason;
+      cards.forEach((card) => {
+        card.addEventListener("click", () => {
+          cards.forEach((c) => c.classList.remove("hit-ok", "hit-bad"));
+          const chosen = card.dataset.opt;
+          const why = card.dataset.why;
+          if (chosen === correct) {
+            card.classList.add("hit-ok");
+            fbEl.className = "q-fb ok";
+            fbEl.innerHTML = `<strong>Correct (Option ${chosen.toUpperCase()})!</strong> ${why}`;
+          } else {
+            card.classList.add("hit-bad");
+            fbEl.className = "q-fb bad";
+            fbEl.innerHTML = `<strong>Not quite (Option ${chosen.toUpperCase()}):</strong> ${why}`;
+          }
         });
       });
-
-      function markSolved() {
-        card.classList.add("solved");
-        xpPill.textContent = "Solved +10 XP";
-        verifyBtn.textContent = "Unlocked";
-        feedback.className = "challenge-feedback ok";
-        feedback.textContent = "Correct! " + feedback.dataset.explanation;
-        unlockTile(key);
-      }
-
-      if (labState.solved[key]) {
-        chosen = expected;
-        const matchChip = chips.find((b) => b.dataset.reason === expected);
-        if (matchChip) matchChip.classList.add("selected");
-        markSolved();
-      }
-
-      verifyBtn.addEventListener("click", () => {
-        if (!chosen) {
-          feedback.className = "challenge-feedback bad";
-          feedback.textContent = "Select an option above first, then click Verify & Unlock.";
-          return;
-        }
-        if (chosen === expected) {
-          if (!labState.solved[key]) {
-            labState.solved[key] = true;
-            labState.streak = (labState.streak || 0) + 1;
-            saveState(labState);
-          }
-          markSolved();
-          updateHud();
-        } else {
-          labState.streak = 0;
-          saveState(labState);
-          updateHud();
-          feedback.className = "challenge-feedback bad";
-          feedback.textContent = "Not quite \u2014 review the IndiaMART Modeling Studio or your cqlsh trace and try again!";
-        }
-      });
-    });
-
-    resetLabBtn.addEventListener("click", () => {
-      if (!confirm("Reset all Lab 9 challenges and XP?")) return;
-      try { localStorage.removeItem(STORAGE_KEY); } catch {}
-      location.reload();
-    });
-
-    updateHud();
-
-    // Knowledge Check Quiz
-    const checkBtn = document.getElementById("check-quiz-btn");
-    const resetBtn = document.getElementById("reset-quiz-btn");
-    const scoreBanner = document.getElementById("quiz-score");
-    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
-
-    checkBtn.addEventListener("click", () => {
-      let score = 0;
-      quizItems.forEach((item) => {
-        const expected = item.dataset.answer;
-        const selected = item.querySelector("input[type='radio']:checked");
-        const feedback = item.querySelector(".quiz-feedback");
-        const explanation = feedback.dataset.explanation;
-
-        if (!selected) {
-          feedback.className = "quiz-feedback incorrect";
-          feedback.textContent = "Please select an answer before checking.";
-          return;
-        }
-
-        if (selected.value === expected) {
-          score += 1;
-          feedback.className = "quiz-feedback correct";
-          feedback.textContent = "Correct! " + explanation;
-        } else {
-          feedback.className = "quiz-feedback incorrect";
-          feedback.textContent = "Not quite. " + explanation;
-        }
-      });
-
-      scoreBanner.style.display = "inline-block";
-      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
-    });
-
-    resetBtn.addEventListener("click", () => {
-      document.getElementById("quiz-form").reset();
-      quizItems.forEach((item) => {
-        const feedback = item.querySelector(".quiz-feedback");
-        feedback.className = "quiz-feedback";
-        feedback.textContent = "";
-      });
-      scoreBanner.style.display = "none";
-      scoreBanner.textContent = "";
     });
   </script>
 </body>
