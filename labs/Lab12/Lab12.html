@@ -1,0 +1,1694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 12: Storage-Attached Indexes (SAI) in Apache Cassandra 5.0</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --primary: #0f62fe;
+      --primary-dark: #0043ce;
+      --primary-soft: #edf5ff;
+      --teal: #0d9488;
+      --teal-soft: #f0fdfa;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --success: #15803d;
+      --success-bg: #f0fdf4;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.65;
+      font-size: 15.5px;
+    }
+
+    .page-wrapper {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin: 0 0 12px;
+    }
+
+    .toc-list { list-style: none; padding: 0; margin: 0 0 20px; }
+    .toc-list li { margin-bottom: 4px; }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 7px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.88rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-list a:hover { background: var(--primary-soft); color: var(--primary); }
+
+    .progress-box { border-top: 1px solid var(--border); padding-top: 16px; }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--teal));
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .hud-stat {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      text-align: center;
+    }
+
+    .hud-stat .num {
+      display: block;
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: var(--primary);
+      line-height: 1.2;
+    }
+
+    .hud-stat .lbl {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .sidebar-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .sidebar-actions .btn { width: 100%; font-size: 0.8rem; padding: 7px 10px; }
+
+    /* Main Content */
+    .content { min-width: 0; }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #4c1d95 50%, #0d9488 100%);
+      color: #ffffff;
+      border-radius: var(--radius);
+      padding: 32px 34px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 { margin: 0 0 12px; font-size: 1.82rem; line-height: 1.25; font-weight: 750; }
+    .hero-sub { margin: 0 0 14px; color: #f1f5f9; font-size: 0.96rem; max-width: 78ch; }
+
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 5px 12px;
+      border-radius: 999px;
+      color: #f8fafc;
+    }
+
+    /* Section Cards */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    section.card h2 {
+      margin: 0 0 14px;
+      font-size: 1.32rem;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 8px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.86rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .time-tag {
+      margin-left: auto;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--teal);
+      background: var(--teal-soft);
+      border: 1px solid #99f6e4;
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+
+    h3 { margin: 22px 0 10px; font-size: 1.06rem; color: #0f172a; }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 14px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.87em;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* Step Checkbox Headers */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 22px 0 10px;
+      padding: 8px 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .step-header input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .step-header h3 { margin: 0; font-size: 1rem; }
+    .step-header label { cursor: pointer; }
+
+    /* Code Blocks */
+    .code-block {
+      position: relative;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 10px;
+      margin: 10px 0 16px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: #1e293b;
+      font-size: 0.76rem;
+      color: #94a3b8;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.09);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 0.76rem;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .copy-btn.copied { background: #15803d; border-color: #15803d; color: #ffffff; }
+
+    .code-block pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      line-height: 1.55;
+    }
+
+    .code-block pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 14px 0 18px;
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+      font-size: 0.93rem;
+    }
+
+    .callout-title { font-weight: 700; display: block; margin-bottom: 4px; color: #0f172a; }
+    .callout.tip { background: var(--teal-soft); border-left-color: var(--teal); }
+    .callout.note { background: var(--amber-soft); border-left-color: #d97706; }
+
+    /* Interactive SAI Architecture Explorer */
+    .sai-studio {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 13px;
+      padding: 20px 22px;
+      margin: 16px 0;
+      border: 1px solid #1e293b;
+    }
+
+    .sai-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 16px;
+    }
+
+    .sai-tab {
+      text-align: left;
+      background: #1e293b;
+      border: 1.5px solid #334155;
+      border-top: 4px solid #475569;
+      border-radius: 9px;
+      padding: 10px 11px;
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .sai-tab:hover { border-color: #a78bfa; transform: translateY(-2px); }
+    .sai-tab.active { border-color: #a78bfa; border-top-color: #a78bfa; background: rgba(167, 139, 250, 0.16); color: #ffffff; }
+    .sai-tab.warn.active { border-color: #f59e0b; border-top-color: #f59e0b; background: rgba(245, 158, 11, 0.15); }
+
+    .sai-tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      color: #5eead4;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .sai-tab.warn .sai-tag { color: #fcd34d; }
+    .sai-title { font-size: 0.8rem; font-weight: 700; color: #ffffff; line-height: 1.25; }
+
+    .sai-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .sai-panel {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sai-lbl {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      font-weight: 800;
+      color: #94a3b8;
+    }
+
+    .disk-bundle {
+      border: 1.5px solid #3b82f6;
+      background: rgba(15, 98, 254, 0.08);
+      border-radius: 9px;
+      overflow: hidden;
+    }
+
+    .disk-bundle.purple { border-color: #a78bfa; background: rgba(124, 58, 237, 0.1); }
+    .disk-bundle.amber { border-color: #f59e0b; background: rgba(245, 158, 11, 0.1); }
+
+    .disk-head {
+      padding: 6px 11px;
+      background: rgba(255, 255, 255, 0.07);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .disk-files {
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .d-file {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 5px 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .d-file .fn { color: #7dd3fc; font-weight: 700; }
+    .d-file .ft { color: #5eead4; text-align: right; }
+    .d-file.sai-f { border-color: #7c3aed; }
+    .d-file.sai-f .fn { color: #ddd6fe; }
+
+    .sai-code {
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      line-height: 1.5;
+      color: #7dd3fc;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+
+    .sai-verdict {
+      font-size: 0.84rem;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(20, 184, 166, 0.14);
+      border: 1px solid #115e59;
+      color: #ccfbf1;
+      line-height: 1.48;
+    }
+
+    .sai-verdict.warn { background: rgba(245, 158, 11, 0.14); border-color: #92400e; color: #fef3c7; }
+    .sai-verdict code { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+
+    /* Interactive Decision Simulator */
+    .dec-widget {
+      background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin: 18px 0;
+    }
+
+    .dec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .dec-title { font-weight: 800; color: #0f172a; font-size: 0.96rem; }
+
+    .dec-score {
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .dec-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .dec-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+
+    .dec-card.ok { border-color: #22c55e; background: #f0fdf4; }
+    .dec-card.bad { border-color: #ef4444; background: #fef2f2; }
+
+    .dec-req { font-size: 0.87rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; }
+    .dec-opts { display: flex; flex-wrap: wrap; gap: 7px; }
+
+    .dec-btn {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 0.77rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .dec-btn:hover { border-color: var(--primary); color: var(--primary); }
+    .dec-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    .dec-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+
+    .dec-why {
+      display: none;
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: #334155;
+      padding-top: 7px;
+      border-top: 1px dashed #cbd5e1;
+    }
+
+    .dec-card.ok .dec-why, .dec-card.bad .dec-why { display: block; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 12px 0 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    thead th { background: var(--surface-subtle); font-weight: 700; color: #0f172a; border-bottom: 2px solid var(--border); }
+
+    /* Gamified Challenge Cards */
+    .challenge-card {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 14px 0 20px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .challenge-card.solved {
+      border-color: #22c55e;
+      background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08);
+    }
+
+    .challenge-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .challenge-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .challenge-badge { background: #dcfce7; color: var(--success); }
+
+    .xp-pill {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--amber);
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .xp-pill { background: #16a34a; color: #ffffff; border-color: #16a34a; }
+    .challenge-q { font-weight: 650; color: #0f172a; margin: 0 0 12px; font-size: 0.94rem; }
+
+    .reason-chips { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+
+    .reason-chip {
+      text-align: left;
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reason-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .reason-chip.selected { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; color: #0f172a; }
+
+    .challenge-feedback {
+      display: none;
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .challenge-feedback.ok { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .challenge-feedback.bad { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+
+    /* Mastery Board */
+    .discovery-board {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 18px 0 6px;
+      border: 1px solid #1e293b;
+    }
+
+    .discovery-board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .discovery-board-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; }
+    .discovery-board-sub { font-size: 0.78rem; color: #94a3b8; }
+
+    .discovery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .disc-tile {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 11px 10px;
+      text-align: center;
+      transition: all 0.25s ease;
+    }
+
+    .disc-tile .cl-name { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; }
+    .disc-tile .cl-state { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #334155; color: #94a3b8; }
+    .disc-tile.unlocked { background: rgba(22, 163, 74, 0.16); border-color: #22c55e; }
+    .disc-tile.unlocked .cl-name { color: #ffffff; }
+    .disc-tile.unlocked .cl-state { background: #16a34a; color: #ffffff; }
+
+    /* Buttons */
+    .btn { border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
+    .btn-sm { padding: 7px 14px; font-size: 0.83rem; border-radius: 7px; }
+    .btn-primary { background: var(--primary); color: #ffffff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #e2e8f0; }
+
+    /* Knowledge Check */
+    .quiz-item { border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; background: #fcfdff; }
+    .quiz-question { font-weight: 700; margin-bottom: 12px; color: #0f172a; }
+    .quiz-options { display: flex; flex-direction: column; gap: 8px; }
+    .quiz-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.92rem;
+    }
+    .quiz-option:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .quiz-option input[type="radio"] { margin-top: 3px; accent-color: var(--primary); }
+    .quiz-feedback { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 7px; font-size: 0.9rem; }
+    .quiz-feedback.correct { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .quiz-feedback.incorrect { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+    .quiz-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+    .score-banner { display: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; font-size: 0.92rem; background: var(--teal-soft); color: #0f766e; border: 1px solid #99f6e4; }
+
+    footer { text-align: center; font-size: 0.84rem; color: var(--text-muted); margin-top: 24px; }
+
+    @media (max-width: 960px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 16px 14px 48px; }
+      .sidebar { position: static; }
+      .sai-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sai-body { grid-template-columns: 1fr; }
+      .hero { padding: 24px 22px; }
+      section.card { padding: 22px 18px; }
+    }
+
+    @media (max-width: 680px) {
+      .sai-tabs { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .sidebar, .copy-btn, .quiz-actions, .sai-tabs { display: none !important; }
+      .page-wrapper { display: block; padding: 0; }
+      section.card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sidebar -->
+    <aside class="sidebar" aria-label="Lab navigation">
+      <p class="sidebar-title">Lab 12 Contents</p>
+      <ul class="toc-list">
+        <li><a href="#objectives">1. Learning Objectives</a></li>
+        <li><a href="#sai-studio">2. Interactive SAI Explorer</a></li>
+        <li><a href="#activity-1">A1. Create SAI Indexes</a></li>
+        <li><a href="#activity-2">A2. Multi-Column &amp; Mutable Status</a></li>
+        <li><a href="#activity-3">A3. Scoped vs Global &amp; Disk Files</a></li>
+        <li><a href="#activity-4">A4. SAI vs Query Tables Drill</a></li>
+        <li><a href="#cleanup">A5. Cleanup</a></li>
+        <li><a href="#summary">3. 2i vs SAI vs Query Tables</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+      </ul>
+
+      <div class="progress-box">
+        <div class="progress-label">
+          <span>Lab Progress</span>
+          <span id="progress-text">0 / 7 steps</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <div class="progress-label" style="margin-top: 12px;">
+          <span>Challenges Solved</span>
+          <span id="obs-progress-text">0 / 4</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="obs-progress-bar"></div>
+        </div>
+
+        <div class="hud-grid">
+          <div class="hud-stat">
+            <span class="num" id="xp-total">0 XP</span>
+            <span class="lbl">Lab Score</span>
+          </div>
+          <div class="hud-stat">
+            <span class="num" id="streak-count">0</span>
+            <span class="lbl">Streak</span>
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
+        <h1>Lab 12: Storage-Attached Indexes (SAI) &mdash; Multi-Column Filters, Collections &amp; Partition-Scoped Queries</h1>
+        <p class="hero-sub">
+          Explore Apache Cassandra 5.0's flagship indexing engine (<strong>CEP-7 SAI</strong>): attach lightweight indexes directly to SSTables using <code>USING 'sai'</code>, run multi-column equality, numeric range, case-insensitive text, and <code>set&lt;text&gt;</code> queries without <code>ALLOW FILTERING</code>, and prove why <strong>Partition-Scoped SAI</strong> outperforms Global SAI at scale.
+        </p>
+        <div class="meta-pills">
+          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 3-Node Cluster</span>
+          <span class="pill"><strong>Feature:</strong> CEP-7 SAI (<code>USING 'sai'</code>)</span>
+          <span class="pill"><strong>Duration:</strong> 25 minutes</span>
+          <span class="pill"><strong>Difficulty:</strong> Intermediate</span>
+        </div>
+      </header>
+
+      <!-- 1. Learning Objectives -->
+      <section class="card" id="objectives">
+        <h2><span class="badge-num">1</span> Learning Objectives</h2>
+        <p>By the end of this lab, you will be able to:</p>
+        <ul>
+          <li>Explain how <strong>Storage-Attached Indexes (SAI)</strong> bind directly to SSTables &amp; Memtables to dramatically reduce write and compaction overhead compared to legacy secondary indexes (2i).</li>
+          <li>Create SAI indexes in Cassandra 5.0 using <code>CREATE INDEX ... USING 'sai'</code> on <strong>text</strong> (with <code>case_sensitive = 'false'</code>), <strong>numeric range</strong> (<code>decimal</code>), and <strong>collection</strong> (<code>set&lt;text&gt;</code>) columns.</li>
+          <li>Eliminate delete+insert tombstones on frequently mutating columns (such as IndiaMART enquiry <code>status</code>) by replacing separate status tables with <strong>Partition-Scoped SAI</strong>.</li>
+          <li>Compare <strong>Partition-Scoped SAI</strong> vs. <strong>Global SAI</strong> using <code>TRACING ON</code>, inspect physical <code>*SAI*.db</code> files on disk after <code>nodetool flush</code>, and decide when to use SAI vs. Query-Driven Tables.</li>
+        </ul>
+      </section>
+
+      <!-- 2. Interactive SAI Architecture Explorer -->
+      <section class="card" id="sai-studio">
+        <h2><span class="badge-num">2</span> Interactive SAI Architecture &amp; Scoping Explorer <span class="time-tag">~3 min</span></h2>
+        <p>
+          Remember in Lab 9 when updating an enquiry's <code>status</code> in a status-keyed table required <code>DELETE + INSERT</code> (creating tombstones!)? Click each tab below to see how Cassandra 5.0 <strong>SAI</strong> attaches indexes to SSTables and how <strong>Partition Scoping</strong> keeps reads blazing fast!
+        </p>
+
+        <div class="sai-studio" id="sai-explorer">
+          <div class="sai-tabs" role="tablist" aria-label="SAI Concepts">
+            <button type="button" class="sai-tab active" data-tab="legacy">
+              <span class="sai-tag">1 &bull; OLD WAY</span>
+              <div class="sai-title">Legacy 2i (Hidden Table)</div>
+            </button>
+            <button type="button" class="sai-tab" data-tab="sai">
+              <span class="sai-tag">2 &bull; CASSANDRA 5.0</span>
+              <div class="sai-title">SAI (SSTable-Attached)</div>
+            </button>
+            <button type="button" class="sai-tab" data-tab="scoped">
+              <span class="sai-tag">3 &bull; GOLD STANDARD</span>
+              <div class="sai-title">Partition-Scoped SAI</div>
+            </button>
+            <button type="button" class="sai-tab warn" data-tab="global">
+              <span class="sai-tag">4 &bull; CAREFUL!</span>
+              <div class="sai-title">Global SAI (No PK)</div>
+            </button>
+          </div>
+
+          <div class="sai-body">
+            <div class="sai-panel">
+              <span class="sai-lbl">Storage Layout / Execution Path</span>
+              <div id="sai-visual"></div>
+            </div>
+            <div class="sai-panel">
+              <span class="sai-lbl">Query &amp; Architectural Takeaway</span>
+              <pre class="sai-code" id="sai-code"></pre>
+              <div class="sai-verdict" id="sai-verdict"></div>
+            </div>
+          </div>
+        </div>
+
+        <p>Ensure <code>TrainingCluster</code> is running before starting Activity 1:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker compose -f cluster/docker-compose.yaml up -d
+docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+      </section>
+
+      <!-- Activity 1: Create SAI Indexes -->
+      <section class="card" id="activity-1">
+        <h2><span class="badge-num">A1</span> Activity 1: Create SAI Indexes on Text, Numeric &amp; Collection Columns <span class="time-tag">~6 min</span></h2>
+        <p>
+          Let's revisit our monthly-bucketed IndiaMART enquiries table (<code>PRIMARY KEY ((supplier_id, enquiry_month), created_at, enquiry_id)</code>) and attach <strong>4 SAI indexes</strong> so suppliers can flexibly filter their monthly inbox by <code>status</code>, <code>city</code> (case-insensitively!), <code>budget</code> range, and <code>tags</code>!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-1" />
+          <h3><label for="step-1-1">Step 1: Create lab12_sai.enquiries and insert 6 B2B marketplace enquiries</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CREATE KEYSPACE IF NOT EXISTS lab12_sai
+WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
+
+CREATE TABLE IF NOT EXISTS lab12_sai.enquiries (
+  supplier_id text,
+  enquiry_month text,
+  created_at timestamp,
+  enquiry_id text,
+  buyer_name text,
+  city text,
+  status text,
+  quantity int,
+  budget decimal,
+  tags set&lt;text&gt;,
+  PRIMARY KEY ((supplier_id, enquiry_month), created_at, enquiry_id)
+) WITH CLUSTERING ORDER BY (created_at DESC, enquiry_id ASC);
+
+INSERT INTO lab12_sai.enquiries
+  (supplier_id, enquiry_month, created_at, enquiry_id, buyer_name, city, status, quantity, budget, tags)
+VALUES
+  ('SUP-101', '2026-12', '2026-12-01 09:20:00+0000', 'ENQ-9003', 'Mehta Agro Farms', 'Pune', 'OPEN', 15, 275000.00, {'urgent', 'repeat-buyer'});
+
+INSERT INTO lab12_sai.enquiries
+  (supplier_id, enquiry_month, created_at, enquiry_id, buyer_name, city, status, quantity, budget, tags)
+VALUES
+  ('SUP-101', '2026-12', '2026-12-02 10:15:00+0000', 'ENQ-9004', 'Kaveri Textiles Ltd', 'Surat', 'OPEN', 6, 180000.00, {'bulk', 'gst-invoice'});
+
+INSERT INTO lab12_sai.enquiries
+  (supplier_id, enquiry_month, created_at, enquiry_id, buyer_name, city, status, quantity, budget, tags)
+VALUES
+  ('SUP-101', '2026-12', '2026-12-02 11:45:00+0000', 'ENQ-9005', 'Sahyadri Pumps', 'Pune', 'OPEN', 3, 62000.00, {'urgent'});
+
+INSERT INTO lab12_sai.enquiries
+  (supplier_id, enquiry_month, created_at, enquiry_id, buyer_name, city, status, quantity, budget, tags)
+VALUES
+  ('SUP-101', '2026-12', '2026-12-02 14:10:00+0000', 'ENQ-9006', 'Deccan Infra Builders', 'Mumbai', 'RESPONDED', 20, 490000.00, {'bulk', 'export'});
+
+INSERT INTO lab12_sai.enquiries
+  (supplier_id, enquiry_month, created_at, enquiry_id, buyer_name, city, status, quantity, budget, tags)
+VALUES
+  ('SUP-101', '2026-11', '2026-11-25 16:00:00+0000', 'ENQ-9002', 'Narmada Solar Co', 'Ahmedabad', 'CLOSED', 12, 210000.00, {'gst-invoice'});
+
+INSERT INTO lab12_sai.enquiries
+  (supplier_id, enquiry_month, created_at, enquiry_id, buyer_name, city, status, quantity, budget, tags)
+VALUES
+  ('SUP-102', '2026-12', '2026-12-02 08:30:00+0000', 'ENQ-9007', 'Vindhya Logistics', 'Indore', 'OPEN', 10, 320000.00, {'urgent', 'export'});</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-2" />
+          <h3><label for="step-1-2">Step 2: Create 4 SAI indexes using Cassandra 5.0's USING 'sai' syntax</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>-- 1. Text equality index on status
+CREATE INDEX IF NOT EXISTS idx_enq_status
+  ON lab12_sai.enquiries (status) USING 'sai';
+
+-- 2. Case-insensitive text index on city!
+CREATE INDEX IF NOT EXISTS idx_enq_city
+  ON lab12_sai.enquiries (city) USING 'sai'
+  WITH OPTIONS = {'case_sensitive': 'false'};
+
+-- 3. Numeric range index on budget (decimal)
+CREATE INDEX IF NOT EXISTS idx_enq_budget
+  ON lab12_sai.enquiries (budget) USING 'sai';
+
+-- 4. Collection index on set&lt;text&gt; tags
+CREATE INDEX IF NOT EXISTS idx_enq_tags
+  ON lab12_sai.enquiries (tags) USING 'sai';</code></pre>
+        </div>
+
+        <div class="callout tip">
+          <span class="callout-title">Why Explicit <code>USING 'sai'</code> Matters in Cassandra 5.0</span>
+          In <code>config/cassandra.yaml</code>, <code>default_secondary_index</code> still defaults to <code>legacy_local_table</code> for backward compatibility. Always specify <code>USING 'sai'</code> (or set <code>default_secondary_index: sai</code> cluster-wide) to get Storage-Attached Indexes!
+        </div>
+
+        <div class="challenge-card" data-key="c1" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #1 &mdash; Why SAI Beats Legacy 2i</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">How does Cassandra 5.0's Storage-Attached Index (SAI) reduce write amplification and storage overhead compared to legacy secondary indexes (2i)?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">SAI builds compact index components directly alongside each SSTable during flush and compaction instead of maintaining separate hidden tables with independent commitlogs, memtables, and compactions.</button>
+            <button type="button" class="reason-chip" data-reason="b">SAI stores all indexes only on <code>cassandra1</code> so other nodes never build indexes.</button>
+            <button type="button" class="reason-chip" data-reason="c">SAI disables replication for indexed columns.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Because SAI index files share the exact lifecycle of their parent SSTable (created on flush, merged on compaction, deleted when SSTables drop), multiple SAI indexes on the same table share per-SSTable row IDs and save massive disk and CPU."></div>
+        </div>
+      </section>
+
+      <!-- Activity 2: Multi-Column, Collections & Mutable Status -->
+      <section class="card" id="activity-2">
+        <h2><span class="badge-num">A2</span> Activity 2: Multi-Column Queries, Case-Insensitive Search &amp; Tombstone-Free Updates <span class="time-tag">~6 min</span></h2>
+        <p>
+          Now let's combine <strong>Partition Key + multiple SAI indexes</strong> in the same <code>WHERE</code> clause &mdash; zero <code>ALLOW FILTERING</code> required &mdash; and see how SAI makes mutable <code>status</code> updates effortless!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-1" />
+          <h3><label for="step-2-1">Step 1: Run multi-column equality, numeric range, case-insensitive, and set CONTAINS queries</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>-- Query A: Partition Key + status (=) + budget range (&gt;=) — NO ALLOW FILTERING!
+SELECT enquiry_id, buyer_name, city, status, budget
+FROM lab12_sai.enquiries
+WHERE supplier_id = 'SUP-101'
+  AND enquiry_month = '2026-12'
+  AND status = 'OPEN'
+  AND budget &gt;= 150000;
+
+-- Query B: Case-insensitive city ('pune' matches 'Pune'!) + set CONTAINS 'urgent'
+SELECT enquiry_id, buyer_name, city, budget, tags
+FROM lab12_sai.enquiries
+WHERE supplier_id = 'SUP-101'
+  AND enquiry_month = '2026-12'
+  AND city = 'pune'
+  AND tags CONTAINS 'urgent';</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-2" />
+          <h3><label for="step-2-2">Step 2: Perform an in-place status transition (OPEN &rarr; RESPONDED) with ZERO row tombstones!</label></h3>
+        </div>
+        <p>
+          Compare this with Lab 9 Activity 4! Because <code>status</code> is a <strong>regular column</strong> indexed by SAI rather than part of the Partition Key, updating <code>ENQ-9003</code> takes one clean <code>UPDATE</code> &mdash; no <code>DELETE + INSERT</code> needed!
+        </p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>UPDATE lab12_sai.enquiries
+SET status = 'RESPONDED'
+WHERE supplier_id = 'SUP-101'
+  AND enquiry_month = '2026-12'
+  AND created_at = '2026-12-01 09:20:00+0000'
+  AND enquiry_id = 'ENQ-9003';
+
+-- Immediately re-query OPEN enquiries — ENQ-9003 is gone and index updated in real time!
+SELECT enquiry_id, buyer_name, status, budget
+FROM lab12_sai.enquiries
+WHERE supplier_id = 'SUP-101'
+  AND enquiry_month = '2026-12'
+  AND status = 'OPEN';</code></pre>
+        </div>
+
+        <div class="challenge-card" data-key="c2" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #2 &mdash; Mutable Status &amp; Tombstone Avoidance</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why is using Partition-Scoped SAI on a regular <code>status</code> column often superior to putting <code>status</code> in the Partition Key when enquiries frequently change state (<code>OPEN &rarr; RESPONDED &rarr; CLOSED</code>)?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Because Partition Keys cannot store uppercase strings like <code>'OPEN'</code>.</button>
+            <button type="button" class="reason-chip" data-reason="b">It allows lightweight in-place <code>UPDATE</code>s inside the bounded monthly partition without generating <code>DELETE + INSERT</code> row tombstones or maintaining an extra duplicate table.</button>
+            <button type="button" class="reason-chip" data-reason="c">Because SAI automatically encrypts the <code>status</code> column on disk.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Moving rows between partitions on every status change generates heavy tombstone churn (Lab 11!). Keeping status as a regular column with a Partition-Scoped SAI index turns state transitions into clean in-place updates."></div>
+        </div>
+      </section>
+
+      <!-- Activity 3: Partition-Scoped vs Global SAI & Physical Disk Files -->
+      <section class="card" id="activity-3">
+        <h2><span class="badge-num">A3</span> Activity 3: Trace Partition-Scoped vs. Global SAI &amp; Inspect *SAI*.db Files <span class="time-tag">~6 min</span></h2>
+        <p>
+          SAI can execute queries <em>with</em> a Partition Key (<strong>Partition-Scoped</strong>) OR <em>without</em> a Partition Key (<strong>Global</strong>). Let's trace both live to see why Partition-Scoped SAI is the production gold standard, then inspect the actual SAI files on disk!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-1" />
+          <h3><label for="step-3-1">Step 1: Compare TRACING ON for Partition-Scoped SAI vs. Global SAI</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>TRACING ON;
+
+-- 1. Partition-Scoped SAI: Murmur3 routes straight to ONE partition &amp; replica!
+SELECT enquiry_id, buyer_name, status, budget
+FROM lab12_sai.enquiries
+WHERE supplier_id = 'SUP-101'
+  AND enquiry_month = '2026-12'
+  AND status = 'OPEN';
+
+-- 2. Global SAI (NO Partition Key): Coordinator must fan out range queries across nodes!
+SELECT supplier_id, enquiry_month, enquiry_id, status, budget
+FROM lab12_sai.enquiries
+WHERE status = 'OPEN' AND budget &gt;= 150000;
+
+TRACING OFF;</code></pre>
+        </div>
+        <p>
+          Look closely at the two traces! The first query executes a <strong>single-partition read</strong> using SAI strictly inside <code>('SUP-101', '2026-12')</code>. The second query omits the Partition Key, forcing Cassandra to issue <strong>multi-range scatter-gather requests across the ring</strong> (matching both <code>SUP-101</code> and <code>SUP-102</code> across nodes)!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-2" />
+          <h3><label for="step-3-2">Step 2: Inspect system_schema.indexes, exit cqlsh, flush, and view physical *SAI*.db files on disk</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>SELECT index_name, kind, options
+FROM system_schema.indexes
+WHERE keyspace_name = 'lab12_sai' AND table_name = 'enquiries';
+
+EXIT;</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (host terminal)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 nodetool flush lab12_sai enquiries
+docker exec cassandra1 sh -c "ls -lh /var/lib/cassandra/data/lab12_sai/enquiries-*/*SAI*"</code></pre>
+        </div>
+        <p>
+          Look at those filenames on disk: <code>*-SAI+...+GroupComplete.db</code>, <code>*-SAI+...+idx_enq_status+...</code>, <code>*-SAI+...+idx_enq_budget+...</code>! Those are literally the <strong>Storage-Attached Index files</strong> sitting side-by-side with the SSTable <code>Data.db</code> file!
+        </p>
+
+        <div class="challenge-card" data-key="c3" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #3 &mdash; Partition-Scoped vs. Global SAI</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why does a <strong>Partition-Scoped SAI</strong> query scale linearly as you add nodes to a Cassandra cluster, whereas a <strong>Global SAI</strong> query (without Partition Key) degrades as node count grows?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Because Global SAI queries ignore all indexes and read from CommitLog.</button>
+            <button type="button" class="reason-chip" data-reason="b">Because Partition-Scoped SAI only works on 1-node clusters.</button>
+            <button type="button" class="reason-chip" data-reason="c">Partition-Scoped SAI hashes the Partition Key to hit a single replica set regardless of cluster size; Global SAI must scatter-gather across token ranges on multiple nodes across the ring.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Including the Partition Key keeps the query O(1) in network hops—SAI only indexes inside that one bounded partition. Reserve Global SAI for low-QPS backoffice/admin searches."></div>
+        </div>
+      </section>
+
+      <!-- Activity 4: Interactive Architecture Decision Drill -->
+      <section class="card" id="activity-4">
+        <h2><span class="badge-num">A4</span> Activity 4: When to Use SAI vs. Dedicated Query Tables <span class="time-tag">~6 min</span></h2>
+        <p>
+          SAI is a superpower in Cassandra 5.0, but it does <strong>not</strong> replace Query-Driven Data Modeling (Lab 9)! Practice choosing the right tool for 6 real production workloads below.
+        </p>
+
+        <!-- Interactive Decision Simulator -->
+        <div class="dec-widget" id="sai-decision">
+          <div class="dec-head">
+            <span class="dec-title">Interactive Architect Drill: Query Table vs. Partition-Scoped SAI vs. Global SAI</span>
+            <span class="dec-score" id="dec-score">0 / 6 decided</span>
+          </div>
+          <div class="dec-list" id="dec-list"></div>
+        </div>
+
+        <div class="callout note">
+          <span class="callout-title">Cassandra 5.0 SAI Guardrails in <code>cassandra.yaml</code></span>
+          Cassandra 5.0 includes built-in safety limits you can inspect in <code>config/cassandra.yaml</code>:
+          <code>sai_sstable_indexes_per_query_warn_threshold: 32</code> (warns if too many uncompacted SSTable indexes are touched),
+          <code>sai_string_term_size_fail_threshold: 8KiB</code>, and <code>sai_vector_term_size_fail_threshold: 32KiB</code> (for Cassandra 5.0 Vector Search!).
+        </div>
+
+        <div class="challenge-card" data-key="c4" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #4 &mdash; SAI's Role in Cassandra Architecture</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Now that Cassandra 5.0 has Storage-Attached Indexes (SAI), should teams abandon Query-Driven Data Modeling (Lab 9) and put all data in one giant normalized table with 10 Global SAI indexes?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Yes &mdash; SAI makes Cassandra behave identically to PostgreSQL with zero scaling limits.</button>
+            <button type="button" class="reason-chip" data-reason="b">No &mdash; Design your Partition Keys &amp; core high-QPS tables Query-First, then layer <strong>Partition-Scoped SAI</strong> for flexible multi-column filters &amp; mutable attributes (and Global SAI only for low-QPS queries).</button>
+            <button type="button" class="reason-chip" data-reason="c">No &mdash; SAI can only index integer columns.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Query-driven partition design remains foundational for high-QPS endpoints; SAI complements it brilliantly for flexible in-partition filtering, mutable status fields, collections, and low-QPS ad-hoc lookups."></div>
+        </div>
+
+        <!-- SAI Mastery Board -->
+        <div class="discovery-board" aria-live="polite">
+          <div class="discovery-board-head">
+            <span class="discovery-board-title">Storage-Attached Indexes (SAI) Mastery Board</span>
+            <span class="discovery-board-sub">Unlock all 4 milestones across Activities 1&ndash;4</span>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. SSTable-Attached</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Multi-Col &amp; Sets</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. Partition-Scoped</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. SAI vs Tables</div><span class="cl-state">Locked ?</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 5: Cleanup -->
+      <section class="card" id="cleanup">
+        <h2><span class="badge-num">A5</span> Activity 5: Clean Up Lab Resources <span class="time-tag">~1 min</span></h2>
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-5-1" />
+          <h3><label for="step-5-1">Step 1: Drop lab12_sai keyspace</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab12_sai;"</code></pre>
+        </div>
+      </section>
+
+      <!-- 3. Comparison Cheat Sheet -->
+      <section class="card" id="summary">
+        <h2><span class="badge-num">3</span> Quick Reference: Legacy 2i vs. Cassandra 5.0 SAI vs. Query Tables</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Dimension</th>
+                <th>Legacy Secondary Index (2i)</th>
+                <th>Storage-Attached Index (SAI)</th>
+                <th>Dedicated Query Table</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Storage Structure</strong></td>
+                <td>Hidden local table per index</td>
+                <td>Per-SSTable attached files (<code>*SAI*.db</code>)</td>
+                <td>Independent denormalized table</td>
+              </tr>
+              <tr>
+                <td><strong>Numeric Range (<code>&gt;=, &lt;=</code>)</strong></td>
+                <td>Not supported</td>
+                <td><strong>Native</strong> (balanced KD-tree / BKD)</td>
+                <td>Supported on clustering columns</td>
+              </tr>
+              <tr>
+                <td><strong>Multi-Column <code>AND</code></strong></td>
+                <td>Limited / often needs filtering</td>
+                <td><strong>Fast index intersection</strong></td>
+                <td>Fixed to exact Primary Key order</td>
+              </tr>
+              <tr>
+                <td><strong>Text Normalization</strong></td>
+                <td>Exact match only</td>
+                <td><code>case_sensitive</code>, <code>normalize</code>, <code>ascii</code></td>
+                <td>Application must lowercase on write</td>
+              </tr>
+              <tr>
+                <td><strong>Mutable Column Updates</strong></td>
+                <td>In-place (higher write cost)</td>
+                <td><strong>In-place, zero row tombstones</strong></td>
+                <td>Requires <code>DELETE + INSERT</code> if in PK</td>
+              </tr>
+              <tr>
+                <td><strong>Best Production Fit</strong></td>
+                <td>Deprecated in favor of SAI</td>
+                <td><strong>Partition-Scoped flexible filters</strong>, collections, low-QPS global search</td>
+                <td><strong>Ultra-high-QPS core lookups</strong> &amp; pre-sorted feeds</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Knowledge Check (5 Questions) -->
+      <section class="card" id="knowledge-check">
+        <h2><span class="badge-num">4</span> Knowledge Check</h2>
+        <p>Test your mastery of Storage-Attached Indexes (SAI) in Apache Cassandra 5.0 with these 5 questions.</p>
+
+        <form id="quiz-form">
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">1. Which CQL statement explicitly creates a Storage-Attached Index in Apache Cassandra 5.0?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q1" value="a" /> <code>CREATE INDEX idx_status ON lab12_sai.enquiries (status) USING 'sai';</code></label>
+              <label class="quiz-option"><input type="radio" name="q1" value="b" /> <code>ALTER TABLE lab12_sai.enquiries ENABLE SAI ON status;</code></label>
+              <label class="quiz-option"><input type="radio" name="q1" value="c" /> <code>CREATE MATERIALIZED INDEX idx_status ON lab12_sai.enquiries (status);</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Cassandra 5.0 uses CREATE INDEX ... ON ks.table (col) USING 'sai' (with optional WITH OPTIONS = {...}) to create SAI indexes."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">2. Why are SAI indexes called <strong>"Storage-Attached"</strong>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q2" value="a" /> Because they require attaching an external NAS volume.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="b" /> Because they are stored inside the CommitLog forever.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="c" /> Because their index files (<code>*SAI*.db</code>) are written alongside each individual SSTable and follow the SSTable's flush, compaction, and drop lifecycle.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Each SSTable owns its attached SAI files—eliminating separate hidden index tables and dramatically cutting disk footprint and compaction overhead."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">3. How do you enable case-insensitive exact matching (so <code>city = 'pune'</code> matches <code>'Pune'</code>) on a text SAI index?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q3" value="a" /> Run <code>SELECT ... WHERE LOWER(city) = 'pune'</code></label>
+              <label class="quiz-option"><input type="radio" name="q3" value="b" /> Add <code>WITH OPTIONS = {'case_sensitive': 'false'}</code> when creating the SAI index</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="c" /> Enable <code>ALLOW FILTERING</code> on the query</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="SAI supports built-in text analysis options including 'case_sensitive': 'false', 'normalize': 'true', and 'ascii': 'true'."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">4. Which SAI query pattern delivers the best latency and horizontal scalability on a 30-node production cluster?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> <strong>Partition-Scoped SAI</strong> (supplying the full Partition Key alongside SAI column filters)</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> <strong>Global SAI</strong> (omitting the Partition Key so every node scans its local indexes)</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> Running <code>SELECT *</code> with <code>ALLOW FILTERING</code> instead of SAI</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Partition-Scoped SAI routes directly to one replica set via the Partition Key and intersects SAI indexes only within that bounded partition."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">5. Which query operator is natively supported by an SAI index on a <code>set&lt;text&gt;</code> column like <code>tags</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q5" value="a" /> <code>tags LIKE '%urgent%'</code></label>
+              <label class="quiz-option"><input type="radio" name="q5" value="b" /> <code>tags JOIN 'urgent'</code></label>
+              <label class="quiz-option"><input type="radio" name="q5" value="c" /> <code>tags CONTAINS 'urgent'</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="SAI supports collection indexing with CONTAINS on sets/lists and KEYS(), VALUES(), or ENTRIES() on maps."></div>
+          </div>
+
+          <div class="quiz-actions">
+            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
+            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
+            <span class="score-banner" id="quiz-score"></span>
+          </div>
+        </form>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 12: Storage-Attached Indexes (SAI)
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // Copy-to-clipboard for code blocks
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1600);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1600);
+        }
+      });
+    });
+
+    // Step progress tracker
+    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
+    const progressBar = document.getElementById("progress-bar");
+    const progressText = document.getElementById("progress-text");
+
+    function updateProgress() {
+      const done = stepChecks.filter((cb) => cb.checked).length;
+      const total = stepChecks.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      progressBar.style.width = pct + "%";
+      progressText.textContent = `${done} / ${total} steps`;
+    }
+
+    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
+    updateProgress();
+
+    // Interactive SAI Architecture Explorer
+    const saiTabsData = {
+      legacy: {
+        visual: `
+          <div class="disk-bundle amber">
+            <div class="disk-head">Base Table SSTable + Separate Hidden 2i Tables</div>
+            <div class="disk-files">
+              <div class="d-file"><span class="fn">enquiries/nb-1-big-Data.db</span><span class="ft">Base table</span></div>
+              <div class="d-file"><span class="fn">.idx_status/nb-1-Data.db</span><span class="ft">Hidden Table #1 (extra compaction!)</span></div>
+              <div class="d-file"><span class="fn">.idx_city/nb-1-Data.db</span><span class="ft">Hidden Table #2 (extra compaction!)</span></div>
+            </div>
+          </div>
+        `,
+        code: "-- Legacy 2i limitations:\n-- 1. Separate hidden table per indexed column\n-- 2. No numeric range queries (>= / <=)\n-- 3. Heavy write & compaction overhead",
+        verdictCls: "warn",
+        verdict: "<strong>Why Legacy 2i Struggled:</strong> Every indexed column created its own hidden Cassandra table, multiplying disk space, flush pressure, and compaction overhead."
+      },
+      sai: {
+        visual: `
+          <div class="disk-bundle purple">
+            <div class="disk-head">Single SSTable + Attached SAI Components (Same Lifecycle!)</div>
+            <div class="disk-files">
+              <div class="d-file"><span class="fn">nb-1-big-Data.db</span><span class="ft">Base SSTable</span></div>
+              <div class="d-file sai-f"><span class="fn">nb-1-big-SAI+GroupComplete.db</span><span class="ft">Shared row-ID map</span></div>
+              <div class="d-file sai-f"><span class="fn">nb-1-big-SAI+idx_enq_status+*.db</span><span class="ft">Text trie index</span></div>
+              <div class="d-file sai-f"><span class="fn">nb-1-big-SAI+idx_enq_budget+*.db</span><span class="ft">Numeric BKD tree</span></div>
+            </div>
+          </div>
+        `,
+        code: "CREATE INDEX idx_enq_status ON lab12_sai.enquiries (status) USING 'sai';\nCREATE INDEX idx_enq_budget ON lab12_sai.enquiries (budget) USING 'sai';\nCREATE INDEX idx_enq_tags   ON lab12_sai.enquiries (tags)   USING 'sai';",
+        verdictCls: "",
+        verdict: "<strong>Cassandra 5.0 SAI Advantage:</strong> All indexes on a table share one per-SSTable row-ID mapping, flush together, compact together, and support multi-column <code>AND</code> + numeric ranges!"
+      },
+      scoped: {
+        visual: `
+          <div class="disk-bundle">
+            <div class="disk-head">Single-Partition Execution (1 Replica Set Touched!)</div>
+            <div class="disk-files">
+              <div class="d-file"><span class="fn">1. Murmur3('SUP-101','2026-12')</span><span class="ft">Routes to cassandra1 ONLY</span></div>
+              <div class="d-file sai-f"><span class="fn">2. Intersect SAI(status) &cap; SAI(budget)</span><span class="ft">Inside 1 bounded partition</span></div>
+              <div class="d-file"><span class="fn">3. Fetch matching rows</span><span class="ft">Sub-millisecond!</span></div>
+            </div>
+          </div>
+        `,
+        code: "SELECT enquiry_id, buyer_name, budget\nFROM lab12_sai.enquiries\nWHERE supplier_id = 'SUP-101'      -- Partition Key!\n  AND enquiry_month = '2026-12'    -- Partition Key!\n  AND status = 'OPEN'              -- SAI Index #1\n  AND budget >= 150000;            -- SAI Index #2 (Range!)",
+        verdictCls: "",
+        verdict: "<strong>Production Gold Standard:</strong> Always include the Partition Key for high-QPS APIs! You get flexible multi-column filtering AND horizontal scalability."
+      },
+      global: {
+        visual: `
+          <div class="disk-bundle amber">
+            <div class="disk-head">Cross-Partition Scatter-Gather (Every Node Queried!)</div>
+            <div class="disk-files">
+              <div class="d-file"><span class="fn">cassandra1 (Token Ranges A)</span><span class="ft">Scans local SAI indexes</span></div>
+              <div class="d-file"><span class="fn">cassandra2 (Token Ranges B)</span><span class="ft">Scans local SAI indexes</span></div>
+              <div class="d-file"><span class="fn">cassandra3 (Token Ranges C)</span><span class="ft">Scans local SAI indexes</span></div>
+            </div>
+          </div>
+        `,
+        code: "-- NO Partition Key provided!\nSELECT supplier_id, enquiry_id, status, budget\nFROM lab12_sai.enquiries\nWHERE status = 'OPEN'\n  AND budget >= 150000;",
+        verdictCls: "warn",
+        verdict: "<strong>Use Selectively:</strong> Much faster than <code>ALLOW FILTERING</code> because each node uses its local SAI files, but still fans out across nodes. Fine for low-QPS admin/backoffice searches; avoid for 10,000+ QPS user traffic!"
+      }
+    };
+
+    const saiTabs = Array.from(document.querySelectorAll(".sai-tab[data-tab]"));
+    const saiVisEl = document.getElementById("sai-visual");
+    const saiCodeEl = document.getElementById("sai-code");
+    const saiVerEl = document.getElementById("sai-verdict");
+
+    function renderSaiTab(key) {
+      const d = saiTabsData[key];
+      saiVisEl.innerHTML = d.visual;
+      saiCodeEl.textContent = d.code;
+      saiVerEl.className = d.verdictCls ? `sai-verdict ${d.verdictCls}` : "sai-verdict";
+      saiVerEl.innerHTML = d.verdict;
+    }
+
+    saiTabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        saiTabs.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderSaiTab(btn.dataset.tab);
+      });
+    });
+
+    renderSaiTab("legacy");
+
+    // Interactive SAI vs Query Table Decision Drill
+    const decCases = [
+      {
+        req: "1. 50,000 QPS buyer product search by <code>(category, city)</code> across 10M products.",
+        ans: "table",
+        why: "Core ultra-high-QPS access pattern! Model a dedicated Query-Driven Table with PRIMARY KEY ((category, city), product_id) for guaranteed O(1) reads."
+      },
+      {
+        req: "2. Supplier monthly inbox already partitioned by <code>(supplier_id, enquiry_month)</code> needs optional filters on <code>status</code>, <code>budget &gt;= X</code>, and <code>tags CONTAINS</code>.",
+        ans: "scoped",
+        why: "Textbook Partition-Scoped SAI! The Partition Key routes to 1 bounded monthly bucket, and SAI handles arbitrary multi-column filter combinations."
+      },
+      {
+        req: "3. Compliance team runs 5 ad-hoc queries per day finding all enquiries across all suppliers tagged <code>'export'</code>.",
+        ans: "global",
+        why: "Very low QPS backoffice/audit query! Global SAI avoids duplicating data into an extra table just for 5 queries/day."
+      },
+      {
+        req: "4. Support tickets inside a monthly team partition change <code>status</code> 6 times per day (<code>NEW &rarr; TRIAGED &rarr; RESOLVED</code>).",
+        ans: "scoped",
+        why: "Partition-Scoped SAI on regular column status lets you run clean in-place UPDATEs instead of generating heavy DELETE+INSERT tombstones."
+      },
+      {
+        req: "5. 25,000 QPS login lookup fetching a user's account strictly by unique <code>email</code>.",
+        ans: "table",
+        why: "High-QPS point lookup on a unique identifier should ALWAYS be its own table (users_by_email with PRIMARY KEY ((email))) to avoid cross-node scatter!"
+      },
+      {
+        req: "6. 30,000 QPS customer timeline returning the latest 20 orders pre-sorted newest-first.",
+        ans: "table",
+        why: "Pre-sorted feeds belong in a Query-Driven Table with CLUSTERING ORDER BY (created_at DESC) so LIMIT 20 reads sequentially off disk with zero sorting."
+      }
+    ];
+
+    const decListEl = document.getElementById("dec-list");
+    const decScoreEl = document.getElementById("dec-score");
+    const decSolved = new Set();
+
+    decListEl.innerHTML = decCases
+      .map((c, idx) => `
+        <div class="dec-card" id="decc-${idx}">
+          <div class="dec-req">${c.req}</div>
+          <div class="dec-opts">
+            <button type="button" class="dec-btn" data-idx="${idx}" data-val="table">Dedicated Query Table</button>
+            <button type="button" class="dec-btn" data-idx="${idx}" data-val="scoped">Partition-Scoped SAI</button>
+            <button type="button" class="dec-btn" data-idx="${idx}" data-val="global">Global SAI (Low-QPS)</button>
+          </div>
+          <div class="dec-why" id="decw-${idx}"></div>
+        </div>
+      `)
+      .join("");
+
+    decListEl.querySelectorAll(".dec-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx);
+        const val = btn.dataset.val;
+        const card = document.getElementById(`decc-${idx}`);
+        const why = document.getElementById(`decw-${idx}`);
+        const ok = val === decCases[idx].ans;
+
+        card.querySelectorAll(".dec-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
+        card.classList.remove("ok", "bad");
+
+        if (ok) {
+          btn.classList.add("hit-ok");
+          card.classList.add("ok");
+          why.textContent = "Spot on! " + decCases[idx].why;
+          decSolved.add(idx);
+        } else {
+          btn.classList.add("hit-bad");
+          card.classList.add("bad");
+          why.textContent = "Not quite \u2014 " + decCases[idx].why;
+          decSolved.delete(idx);
+        }
+        decScoreEl.textContent = `${decSolved.size} / ${decCases.length} decided`;
+      });
+    });
+
+    // Gamified Student Challenges + Mastery Board
+    const STORAGE_KEY = "cassandra_lab12_sai_v1";
+    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
+    const obsProgressBar = document.getElementById("obs-progress-bar");
+    const obsProgressText = document.getElementById("obs-progress-text");
+    const xpTotalEl = document.getElementById("xp-total");
+    const streakEl = document.getElementById("streak-count");
+    const resetLabBtn = document.getElementById("reset-lab-btn");
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
+      } catch {
+        return { solved: {}, streak: 0 };
+      }
+    }
+
+    function saveState(st) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const labState = loadState();
+    if (!labState.solved) labState.solved = {};
+
+    function unlockTile(key) {
+      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
+      if (!tile) return;
+      tile.classList.add("unlocked");
+      tile.querySelector(".cl-state").textContent = "Mastered";
+    }
+
+    function updateHud() {
+      const solvedCount = challengeCards.filter((c) => labState.solved[c.dataset.key]).length;
+      const total = challengeCards.length;
+      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
+      obsProgressBar.style.width = pct + "%";
+      obsProgressText.textContent = `${solvedCount} / ${total}`;
+      xpTotalEl.textContent = `${solvedCount * 10} XP`;
+      streakEl.textContent = `${labState.streak || 0}`;
+    }
+
+    challengeCards.forEach((card) => {
+      const key = card.dataset.key;
+      const expected = card.dataset.reason;
+      const chips = Array.from(card.querySelectorAll(".reason-chip"));
+      const verifyBtn = card.querySelector(".verify-btn");
+      const feedback = card.querySelector(".challenge-feedback");
+      const xpPill = card.querySelector(".xp-pill");
+      let chosen = null;
+
+      chips.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          chips.forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          chosen = btn.dataset.reason;
+        });
+      });
+
+      function markSolved() {
+        card.classList.add("solved");
+        xpPill.textContent = "Solved +10 XP";
+        verifyBtn.textContent = "Unlocked";
+        feedback.className = "challenge-feedback ok";
+        feedback.textContent = "Correct! " + feedback.dataset.explanation;
+        unlockTile(key);
+      }
+
+      if (labState.solved[key]) {
+        chosen = expected;
+        const matchChip = chips.find((b) => b.dataset.reason === expected);
+        if (matchChip) matchChip.classList.add("selected");
+        markSolved();
+      }
+
+      verifyBtn.addEventListener("click", () => {
+        if (!chosen) {
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Select an option above first, then click Verify & Unlock.";
+          return;
+        }
+        if (chosen === expected) {
+          if (!labState.solved[key]) {
+            labState.solved[key] = true;
+            labState.streak = (labState.streak || 0) + 1;
+            saveState(labState);
+          }
+          markSolved();
+          updateHud();
+        } else {
+          labState.streak = 0;
+          saveState(labState);
+          updateHud();
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Not quite \u2014 review the Interactive SAI Explorer or your TRACING output and try again!";
+        }
+      });
+    });
+
+    resetLabBtn.addEventListener("click", () => {
+      if (!confirm("Reset all Lab 12 challenges and XP?")) return;
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      location.reload();
+    });
+
+    updateHud();
+
+    // Knowledge Check Quiz
+    const checkBtn = document.getElementById("check-quiz-btn");
+    const resetBtn = document.getElementById("reset-quiz-btn");
+    const scoreBanner = document.getElementById("quiz-score");
+    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
+
+    checkBtn.addEventListener("click", () => {
+      let score = 0;
+      quizItems.forEach((item) => {
+        const expected = item.dataset.answer;
+        const selected = item.querySelector("input[type='radio']:checked");
+        const feedback = item.querySelector(".quiz-feedback");
+        const explanation = feedback.dataset.explanation;
+
+        if (!selected) {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Please select an answer before checking.";
+          return;
+        }
+
+        if (selected.value === expected) {
+          score += 1;
+          feedback.className = "quiz-feedback correct";
+          feedback.textContent = "Correct! " + explanation;
+        } else {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Not quite. " + explanation;
+        }
+      });
+
+      scoreBanner.style.display = "inline-block";
+      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      document.getElementById("quiz-form").reset();
+      quizItems.forEach((item) => {
+        const feedback = item.querySelector(".quiz-feedback");
+        feedback.className = "quiz-feedback";
+        feedback.textContent = "";
+      });
+      scoreBanner.style.display = "none";
+      scoreBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>

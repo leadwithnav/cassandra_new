@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 16: Bulk SSTable Loading &amp; Snapshot Restore with sstableloader in Apache Cassandra 5.0</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --primary: #0f62fe;
+      --primary-dark: #0043ce;
+      --primary-soft: #edf5ff;
+      --teal: #0d9488;
+      --teal-soft: #f0fdfa;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --success: #15803d;
+      --success-bg: #f0fdf4;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.65;
+      font-size: 15.5px;
+    }
+
+    .page-wrapper {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin: 0 0 12px;
+    }
+
+    .toc-list { list-style: none; padding: 0; margin: 0 0 20px; }
+    .toc-list li { margin-bottom: 4px; }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 7px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.88rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-list a:hover { background: var(--primary-soft); color: var(--primary); }
+
+    .progress-box { border-top: 1px solid var(--border); padding-top: 16px; }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--teal));
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .hud-stat {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      text-align: center;
+    }
+
+    .hud-stat .num {
+      display: block;
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: var(--primary);
+      line-height: 1.2;
+    }
+
+    .hud-stat .lbl {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .sidebar-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .sidebar-actions .btn { width: 100%; font-size: 0.8rem; padding: 7px 10px; }
+
+    /* Main Content */
+    .content { min-width: 0; }
+
+    .hero {
+      background: linear-gradient(135deg, #0b1f44 0%, #3730a3 50%, #0d9488 100%);
+      color: #ffffff;
+      border-radius: var(--radius);
+      padding: 32px 34px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 { margin: 0 0 12px; font-size: 1.82rem; line-height: 1.25; font-weight: 750; }
+    .hero-sub { margin: 0 0 14px; color: #f1f5f9; font-size: 0.96rem; max-width: 78ch; }
+
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 5px 12px;
+      border-radius: 999px;
+      color: #f8fafc;
+    }
+
+    /* Section Cards */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    section.card h2 {
+      margin: 0 0 14px;
+      font-size: 1.32rem;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 8px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.86rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .time-tag {
+      margin-left: auto;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--teal);
+      background: var(--teal-soft);
+      border: 1px solid #99f6e4;
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+
+    h3 { margin: 22px 0 10px; font-size: 1.06rem; color: #0f172a; }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 14px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.87em;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* Step Checkbox Headers */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 22px 0 10px;
+      padding: 8px 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .step-header input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .step-header h3 { margin: 0; font-size: 1rem; }
+    .step-header label { cursor: pointer; }
+
+    /* Code Blocks */
+    .code-block {
+      position: relative;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 10px;
+      margin: 10px 0 16px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: #1e293b;
+      font-size: 0.76rem;
+      color: #94a3b8;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.09);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 0.76rem;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .copy-btn.copied { background: #15803d; border-color: #15803d; color: #ffffff; }
+
+    .code-block pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      line-height: 1.55;
+    }
+
+    .code-block pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 14px 0 18px;
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+      font-size: 0.93rem;
+    }
+
+    .callout-title { font-weight: 700; display: block; margin-bottom: 4px; color: #0f172a; }
+    .callout.tip { background: var(--teal-soft); border-left-color: var(--teal); }
+    .callout.note { background: var(--amber-soft); border-left-color: #d97706; }
+    .callout.warn { background: var(--error-bg); border-left-color: var(--error); }
+
+    /* Helper Re-Seed Box */
+    .reseed-box {
+      background: linear-gradient(135deg, #fffbeb 0%, #f8fafc 100%);
+      border: 1.5px solid #fde68a;
+      border-radius: 11px;
+      padding: 13px 16px;
+      margin: 12px 0 18px;
+    }
+
+    .reseed-box summary {
+      font-weight: 700;
+      font-size: 0.89rem;
+      color: var(--amber);
+      cursor: pointer;
+    }
+
+    /* Interactive sstableloader Studio */
+    .ld-studio {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 13px;
+      padding: 20px 22px;
+      margin: 16px 0;
+      border: 1px solid #1e293b;
+    }
+
+    .ld-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 16px;
+    }
+
+    .ld-tab {
+      text-align: left;
+      background: #1e293b;
+      border: 1.5px solid #334155;
+      border-top: 4px solid #475569;
+      border-radius: 9px;
+      padding: 10px 11px;
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .ld-tab:hover { border-color: #818cf8; transform: translateY(-2px); }
+    .ld-tab.active { border-color: #818cf8; border-top-color: #818cf8; background: rgba(129, 140, 248, 0.16); color: #ffffff; }
+    .ld-tab.warn.active { border-color: #f59e0b; border-top-color: #f59e0b; background: rgba(245, 158, 11, 0.15); }
+
+    .ld-tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      color: #5eead4;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .ld-tab.warn .ld-tag { color: #fcd34d; }
+    .ld-title { font-size: 0.8rem; font-weight: 700; color: #ffffff; line-height: 1.25; }
+
+    .ld-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .ld-panel {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ld-lbl {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      font-weight: 800;
+      color: #94a3b8;
+    }
+
+    .stream-box {
+      border: 1.5px solid #3b82f6;
+      background: rgba(15, 98, 254, 0.08);
+      border-radius: 9px;
+      overflow: hidden;
+    }
+
+    .stream-box.ok { border-color: #22c55e; background: rgba(34, 197, 94, 0.08); }
+    .stream-box.warn { border-color: #f59e0b; background: rgba(245, 158, 11, 0.09); }
+
+    .stream-head {
+      padding: 6px 11px;
+      background: rgba(255, 255, 255, 0.07);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .stream-rows {
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .st-row {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 5px 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .st-row .a { color: #7dd3fc; font-weight: 700; }
+    .st-row .b { color: #5eead4; text-align: right; }
+    .st-row.bad { border-color: #ef4444; }
+    .st-row.bad .b { color: #fca5a5; }
+
+    .ld-code {
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      line-height: 1.5;
+      color: #7dd3fc;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+
+    .ld-note {
+      font-size: 0.83rem;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(20, 184, 166, 0.14);
+      border: 1px solid #115e59;
+      color: #ccfbf1;
+      line-height: 1.48;
+    }
+
+    .ld-note.warn { background: rgba(245, 158, 11, 0.14); border-color: #92400e; color: #fef3c7; }
+    .ld-note code { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+
+    /* Interactive Troubleshooting Drill */
+    .tr-widget {
+      background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin: 18px 0;
+    }
+
+    .tr-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .tr-title { font-weight: 800; color: #0f172a; font-size: 0.96rem; }
+
+    .tr-score {
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .tr-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .tr-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+
+    .tr-card.ok { border-color: #22c55e; background: #f0fdf4; }
+    .tr-card.bad { border-color: #ef4444; background: #fef2f2; }
+
+    .tr-q { font-size: 0.87rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; }
+    .tr-opts { display: flex; flex-wrap: wrap; gap: 7px; }
+
+    .tr-btn {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tr-btn:hover { border-color: var(--primary); color: var(--primary); }
+    .tr-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    .tr-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+
+    .tr-why {
+      display: none;
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: #334155;
+      padding-top: 7px;
+      border-top: 1px dashed #cbd5e1;
+    }
+
+    .tr-card.ok .tr-why, .tr-card.bad .tr-why { display: block; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 12px 0 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    thead th { background: var(--surface-subtle); font-weight: 700; color: #0f172a; border-bottom: 2px solid var(--border); }
+
+    /* Gamified Challenge Cards */
+    .challenge-card {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 14px 0 20px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .challenge-card.solved {
+      border-color: #22c55e;
+      background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08);
+    }
+
+    .challenge-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .challenge-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .challenge-badge { background: #dcfce7; color: var(--success); }
+
+    .xp-pill {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--amber);
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .xp-pill { background: #16a34a; color: #ffffff; border-color: #16a34a; }
+    .challenge-q { font-weight: 650; color: #0f172a; margin: 0 0 12px; font-size: 0.94rem; }
+
+    .reason-chips { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+
+    .reason-chip {
+      text-align: left;
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reason-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .reason-chip.selected { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; color: #0f172a; }
+
+    .challenge-feedback {
+      display: none;
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .challenge-feedback.ok { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .challenge-feedback.bad { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+
+    /* Mastery Board */
+    .discovery-board {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 18px 0 6px;
+      border: 1px solid #1e293b;
+    }
+
+    .discovery-board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .discovery-board-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; }
+    .discovery-board-sub { font-size: 0.78rem; color: #94a3b8; }
+
+    .discovery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .disc-tile {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 11px 10px;
+      text-align: center;
+      transition: all 0.25s ease;
+    }
+
+    .disc-tile .cl-name { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; }
+    .disc-tile .cl-state { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #334155; color: #94a3b8; }
+    .disc-tile.unlocked { background: rgba(22, 163, 74, 0.16); border-color: #22c55e; }
+    .disc-tile.unlocked .cl-name { color: #ffffff; }
+    .disc-tile.unlocked .cl-state { background: #16a34a; color: #ffffff; }
+
+    /* Buttons */
+    .btn { border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
+    .btn-sm { padding: 7px 14px; font-size: 0.83rem; border-radius: 7px; }
+    .btn-primary { background: var(--primary); color: #ffffff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #e2e8f0; }
+
+    /* Knowledge Check */
+    .quiz-item { border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; background: #fcfdff; }
+    .quiz-question { font-weight: 700; margin-bottom: 12px; color: #0f172a; }
+    .quiz-options { display: flex; flex-direction: column; gap: 8px; }
+    .quiz-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.92rem;
+    }
+    .quiz-option:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .quiz-option input[type="radio"] { margin-top: 3px; accent-color: var(--primary); }
+    .quiz-feedback { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 7px; font-size: 0.9rem; }
+    .quiz-feedback.correct { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .quiz-feedback.incorrect { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+    .quiz-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+    .score-banner { display: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; font-size: 0.92rem; background: var(--teal-soft); color: #0f766e; border: 1px solid #99f6e4; }
+
+    footer { text-align: center; font-size: 0.84rem; color: var(--text-muted); margin-top: 24px; }
+
+    @media (max-width: 960px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 16px 14px 48px; }
+      .sidebar { position: static; }
+      .ld-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ld-body { grid-template-columns: 1fr; }
+      .hero { padding: 24px 22px; }
+      section.card { padding: 22px 18px; }
+    }
+
+    @media (max-width: 680px) {
+      .ld-tabs { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .sidebar, .copy-btn, .quiz-actions, .ld-tabs { display: none !important; }
+      .page-wrapper { display: block; padding: 0; }
+      section.card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sidebar -->
+    <aside class="sidebar" aria-label="Lab navigation">
+      <p class="sidebar-title">Lab 16 Contents</p>
+      <ul class="toc-list">
+        <li><a href="#objectives">1. Learning Objectives</a></li>
+        <li><a href="#loader-studio">2. Interactive sstableloader Studio</a></li>
+        <li><a href="#activity-1">A1. Prepare Lab 15 Snapshot &amp; Schema</a></li>
+        <li><a href="#activity-2">A2. Stage &amp; Stream via sstableloader</a></li>
+        <li><a href="#activity-3">A3. Verify Multi-DC Node Distribution</a></li>
+        <li><a href="#activity-4">A4. Troubleshooting &amp; Tool Drill</a></li>
+        <li><a href="#cleanup">A5. Cleanup</a></li>
+        <li><a href="#summary">3. Bulk Restore Tools Comparison</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+      </ul>
+
+      <div class="progress-box">
+        <div class="progress-label">
+          <span>Lab Progress</span>
+          <span id="progress-text">0 / 7 steps</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <div class="progress-label" style="margin-top: 12px;">
+          <span>Challenges Solved</span>
+          <span id="obs-progress-text">0 / 4</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="obs-progress-bar"></div>
+        </div>
+
+        <div class="hud-grid">
+          <div class="hud-stat">
+            <span class="num" id="xp-total">0 XP</span>
+            <span class="lbl">Lab Score</span>
+          </div>
+          <div class="hud-stat">
+            <span class="num" id="streak-count">0</span>
+            <span class="lbl">Streak</span>
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
+        <h1>Lab 16: Bulk SSTable Loading &amp; Cross-Topology Snapshot Restore with sstableloader</h1>
+        <p class="hero-sub">
+          Take the snapshot created in <strong>Lab 15</strong> (<code>lab15_backups.invoices</code>), stage its binary SSTables into the strict <code>&lt;keyspace&gt;/&lt;table&gt;/</code> layout, and stream them directly across all 3 cluster nodes (<code>cassandra1</code>, <code>cassandra2</code> in DC1 &amp; <code>cassandra3</code> in DC2) into a brand-new keyspace (<code>lab16_restored</code>) using Cassandra 5.0's <strong><code>sstableloader</code></strong>!
+        </p>
+        <div class="meta-pills">
+          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 3-Node Multi-DC</span>
+          <span class="pill"><strong>Builds On:</strong> Lab 15 Snapshot (quick re-seed included)</span>
+          <span class="pill"><strong>Duration:</strong> 25 minutes</span>
+          <span class="pill"><strong>Difficulty:</strong> Intermediate</span>
+        </div>
+      </header>
+
+      <!-- 1. Learning Objectives -->
+      <section class="card" id="objectives">
+        <h2><span class="badge-num">1</span> Learning Objectives</h2>
+        <p>By the end of this lab, you will be able to:</p>
+        <ul>
+          <li>Explain how <strong><code>sstableloader</code></strong> reads the target cluster's live Murmur3 token map and streams only the relevant partitions of each SSTable to every owning node across datacenters.</li>
+          <li>Stage snapshot SSTables from Lab 15 into <code>sstableloader</code>'s required <code>&lt;base_path&gt;/&lt;keyspace&gt;/&lt;table&gt;/</code> directory structure and restore them into a new keyspace (<code>lab16_restored</code>).</li>
+          <li>Control network impact during production restores with Cassandra 5.0's <code>--throttle-mib</code> option and verbose session logging (<code>-v</code>).</li>
+          <li>Verify full multi-node, multi-DC replication with <code>CONSISTENCY ALL</code>, <code>nodetool getendpoints</code>, and <code>nodetool tablestats</code>, and avoid multi-node SSTable filename collisions.</li>
+        </ul>
+      </section>
+
+      <!-- 2. Interactive sstableloader Architecture Studio -->
+      <section class="card" id="loader-studio">
+        <h2><span class="badge-num">2</span> Interactive sstableloader Streaming &amp; Layout Studio <span class="time-tag">~3 min</span></h2>
+        <p>
+          Unlike <code>nodetool import</code> (which only loads SSTables locally onto one node with matching token ranges), <strong><code>sstableloader</code></strong> is topology-aware &mdash; it streams SSTables to <strong>every owning replica in the ring</strong>, even when restoring into a brand-new keyspace, different RF, or different cluster size! Explore all 4 key mechanics below:
+        </p>
+
+        <div class="ld-studio" id="loader-visualizer">
+          <div class="ld-tabs" role="tablist" aria-label="sstableloader Mechanics">
+            <button type="button" class="ld-tab active" data-tab="layout">
+              <span class="ld-tag">1 &bull; PATH RULE</span>
+              <div class="ld-title">Strict Folder Layout</div>
+            </button>
+            <button type="button" class="ld-tab" data-tab="stream">
+              <span class="ld-tag">2 &bull; STREAMING</span>
+              <div class="ld-title">Token-Aware Fan-Out</div>
+            </button>
+            <button type="button" class="ld-tab" data-tab="xtopo">
+              <span class="ld-tag">3 &bull; FLEXIBILITY</span>
+              <div class="ld-title">Cross-Topology Restore</div>
+            </button>
+            <button type="button" class="ld-tab warn" data-tab="collide">
+              <span class="ld-tag">4 &bull; GOTCHA!</span>
+              <div class="ld-title">Multi-Node Collisions</div>
+            </button>
+          </div>
+
+          <div class="ld-body">
+            <div class="ld-panel">
+              <span class="ld-lbl">Visual Mechanics</span>
+              <div id="ld-visual"></div>
+            </div>
+            <div class="ld-panel">
+              <span class="ld-lbl">CLI Usage &amp; Key Takeaway</span>
+              <pre class="ld-code" id="ld-code"></pre>
+              <div class="ld-note" id="ld-note"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 1: Prepare Lab 15 Snapshot & Target Schema -->
+      <section class="card" id="activity-1">
+        <h2><span class="badge-num">A1</span> Activity 1: Locate Lab 15 Snapshot &amp; Create Target Schema <span class="time-tag">~6 min</span></h2>
+        <p>
+          First let's check if your Lab 15 snapshot (<code>base_backup</code> on <code>lab15_backups.invoices</code>) is still present &mdash; or recreate it in 10 seconds if you already ran Lab 15's cleanup &mdash; and then pre-create our destination keyspace <code>lab16_restored</code>!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-1" />
+          <h3><label for="step-1-1">Step 1: Verify Lab 15's snapshot exists on cassandra1 (or recreate it in 10 seconds)</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker compose -f cluster/docker-compose.yaml up -d
+docker exec cassandra1 nodetool listsnapshots</code></pre>
+        </div>
+
+        <details class="reseed-box" open>
+          <summary>Already cleaned up Lab 15 (no <code>base_backup</code> snapshot listed)? Run this 10-second re-seed!</summary>
+          <div class="code-block" style="margin-top: 10px; margin-bottom: 0;">
+            <div class="code-toolbar"><span>bash</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre><code>docker exec cassandra1 cqlsh -e "
+CREATE KEYSPACE IF NOT EXISTS lab15_backups
+WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
+
+CREATE TABLE IF NOT EXISTS lab15_backups.invoices (
+  invoice_id text PRIMARY KEY,
+  customer text,
+  amount decimal,
+  status text
+);
+
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-201', 'Bharat Pumps', 45000.00, 'PAID');
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-202', 'Mehta Agro',   18200.00, 'PAID');
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-203', 'Surya Solar',  92000.00, 'OPEN');
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-204', 'Kaveri Mills', 27400.00, 'PAID');
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-205', 'Deccan Infra', 61500.00, 'OPEN');
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-206', 'Apex Works',   33900.00, 'PAID');
+"
+docker exec cassandra1 nodetool flush lab15_backups invoices
+docker exec cassandra1 nodetool snapshot -t base_backup lab15_backups</code></pre>
+          </div>
+        </details>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-2" />
+          <h3><label for="step-1-2">Step 2: Inspect schema.cql inside the Lab 15 snapshot and create destination keyspace lab16_restored</label></h3>
+        </div>
+        <p>
+          <code>sstableloader</code> never creates keyspaces or tables automatically &mdash; the destination table schema must exist beforehand with identical column names and types! Let's read the original DDL straight from the Lab 15 snapshot and create our destination keyspace <code>lab16_restored</code>:
+        </p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># 1. Inspect the exact original table DDL stored inside the snapshot!
+docker exec cassandra1 sh -c "cat /var/lib/cassandra/data/lab15_backups/invoices-*/snapshots/base_backup/schema.cql"
+
+# 2. Create the target keyspace &amp; empty table (simulating a brand-new DR/staging target!)
+docker exec cassandra1 cqlsh -e "
+CREATE KEYSPACE IF NOT EXISTS lab16_restored
+WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
+
+CREATE TABLE IF NOT EXISTS lab16_restored.invoices (
+  invoice_id text PRIMARY KEY,
+  customer text,
+  amount decimal,
+  status text
+);
+
+-- Confirm target table starts completely empty (0 rows)
+SELECT * FROM lab16_restored.invoices;
+"</code></pre>
+        </div>
+
+        <div class="challenge-card" data-key="c1" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #1 &mdash; Pre-Creating Target Schema</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">What happens if you run <code>sstableloader</code> pointing at <code>/tmp/sstable_stage/lab16_restored/invoices/</code> <strong>before</strong> creating <code>lab16_restored.invoices</code> on the target cluster?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a"><code>sstableloader</code> automatically reads <code>schema.cql</code> and creates the keyspace and table for you.</button>
+            <button type="button" class="reason-chip" data-reason="b"><code>sstableloader</code> immediately fails because it expects the destination keyspace and matching table schema to already exist &mdash; you must apply DDL (from <code>schema.cql</code>) first.</button>
+            <button type="button" class="reason-chip" data-reason="c"><code>sstableloader</code> loads all rows into the <code>system</code> keyspace instead.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Always create the target keyspace and table with matching column names, types, and primary key (copied from schema.cql) before invoking sstableloader."></div>
+        </div>
+      </section>
+
+      <!-- Activity 2: Stage Snapshot SSTables & Stream with sstableloader -->
+      <section class="card" id="activity-2">
+        <h2><span class="badge-num">A2</span> Activity 2: Stage Snapshot SSTables &amp; Stream Across All 3 Nodes <span class="time-tag">~8 min</span></h2>
+        <p>
+          Here is the #1 rule of <code>sstableloader</code>: it parses the <strong>last two directory names</strong> of the path you pass as <code>&lt;keyspace&gt;/&lt;table&gt;</code>!
+          That means if you pointed it directly at <code>.../snapshots/base_backup/</code>, it would fail looking for keyspace <code>snapshots</code> and table <code>base_backup</code>! Instead, we stage the snapshot's SSTable components cleanly under <code>/tmp/sstable_stage/lab16_restored/invoices/</code>.
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-1" />
+          <h3><label for="step-2-1">Step 1: Stage Lab 15's snapshot SSTables into /tmp/sstable_stage/lab16_restored/invoices/</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 sh -c "mkdir -p /tmp/sstable_stage/lab16_restored/invoices &amp;&amp; cp /var/lib/cassandra/data/lab15_backups/invoices-*/snapshots/base_backup/*-big-* /tmp/sstable_stage/lab16_restored/invoices/ &amp;&amp; ls -lh /tmp/sstable_stage/lab16_restored/invoices/"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-2" />
+          <h3><label for="step-2-2">Step 2: Run sstableloader with --throttle-mib 25 and -v to stream across cassandra1, cassandra2 &amp; cassandra3</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 sstableloader \
+  -d cassandra1,cassandra2,cassandra3 \
+  --throttle-mib 25 \
+  -v \
+  /tmp/sstable_stage/lab16_restored/invoices/</code></pre>
+        </div>
+        <p>
+          Watch the verbose stream summary! <code>sstableloader</code> connects to the contact points (<code>-d</code>), fetches the live token map for <code>TrainingCluster</code>, calculates exact token sections for each SSTable, and streams the matching partitions directly to <strong><code>cassandra1</code>, <code>cassandra2</code> (DC1), and <code>cassandra3</code> (DC2)</strong> while capping throughput at <strong>25 MiB/s</strong>!
+        </p>
+
+        <div class="callout tip">
+          <span class="callout-title">Cassandra 5.0 Flag Update: <code>--throttle-mib</code></span>
+          Earlier Cassandra versions used <code>-t</code> (Megabits/sec). In Cassandra 5.0, prefer <strong><code>--throttle-mib &lt;MiB/s&gt;</code></strong> so bulk restores never saturate network interfaces or starve live application traffic!
+        </div>
+
+        <div class="challenge-card" data-key="c2" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #2 &mdash; How sstableloader Knows the Destination Table</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Our SSTables originally came from <code>lab15_backups.invoices</code>, yet <code>sstableloader</code> streamed them cleanly into <code>lab16_restored.invoices</code>. How did it know the target keyspace and table?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a"><code>sstableloader</code> reads the last two directory names of the supplied path (<code>.../lab16_restored/invoices/</code>) as <code>&lt;keyspace&gt;/&lt;table&gt;</code>.</button>
+            <button type="button" class="reason-chip" data-reason="b">It always picks whichever keyspace was created most recently.</button>
+            <button type="button" class="reason-chip" data-reason="c">We edited the binary <code>Data.db</code> file in a hex editor.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Because SSTable files are schema-agnostic containers of partitions, placing them under <base>/<target_keyspace>/<target_table>/ lets sstableloader stream them straight into a different keyspace or table name (as long as the table schema matches!)."></div>
+        </div>
+      </section>
+
+      <!-- Activity 3: Verify Multi-Node & Multi-DC Replication -->
+      <section class="card" id="activity-3">
+        <h2><span class="badge-num">A3</span> Activity 3: Verify Full Multi-DC Replication Across All 3 Nodes <span class="time-tag">~5 min</span></h2>
+        <p>
+          Let's prove that our single <code>sstableloader</code> command didn't just load <code>cassandra1</code> &mdash; it properly distributed replicas across <strong><code>cassandra1</code></strong>, <strong><code>cassandra2</code> (DC1)</strong>, AND <strong><code>cassandra3</code> (DC2)</strong>!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-1" />
+          <h3><label for="step-3-1">Step 1: Read lab16_restored.invoices at CONSISTENCY ALL (requires EVERY replica across DC1 &amp; DC2)</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 cqlsh -e "CONSISTENCY ALL; SELECT * FROM lab16_restored.invoices;"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-2" />
+          <h3><label for="step-3-2">Step 2: Inspect token endpoints and live SSTable counts on cassandra1, cassandra2, and cassandra3</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># Confirm which nodes own partition 'INV-201' across DC1 + DC2
+docker exec cassandra1 nodetool getendpoints lab16_restored invoices 'INV-201'
+
+# Verify streamed SSTables physically landed on ALL 3 nodes!
+docker exec cassandra1 nodetool tablestats lab16_restored.invoices | grep -i -E "SSTable count|Space used \(live\)"
+docker exec cassandra2 nodetool tablestats lab16_restored.invoices | grep -i -E "SSTable count|Space used \(live\)"
+docker exec cassandra3 nodetool tablestats lab16_restored.invoices | grep -i -E "SSTable count|Space used \(live\)"</code></pre>
+        </div>
+        <p>
+          Look at the output across all 3 nodes: <code>cassandra1</code>, <code>cassandra2</code>, and <code>cassandra3</code> ALL show <code>SSTable count &gt;= 1</code> and non-zero live bytes!
+        </p>
+
+        <div class="callout warn">
+          <span class="callout-title">Production Multi-Node Snapshot Rule: Avoid <code>nb-1-big-Data.db</code> Filename Collisions!</span>
+          In our lab, <code>DC1</code> has 2 nodes with <code>RF=2</code> (so <code>cassandra1</code> held 100% of the data). On a larger production cluster (e.g., 6 nodes with <code>RF=3</code>), each node only owns 50% of the ring, so you must collect snapshots from <strong>all 6 nodes</strong>. Because multiple nodes independently generate filenames like <code>nb-1-big-Data.db</code>, <strong>NEVER copy all 6 nodes' files into one flat folder</strong> (they will overwrite each other!). Stage each source node separately (<code>/stage/node1/ks/tbl/</code>, <code>/stage/node2/ks/tbl/</code>, ...) and run <code>sstableloader</code> per folder!
+        </div>
+
+        <div class="challenge-card" data-key="c3" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #3 &mdash; sstableloader vs. nodetool import</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why did running <code>sstableloader</code> once from <code>cassandra1</code> populate <code>cassandra1</code>, <code>cassandra2</code>, AND <code>cassandra3</code> automatically, whereas <code>nodetool import</code> (Lab 15) only loads locally on the node where it is run?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Because <code>sstableloader</code> runs <code>INSERT</code> statements via <code>cqlsh</code> one row at a time.</button>
+            <button type="button" class="reason-chip" data-reason="b">Because <code>nodetool import</code> disables replication permanently.</button>
+            <button type="button" class="reason-chip" data-reason="c"><code>sstableloader</code> connects to the cluster's gossip/token ring and streams relevant SSTable token sections over the network directly to every owning replica across all DCs, even if the target topology differs.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="sstableloader is a topology-aware streaming client—it calculates exact token ranges on the destination cluster and streams SSTable slices straight to every owning node in DC1 and DC2."></div>
+        </div>
+      </section>
+
+      <!-- Activity 4: Interactive Troubleshooting & Tool-Picker Drill -->
+      <section class="card" id="activity-4">
+        <h2><span class="badge-num">A4</span> Activity 4: Interactive sstableloader Troubleshooting Drill <span class="time-tag">~5 min</span></h2>
+        <p>
+          Diagnose 6 classic <code>sstableloader</code> errors and bulk-loading scenarios you will encounter in real Cassandra operations!
+        </p>
+
+        <div class="tr-widget" id="loader-drill">
+          <div class="tr-head">
+            <span class="tr-title">Interactive Troubleshooting Drill: Diagnose Each sstableloader Scenario!</span>
+            <span class="tr-score" id="tr-score">0 / 6 solved</span>
+          </div>
+          <div class="tr-list" id="tr-list"></div>
+        </div>
+
+        <div class="challenge-card" data-key="c4" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #4 &mdash; Multi-Node Snapshot Staging</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">You downloaded snapshots of <code>orders</code> from all 6 nodes of a production cluster (<code>RF=3</code>) and want to restore them into a 4-node staging cluster via <code>sstableloader</code>. How should you stage the files?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Copy all 6 nodes' files into a single flat directory <code>/stage/app/orders/</code> and run <code>sstableloader</code> once.</button>
+            <button type="button" class="reason-chip" data-reason="b">Keep each source node in its own isolated directory (<code>/stage/node1/app/orders/</code>, ..., <code>/stage/node6/app/orders/</code>) to prevent <code>nb-1-big-Data.db</code> filename overwrites, and run <code>sstableloader</code> for each folder.</button>
+            <button type="button" class="reason-chip" data-reason="c">Only load <code>node1</code>'s snapshot because it always holds 100% of the cluster.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Each Cassandra node maintains independent SSTable generation counters (1, 2, 3...), so merging multiple nodes into one folder silently overwrites files and loses data!"></div>
+        </div>
+
+        <!-- sstableloader Mastery Board -->
+        <div class="discovery-board" aria-live="polite">
+          <div class="discovery-board-head">
+            <span class="discovery-board-title">sstableloader Mastery Board</span>
+            <span class="discovery-board-sub">Unlock all 4 milestones across Activities 1&ndash;4</span>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. Schema First</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Path &amp; Throttle</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. Token Fan-Out</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. Zero Collisions</div><span class="cl-state">Locked ?</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 5: Cleanup -->
+      <section class="card" id="cleanup">
+        <h2><span class="badge-num">A5</span> Activity 5: Clean Up Lab Resources <span class="time-tag">~1 min</span></h2>
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-5-1" />
+          <h3><label for="step-5-1">Step 1: Drop lab16_restored (and lab15_backups if re-seeded) and remove /tmp/sstable_stage</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab16_restored; DROP KEYSPACE IF EXISTS lab15_backups;"
+docker exec cassandra1 rm -rf /tmp/sstable_stage</code></pre>
+        </div>
+      </section>
+
+      <!-- 3. Bulk Restore Tools Comparison -->
+      <section class="card" id="summary">
+        <h2><span class="badge-num">3</span> Quick Reference: Choosing the Right Cassandra Restore / Bulk Load Tool</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tool</th>
+                <th>Input Format</th>
+                <th>Topology Requirement</th>
+                <th>Best Use Case</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong><code>sstableloader</code></strong></td>
+                <td>Binary SSTables (<code>&lt;ks&gt;/&lt;tbl&gt;/</code>)</td>
+                <td><strong>Any topology!</strong> (different node count, tokens, RF, or keyspace name)</td>
+                <td>Restoring snapshots to a different cluster/staging env, or bulk-loading pre-built SSTables</td>
+              </tr>
+              <tr>
+                <td><strong><code>nodetool import</code></strong></td>
+                <td>Binary SSTables (local dir)</td>
+                <td>Same node / matching token ranges (fast local load)</td>
+                <td>Fastest zero-restart single-node / same-topology table restore from local snapshot</td>
+              </tr>
+              <tr>
+                <td><strong><code>COPY FROM</code> / <code>DSBulk</code></strong></td>
+                <td>CSV / JSON text files</td>
+                <td>Any topology (executes CQL writes)</td>
+                <td>Loading CSV/JSON exports from relational databases, ETL pipelines, or small dev datasets</td>
+              </tr>
+              <tr>
+                <td><strong><code>medusa restore-cluster</code></strong></td>
+                <td>Medusa S3/GCS/local backups</td>
+                <td>Same or different topology (orchestrated!)</td>
+                <td>Automated full-cluster DR restores across dozens/hundreds of nodes</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Knowledge Check (5 Questions) -->
+      <section class="card" id="knowledge-check">
+        <h2><span class="badge-num">4</span> Knowledge Check</h2>
+        <p>Test your mastery of <code>sstableloader</code> and cross-topology snapshot restores with these 5 questions.</p>
+
+        <form id="quiz-form">
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">1. Which directory structure is strictly required by <code>sstableloader</code> when streaming SSTables into keyspace <code>analytics</code>, table <code>events</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q1" value="a" /> <code>/tmp/snapshots/base_backup/</code></label>
+              <label class="quiz-option"><input type="radio" name="q1" value="b" /> <code>/tmp/events/analytics/</code></label>
+              <label class="quiz-option"><input type="radio" name="q1" value="c" /> <code>/tmp/stage/analytics/events/</code> (last two path segments = <code>&lt;keyspace&gt;/&lt;table&gt;</code>)</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="sstableloader extracts the destination keyspace and table names from the last two directory segments of the provided path."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">2. In Cassandra 5.0, which flag caps <code>sstableloader</code>'s streaming bandwidth in MiB/s to protect live production traffic?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q2" value="a" /> <code>--throttle-mib &lt;MiB/s&gt;</code></label>
+              <label class="quiz-option"><input type="radio" name="q2" value="b" /> <code>--max-rows-per-sec</code></label>
+              <label class="quiz-option"><input type="radio" name="q2" value="c" /> <code>--gc-grace-limit</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="--throttle-mib (replacing legacy -t Mbits) limits streaming throughput cleanly in MiB/s during production loads."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">3. What does the <code>-d</code> option specify in <code>sstableloader -d cassandra1,cassandra2,cassandra3 ...</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q3" value="a" /> Directories to delete after loading</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="b" /> Initial contact hosts/IPs used to discover the target cluster's schema and token ring</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="c" /> Datacenter names to skip during streaming</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="-d (--nodes) lists initial contact nodes so sstableloader can fetch cluster topology, schema, and token ranges before streaming."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">4. When should you prefer <code>sstableloader</code> over <code>nodetool import</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> When loading raw CSV spreadsheets</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> When you want to skip creating the target table schema</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> When restoring snapshots into a cluster with a different node count, token layout, or replication factor</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="sstableloader re-splits and streams SSTables according to the target ring's token ownership, making it ideal for cross-topology restores."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">5. Why must snapshots collected from multiple source nodes be kept in separate folders before running <code>sstableloader</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q5" value="a" /> Different nodes independently produce identical SSTable filenames (like <code>nb-1-big-Data.db</code>), so merging them into one folder overwrites files and loses data.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="b" /> Because <code>sstableloader</code> refuses to read more than 1 SSTable file per directory.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="c" /> Because Cassandra encrypts each node's directory name.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Stage each source node under its own parent folder (/stage/node1/ks/tbl, /stage/node2/ks/tbl) and run sstableloader on each to guarantee zero filename overwrites."></div>
+          </div>
+
+          <div class="quiz-actions">
+            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
+            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
+            <span class="score-banner" id="quiz-score"></span>
+          </div>
+        </form>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 16: Bulk Loading &amp; Snapshot Restore with sstableloader
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // Copy-to-clipboard for code blocks
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1600);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1600);
+        }
+      });
+    });
+
+    // Step progress tracker
+    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
+    const progressBar = document.getElementById("progress-bar");
+    const progressText = document.getElementById("progress-text");
+
+    function updateProgress() {
+      const done = stepChecks.filter((cb) => cb.checked).length;
+      const total = stepChecks.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      progressBar.style.width = pct + "%";
+      progressText.textContent = `${done} / ${total} steps`;
+    }
+
+    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
+    updateProgress();
+
+    // Interactive sstableloader Studio
+    const ldTabsData = {
+      layout: {
+        visual: `
+          <div class="stream-box ok">
+            <div class="stream-head">VALID vs. INVALID Directory Paths</div>
+            <div class="stream-rows">
+              <div class="st-row"><span class="a">/tmp/sstable_stage/lab16_restored/invoices/</span><span class="b">VALID! ks=lab16_restored, tbl=invoices</span></div>
+              <div class="st-row bad"><span class="a">.../invoices-uuid/snapshots/base_backup/</span><span class="b">FAILS! Looks for ks='snapshots', tbl='base_backup'!</span></div>
+            </div>
+          </div>
+        `,
+        code: "# Always stage into <base>/<target_keyspace>/<target_table>/\nsstableloader -d cassandra1,cassandra2,cassandra3 \\\n  --throttle-mib 25 -v \\\n  /tmp/sstable_stage/lab16_restored/invoices/",
+        noteCls: "",
+        note: "<strong>Golden Rule:</strong> <code>sstableloader</code> ALWAYS reads the last two folder names as <code>&lt;keyspace&gt;/&lt;table&gt;</code> &mdash; which even lets you restore a snapshot into a brand-new keyspace name!"
+      },
+      stream: {
+        visual: `
+          <div class="stream-box">
+            <div class="stream-head">Token-Aware Multi-DC Streaming Fan-Out</div>
+            <div class="stream-rows">
+              <div class="st-row"><span class="a">Source: Lab 15 Snapshot SSTables</span><span class="b">Split by Murmur3 token range</span></div>
+              <div class="st-row"><span class="a">-&gt; cassandra1 (DC1 / Rack1)</span><span class="b">Receives DC1 replica #1</span></div>
+              <div class="st-row"><span class="a">-&gt; cassandra2 (DC1 / Rack2)</span><span class="b">Receives DC1 replica #2</span></div>
+              <div class="st-row"><span class="a">-&gt; cassandra3 (DC2 / Rack1)</span><span class="b">Receives DC2 replica #1</span></div>
+            </div>
+          </div>
+        `,
+        code: "# Contact points (-d) discover the entire ring &amp; RF:\n# DC1: 2 replicas (c1, c2) + DC2: 1 replica (c3)\nCONSISTENCY ALL;\nSELECT * FROM lab16_restored.invoices;",
+        noteCls: "",
+        note: "<strong>One Command, Whole Cluster:</strong> <code>sstableloader</code> automatically calculates every replica's token ranges and streams directly to all owning nodes across DC1 &amp; DC2!"
+      },
+      xtopo: {
+        visual: `
+          <div class="stream-box ok">
+            <div class="stream-head">Cross-Topology Migration / DR Restore</div>
+            <div class="stream-rows">
+              <div class="st-row"><span class="a">Source Cluster (e.g., 6 nodes, RF=3)</span><span class="b">Snapshots from all 6 nodes</span></div>
+              <div class="st-row"><span class="a">sstableloader (Re-partitions on the fly)</span><span class="b">Streams by target tokens</span></div>
+              <div class="st-row"><span class="a">Target Cluster (e.g., 3 nodes, RF=2)</span><span class="b">100% balanced &amp; readable!</span></div>
+            </div>
+          </div>
+        `,
+        code: "# Target cluster can have DIFFERENT:\n# - Number of nodes &amp; vnodes\n# - Replication Factor (RF)\n# - Keyspace / Table name (as long as columns match!)",
+        noteCls: "",
+        note: "<strong>Why Ops Love It:</strong> Unlike raw file copies, <code>sstableloader</code> doesn't care if the target cluster has a completely different token ring or node count!"
+      },
+      collide: {
+        visual: `
+          <div class="stream-box warn">
+            <div class="stream-head">Multi-Node Snapshot Filename Collision Prevention</div>
+            <div class="stream-rows">
+              <div class="st-row"><span class="a">/stage/node1/lab16_restored/invoices/nb-1-big-Data.db</span><span class="b">SAFE (Folder 1)</span></div>
+              <div class="st-row"><span class="a">/stage/node2/lab16_restored/invoices/nb-1-big-Data.db</span><span class="b">SAFE (Folder 2)</span></div>
+              <div class="st-row bad"><span class="a">/stage/all/lab16_restored/invoices/nb-1-big-Data.db</span><span class="b">OVERWRITES DATA!</span></div>
+            </div>
+          </div>
+        `,
+        code: "# On clusters where node count > RF, run per source node:\nfor n in node1 node2 node3; do\n  sstableloader -d cassandra1,cassandra2 /stage/$n/ks/tbl/\ndone",
+        noteCls: "warn",
+        note: "<strong>Never Merge Folders!</strong> Every node independently numbers its SSTables starting at generation <code>1</code>. Keep each source node in its own parent directory!"
+      }
+    };
+
+    const ldTabs = Array.from(document.querySelectorAll(".ld-tab[data-tab]"));
+    const ldVisEl = document.getElementById("ld-visual");
+    const ldCodeEl = document.getElementById("ld-code");
+    const ldNoteEl = document.getElementById("ld-note");
+
+    function renderLdTab(key) {
+      const d = ldTabsData[key];
+      ldVisEl.innerHTML = d.visual;
+      ldCodeEl.textContent = d.code;
+      ldNoteEl.className = d.noteCls ? `ld-note ${d.noteCls}` : "ld-note";
+      ldNoteEl.innerHTML = d.note;
+    }
+
+    ldTabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ldTabs.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderLdTab(btn.dataset.tab);
+      });
+    });
+
+    renderLdTab("layout");
+
+    // Interactive Troubleshooting Drill
+    const trCases = [
+      {
+        q: "1. Error: <code>Keyspace 'snapshots' does not exist</code> right after launching <code>sstableloader</code>.",
+        ans: "path",
+        why: "You passed the snapshot path (.../snapshots/base_backup/) directly! Copy the SSTables into <base>/<keyspace>/<table>/ first."
+      },
+      {
+        q: "2. Error: <code>Table lab16_restored.invoices does not exist</code> on a fresh target cluster.",
+        ans: "schema",
+        why: "sstableloader never creates tables automatically — apply CREATE KEYSPACE and CREATE TABLE (from schema.cql) first!"
+      },
+      {
+        q: "3. After restoring snapshots from 6 prod nodes into 1 flat folder, ~50% of rows are missing!",
+        ans: "collide",
+        why: "Filename collision! Multiple nodes had nb-1-big-Data.db and overwrote each other. Stage each source node in its own subfolder."
+      },
+      {
+        q: "4. Running <code>sstableloader</code> during business hours spiked live application P99 latency across the cluster.",
+        ans: "throttle",
+        why: "Add --throttle-mib <N> (e.g., --throttle-mib 25) to cap streaming bandwidth and protect live production traffic."
+      },
+      {
+        q: "5. A teammate asks to use <code>sstableloader</code> to import a 2 GB <code>customers.csv</code> export from PostgreSQL.",
+        ans: "dsbulk",
+        why: "sstableloader only ingests binary Cassandra SSTables! Use DSBulk (or COPY FROM for small files) to load CSV/JSON files."
+      },
+      {
+        q: "6. You must restore a snapshot from a 9-node cluster (RF=3) into a 3-node dev cluster (RF=1) with zero downtime.",
+        ans: "loader",
+        why: "Perfect use case for sstableloader! It re-streams every partition according to the 3-node target cluster's live token ring."
+      }
+    ];
+
+    const trListEl = document.getElementById("tr-list");
+    const trScoreEl = document.getElementById("tr-score");
+    const trSolved = new Set();
+
+    trListEl.innerHTML = trCases
+      .map((c, idx) => `
+        <div class="tr-card" id="trc-${idx}">
+          <div class="tr-q">${c.q}</div>
+          <div class="tr-opts">
+            <button type="button" class="tr-btn" data-idx="${idx}" data-val="path">Fix &lt;ks&gt;/&lt;tbl&gt; Folder Path</button>
+            <button type="button" class="tr-btn" data-idx="${idx}" data-val="schema">Pre-Create Target Schema</button>
+            <button type="button" class="tr-btn" data-idx="${idx}" data-val="collide">Separate Per-Node Folders</button>
+            <button type="button" class="tr-btn" data-idx="${idx}" data-val="throttle">Add --throttle-mib</button>
+            <button type="button" class="tr-btn" data-idx="${idx}" data-val="dsbulk">Use DSBulk / COPY FROM</button>
+            <button type="button" class="tr-btn" data-idx="${idx}" data-val="loader">Use sstableloader</button>
+          </div>
+          <div class="tr-why" id="trw-${idx}"></div>
+        </div>
+      `)
+      .join("");
+
+    trListEl.querySelectorAll(".tr-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx);
+        const val = btn.dataset.val;
+        const card = document.getElementById(`trc-${idx}`);
+        const why = document.getElementById(`trw-${idx}`);
+        const ok = val === trCases[idx].ans;
+
+        card.querySelectorAll(".tr-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
+        card.classList.remove("ok", "bad");
+
+        if (ok) {
+          btn.classList.add("hit-ok");
+          card.classList.add("ok");
+          why.textContent = "Spot on! " + trCases[idx].why;
+          trSolved.add(idx);
+        } else {
+          btn.classList.add("hit-bad");
+          card.classList.add("bad");
+          why.textContent = "Not quite \u2014 " + trCases[idx].why;
+          trSolved.delete(idx);
+        }
+        trScoreEl.textContent = `${trSolved.size} / ${trCases.length} solved`;
+      });
+    });
+
+    // Gamified Student Challenges + Mastery Board
+    const STORAGE_KEY = "cassandra_lab16_sstableloader_v1";
+    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
+    const obsProgressBar = document.getElementById("obs-progress-bar");
+    const obsProgressText = document.getElementById("obs-progress-text");
+    const xpTotalEl = document.getElementById("xp-total");
+    const streakEl = document.getElementById("streak-count");
+    const resetLabBtn = document.getElementById("reset-lab-btn");
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
+      } catch {
+        return { solved: {}, streak: 0 };
+      }
+    }
+
+    function saveState(st) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const labState = loadState();
+    if (!labState.solved) labState.solved = {};
+
+    function unlockTile(key) {
+      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
+      if (!tile) return;
+      tile.classList.add("unlocked");
+      tile.querySelector(".cl-state").textContent = "Mastered";
+    }
+
+    function updateHud() {
+      const solvedCount = challengeCards.filter((c) => labState.solved[c.dataset.key]).length;
+      const total = challengeCards.length;
+      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
+      obsProgressBar.style.width = pct + "%";
+      obsProgressText.textContent = `${solvedCount} / ${total}`;
+      xpTotalEl.textContent = `${solvedCount * 10} XP`;
+      streakEl.textContent = `${labState.streak || 0}`;
+    }
+
+    challengeCards.forEach((card) => {
+      const key = card.dataset.key;
+      const expected = card.dataset.reason;
+      const chips = Array.from(card.querySelectorAll(".reason-chip"));
+      const verifyBtn = card.querySelector(".verify-btn");
+      const feedback = card.querySelector(".challenge-feedback");
+      const xpPill = card.querySelector(".xp-pill");
+      let chosen = null;
+
+      chips.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          chips.forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          chosen = btn.dataset.reason;
+        });
+      });
+
+      function markSolved() {
+        card.classList.add("solved");
+        xpPill.textContent = "Solved +10 XP";
+        verifyBtn.textContent = "Unlocked";
+        feedback.className = "challenge-feedback ok";
+        feedback.textContent = "Correct! " + feedback.dataset.explanation;
+        unlockTile(key);
+      }
+
+      if (labState.solved[key]) {
+        chosen = expected;
+        const matchChip = chips.find((b) => b.dataset.reason === expected);
+        if (matchChip) matchChip.classList.add("selected");
+        markSolved();
+      }
+
+      verifyBtn.addEventListener("click", () => {
+        if (!chosen) {
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Select an option above first, then click Verify & Unlock.";
+          return;
+        }
+        if (chosen === expected) {
+          if (!labState.solved[key]) {
+            labState.solved[key] = true;
+            labState.streak = (labState.streak || 0) + 1;
+            saveState(labState);
+          }
+          markSolved();
+          updateHud();
+        } else {
+          labState.streak = 0;
+          saveState(labState);
+          updateHud();
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Not quite \u2014 review the Interactive sstableloader Studio and try again!";
+        }
+      });
+    });
+
+    resetLabBtn.addEventListener("click", () => {
+      if (!confirm("Reset all Lab 16 challenges and XP?")) return;
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      location.reload();
+    });
+
+    updateHud();
+
+    // Knowledge Check Quiz
+    const checkBtn = document.getElementById("check-quiz-btn");
+    const resetBtn = document.getElementById("reset-quiz-btn");
+    const scoreBanner = document.getElementById("quiz-score");
+    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
+
+    checkBtn.addEventListener("click", () => {
+      let score = 0;
+      quizItems.forEach((item) => {
+        const expected = item.dataset.answer;
+        const selected = item.querySelector("input[type='radio']:checked");
+        const feedback = item.querySelector(".quiz-feedback");
+        const explanation = feedback.dataset.explanation;
+
+        if (!selected) {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Please select an answer before checking.";
+          return;
+        }
+
+        if (selected.value === expected) {
+          score += 1;
+          feedback.className = "quiz-feedback correct";
+          feedback.textContent = "Correct! " + explanation;
+        } else {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Not quite. " + explanation;
+        }
+      });
+
+      scoreBanner.style.display = "inline-block";
+      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      document.getElementById("quiz-form").reset();
+      quizItems.forEach((item) => {
+        const feedback = item.querySelector(".quiz-feedback");
+        feedback.className = "quiz-feedback";
+        feedback.textContent = "";
+      });
+      scoreBanner.style.display = "none";
+      scoreBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>

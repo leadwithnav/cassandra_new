@@ -1,0 +1,1650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 17: Bulk CSV Loading &amp; Unloading with DataStax Bulk Loader (DSBulk) in Cassandra 5.0</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --primary: #0f62fe;
+      --primary-dark: #0043ce;
+      --primary-soft: #edf5ff;
+      --teal: #0d9488;
+      --teal-soft: #f0fdfa;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --success: #15803d;
+      --success-bg: #f0fdf4;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.65;
+      font-size: 15.5px;
+    }
+
+    .page-wrapper {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin: 0 0 12px;
+    }
+
+    .toc-list { list-style: none; padding: 0; margin: 0 0 20px; }
+    .toc-list li { margin-bottom: 4px; }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 7px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.88rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-list a:hover { background: var(--primary-soft); color: var(--primary); }
+
+    .progress-box { border-top: 1px solid var(--border); padding-top: 16px; }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--teal));
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .hud-stat {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      text-align: center;
+    }
+
+    .hud-stat .num {
+      display: block;
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: var(--primary);
+      line-height: 1.2;
+    }
+
+    .hud-stat .lbl {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .sidebar-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .sidebar-actions .btn { width: 100%; font-size: 0.8rem; padding: 7px 10px; }
+
+    /* Main Content */
+    .content { min-width: 0; }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #0369a1 50%, #15803d 100%);
+      color: #ffffff;
+      border-radius: var(--radius);
+      padding: 32px 34px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 { margin: 0 0 12px; font-size: 1.82rem; line-height: 1.25; font-weight: 750; }
+    .hero-sub { margin: 0 0 14px; color: #f1f5f9; font-size: 0.96rem; max-width: 78ch; }
+
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 5px 12px;
+      border-radius: 999px;
+      color: #f8fafc;
+    }
+
+    /* Section Cards */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    section.card h2 {
+      margin: 0 0 14px;
+      font-size: 1.32rem;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 8px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.86rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .time-tag {
+      margin-left: auto;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--teal);
+      background: var(--teal-soft);
+      border: 1px solid #99f6e4;
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+
+    h3 { margin: 22px 0 10px; font-size: 1.06rem; color: #0f172a; }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 14px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.87em;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* Step Checkbox Headers */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 22px 0 10px;
+      padding: 8px 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .step-header input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .step-header h3 { margin: 0; font-size: 1rem; }
+    .step-header label { cursor: pointer; }
+
+    /* Code Blocks */
+    .code-block {
+      position: relative;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 10px;
+      margin: 10px 0 16px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: #1e293b;
+      font-size: 0.76rem;
+      color: #94a3b8;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.09);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 0.76rem;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .copy-btn.copied { background: #15803d; border-color: #15803d; color: #ffffff; }
+
+    .code-block pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      line-height: 1.55;
+    }
+
+    .code-block pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 14px 0 18px;
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+      font-size: 0.93rem;
+    }
+
+    .callout-title { font-weight: 700; display: block; margin-bottom: 4px; color: #0f172a; }
+    .callout.tip { background: var(--teal-soft); border-left-color: var(--teal); }
+    .callout.note { background: var(--amber-soft); border-left-color: #d97706; }
+
+    /* Interactive DSBulk Operations Studio */
+    .ds-studio {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 13px;
+      padding: 20px 22px;
+      margin: 16px 0;
+      border: 1px solid #1e293b;
+    }
+
+    .ds-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 16px;
+    }
+
+    .ds-tab {
+      text-align: left;
+      background: #1e293b;
+      border: 1.5px solid #334155;
+      border-top: 4px solid #475569;
+      border-radius: 9px;
+      padding: 10px 11px;
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .ds-tab:hover { border-color: #38bdf8; transform: translateY(-2px); }
+    .ds-tab.active { border-color: #38bdf8; border-top-color: #38bdf8; background: rgba(56, 189, 248, 0.16); color: #ffffff; }
+
+    .ds-tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      color: #5eead4;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .ds-title { font-size: 0.8rem; font-weight: 700; color: #ffffff; line-height: 1.25; }
+
+    .ds-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .ds-panel {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ds-lbl {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      font-weight: 800;
+      color: #94a3b8;
+    }
+
+    .pipe-box {
+      border: 1.5px solid #3b82f6;
+      background: rgba(15, 98, 254, 0.08);
+      border-radius: 9px;
+      overflow: hidden;
+    }
+
+    .pipe-box.green { border-color: #22c55e; background: rgba(34, 197, 94, 0.08); }
+    .pipe-box.purple { border-color: #a78bfa; background: rgba(124, 58, 237, 0.1); }
+
+    .pipe-head {
+      padding: 6px 11px;
+      background: rgba(255, 255, 255, 0.07);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .pipe-rows {
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .p-row {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 5px 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .p-row .a { color: #7dd3fc; font-weight: 700; }
+    .p-row .b { color: #5eead4; text-align: right; }
+    .p-row.err { border-color: #ef4444; }
+    .p-row.err .b { color: #fca5a5; }
+
+    .ds-code {
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      line-height: 1.5;
+      color: #7dd3fc;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+
+    .ds-note {
+      font-size: 0.83rem;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(20, 184, 166, 0.14);
+      border: 1px solid #115e59;
+      color: #ccfbf1;
+      line-height: 1.48;
+    }
+
+    .ds-note code { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+
+    /* Interactive DSBulk Drill */
+    .dr-widget {
+      background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin: 18px 0;
+    }
+
+    .dr-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .dr-title { font-weight: 800; color: #0f172a; font-size: 0.96rem; }
+
+    .dr-score {
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .dr-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .dr-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+
+    .dr-card.ok { border-color: #22c55e; background: #f0fdf4; }
+    .dr-card.bad { border-color: #ef4444; background: #fef2f2; }
+
+    .dr-q { font-size: 0.87rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; }
+    .dr-opts { display: flex; flex-wrap: wrap; gap: 7px; }
+
+    .dr-btn {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .dr-btn:hover { border-color: var(--primary); color: var(--primary); }
+    .dr-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    .dr-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+
+    .dr-why {
+      display: none;
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: #334155;
+      padding-top: 7px;
+      border-top: 1px dashed #cbd5e1;
+    }
+
+    .dr-card.ok .dr-why, .dr-card.bad .dr-why { display: block; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 12px 0 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    thead th { background: var(--surface-subtle); font-weight: 700; color: #0f172a; border-bottom: 2px solid var(--border); }
+
+    /* Gamified Challenge Cards */
+    .challenge-card {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 14px 0 20px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .challenge-card.solved {
+      border-color: #22c55e;
+      background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08);
+    }
+
+    .challenge-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .challenge-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .challenge-badge { background: #dcfce7; color: var(--success); }
+
+    .xp-pill {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--amber);
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .xp-pill { background: #16a34a; color: #ffffff; border-color: #16a34a; }
+    .challenge-q { font-weight: 650; color: #0f172a; margin: 0 0 12px; font-size: 0.94rem; }
+
+    .reason-chips { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+
+    .reason-chip {
+      text-align: left;
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reason-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .reason-chip.selected { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; color: #0f172a; }
+
+    .challenge-feedback {
+      display: none;
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .challenge-feedback.ok { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .challenge-feedback.bad { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+
+    /* Mastery Board */
+    .discovery-board {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 18px 0 6px;
+      border: 1px solid #1e293b;
+    }
+
+    .discovery-board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .discovery-board-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; }
+    .discovery-board-sub { font-size: 0.78rem; color: #94a3b8; }
+
+    .discovery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .disc-tile {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 11px 10px;
+      text-align: center;
+      transition: all 0.25s ease;
+    }
+
+    .disc-tile .cl-name { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; }
+    .disc-tile .cl-state { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #334155; color: #94a3b8; }
+    .disc-tile.unlocked { background: rgba(22, 163, 74, 0.16); border-color: #22c55e; }
+    .disc-tile.unlocked .cl-name { color: #ffffff; }
+    .disc-tile.unlocked .cl-state { background: #16a34a; color: #ffffff; }
+
+    /* Buttons */
+    .btn { border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
+    .btn-sm { padding: 7px 14px; font-size: 0.83rem; border-radius: 7px; }
+    .btn-primary { background: var(--primary); color: #ffffff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #e2e8f0; }
+
+    /* Knowledge Check */
+    .quiz-item { border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; background: #fcfdff; }
+    .quiz-question { font-weight: 700; margin-bottom: 12px; color: #0f172a; }
+    .quiz-options { display: flex; flex-direction: column; gap: 8px; }
+    .quiz-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.92rem;
+    }
+    .quiz-option:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .quiz-option input[type="radio"] { margin-top: 3px; accent-color: var(--primary); }
+    .quiz-feedback { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 7px; font-size: 0.9rem; }
+    .quiz-feedback.correct { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .quiz-feedback.incorrect { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+    .quiz-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+    .score-banner { display: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; font-size: 0.92rem; background: var(--teal-soft); color: #0f766e; border: 1px solid #99f6e4; }
+
+    footer { text-align: center; font-size: 0.84rem; color: var(--text-muted); margin-top: 24px; }
+
+    @media (max-width: 960px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 16px 14px 48px; }
+      .sidebar { position: static; }
+      .ds-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ds-body { grid-template-columns: 1fr; }
+      .hero { padding: 24px 22px; }
+      section.card { padding: 22px 18px; }
+    }
+
+    @media (max-width: 680px) {
+      .ds-tabs { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .sidebar, .copy-btn, .quiz-actions, .ds-tabs { display: none !important; }
+      .page-wrapper { display: block; padding: 0; }
+      section.card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sidebar -->
+    <aside class="sidebar" aria-label="Lab navigation">
+      <p class="sidebar-title">Lab 17 Contents</p>
+      <ul class="toc-list">
+        <li><a href="#objectives">1. Learning Objectives</a></li>
+        <li><a href="#dsbulk-studio">2. Interactive DSBulk Studio</a></li>
+        <li><a href="#activity-1">A1. Install DSBulk &amp; Load CSV</a></li>
+        <li><a href="#activity-2">A2. Mapping (-m) &amp; Bad Rows</a></li>
+        <li><a href="#activity-3">A3. Unload Full &amp; Filtered CSV</a></li>
+        <li><a href="#activity-4">A4. Production Tuning Drill</a></li>
+        <li><a href="#cleanup">A5. Cleanup</a></li>
+        <li><a href="#summary">3. DSBulk Command Cheat Sheet</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+      </ul>
+
+      <div class="progress-box">
+        <div class="progress-label">
+          <span>Lab Progress</span>
+          <span id="progress-text">0 / 8 steps</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <div class="progress-label" style="margin-top: 12px;">
+          <span>Challenges Solved</span>
+          <span id="obs-progress-text">0 / 4</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="obs-progress-bar"></div>
+        </div>
+
+        <div class="hud-grid">
+          <div class="hud-stat">
+            <span class="num" id="xp-total">0 XP</span>
+            <span class="lbl">Lab Score</span>
+          </div>
+          <div class="hud-stat">
+            <span class="num" id="streak-count">0</span>
+            <span class="lbl">Streak</span>
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
+        <h1>Lab 17: High-Speed CSV Loading, Unloading &amp; Counting with DataStax Bulk Loader (DSBulk)</h1>
+        <p class="hero-sub">
+          Move beyond single-threaded <code>cqlsh COPY</code>! Install open-source <strong>DSBulk 1.11.0</strong> on <code>TrainingCluster</code>, bulk-load CSV files with <code>dsbulk load</code>, map mismatched CSV columns (<code>-m</code>) while quarantining bad rows into <code>.bad</code> files, count partitions safely with <code>dsbulk count</code>, and export both full tables and filtered CQL queries back to CSV via <code>dsbulk unload</code>.
+        </p>
+        <div class="meta-pills">
+          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, DSBulk 1.11.0, 3-Node Cluster</span>
+          <span class="pill"><strong>Datasets:</strong> <code>suppliers_catalog.csv</code> &amp; <code>vendor_feed_dirty.csv</code></span>
+          <span class="pill"><strong>Duration:</strong> 25 minutes</span>
+          <span class="pill"><strong>Difficulty:</strong> Intermediate</span>
+        </div>
+      </header>
+
+      <!-- 1. Learning Objectives -->
+      <section class="card" id="objectives">
+        <h2><span class="badge-num">1</span> Learning Objectives</h2>
+        <p>By the end of this lab, you will be able to:</p>
+        <ul>
+          <li>Install and run <strong>DSBulk 1.11.0</strong> against a multi-DC Apache Cassandra 5.0 cluster (specifying contact points <code>-h</code> and local datacenter <code>-dc</code>).</li>
+          <li>Bulk-load clean CSV files using <code>dsbulk load</code> and map non-matching CSV headers to Cassandra columns using <code>-m</code> (<code>--schema.mapping</code>).</li>
+          <li>Handle corrupt or dirty CSV rows gracefully using <code>-maxErrors</code> and inspect quarantined lines in DSBulk's <code>*.bad</code> files without aborting a multi-million-row pipeline.</li>
+          <li>Export both an entire table and a targeted CQL query (<code>-query</code>) to CSV using <code>dsbulk unload</code>, count records cleanly with <code>dsbulk count</code>, and throttle production throughput with <code>-maxPerSecond</code>.</li>
+        </ul>
+      </section>
+
+      <!-- 2. Interactive DSBulk Operations Studio -->
+      <section class="card" id="dsbulk-studio">
+        <h2><span class="badge-num">2</span> Interactive DSBulk Operations &amp; Pipeline Studio <span class="time-tag">~3 min</span></h2>
+        <p>
+          <strong>DSBulk</strong> is the production-grade Java bulk loader/unloader for CSV and JSON datasets. Click each tab below to explore how <code>load</code>, <code>unload</code>, and <code>count</code> work under the hood and when to choose DSBulk vs. <code>COPY</code> vs. <code>sstableloader</code>!
+        </p>
+
+        <div class="ds-studio" id="dsbulk-visualizer">
+          <div class="ds-tabs" role="tablist" aria-label="DSBulk Operations">
+            <button type="button" class="ds-tab active" data-tab="load">
+              <span class="ds-tag">1 &bull; INGEST</span>
+              <div class="ds-title">dsbulk load + Mapping</div>
+            </button>
+            <button type="button" class="ds-tab" data-tab="unload">
+              <span class="ds-tag">2 &bull; EXPORT</span>
+              <div class="ds-title">dsbulk unload (Full/Query)</div>
+            </button>
+            <button type="button" class="ds-tab" data-tab="count">
+              <span class="ds-tag">3 &bull; METRICS</span>
+              <div class="ds-title">dsbulk count &amp; Stats</div>
+            </button>
+            <button type="button" class="ds-tab" data-tab="compare">
+              <span class="ds-tag">4 &bull; COMPARE</span>
+              <div class="ds-title">DSBulk vs COPY vs Loader</div>
+            </button>
+          </div>
+
+          <div class="ds-body">
+            <div class="ds-panel">
+              <span class="ds-lbl">Pipeline Flow</span>
+              <div id="ds-visual"></div>
+            </div>
+            <div class="ds-panel">
+              <span class="ds-lbl">Command &amp; Engineering Note</span>
+              <pre class="ds-code" id="ds-code"></pre>
+              <div class="ds-note" id="ds-note"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 1: Install DSBulk & Load Clean CSV -->
+      <section class="card" id="activity-1">
+        <h2><span class="badge-num">A1</span> Activity 1: Install DSBulk 1.11.0 &amp; Bulk-Load Clean CSV <span class="time-tag">~7 min</span></h2>
+        <p>
+          Because <code>cassandra1</code> already runs Java 11/17, we can drop DSBulk 1.11.0 right inside <code>cassandra1</code> in seconds and load our prepared B2B catalog dataset (<code>labs/Lab17/suppliers_catalog.csv</code> — 10 rows)!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-1" />
+          <h3><label for="step-1-1">Step 1: Download DSBulk 1.11.0 inside cassandra1 and copy Lab 17's CSV files</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker compose -f cluster/docker-compose.yaml up -d
+
+# 1. Stage Lab 17's two CSV datasets inside cassandra1
+docker exec cassandra1 mkdir -p /tmp/dsbulk_data /tmp/dsbulk_export /tmp/dsbulk_logs
+docker cp labs/Lab17/suppliers_catalog.csv cassandra1:/tmp/dsbulk_data/suppliers_catalog.csv
+docker cp labs/Lab17/vendor_feed_dirty.csv cassandra1:/tmp/dsbulk_data/vendor_feed_dirty.csv
+
+# 2. Download &amp; unpack DSBulk 1.11.0 (~20 MB, takes ~15 seconds)
+docker exec cassandra1 bash -c "curl -sL https://github.com/datastax/dsbulk/releases/download/1.11.0/dsbulk-1.11.0.tar.gz | tar -xz -C /opt &amp;&amp; ln -sf /opt/dsbulk-1.11.0/bin/dsbulk /usr/local/bin/dsbulk"
+
+# 3. Verify DSBulk CLI works!
+docker exec cassandra1 dsbulk --version</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-2" />
+          <h3><label for="step-1-2">Step 2: Create lab17_dsbulk.products_catalog table</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 cqlsh -e "
+CREATE KEYSPACE IF NOT EXISTS lab17_dsbulk
+WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
+
+CREATE TABLE IF NOT EXISTS lab17_dsbulk.products_catalog (
+  category text,
+  city text,
+  product_id text,
+  product_name text,
+  supplier_name text,
+  unit_price decimal,
+  moq int,
+  PRIMARY KEY ((category, city), product_id)
+);
+"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-3" />
+          <h3><label for="step-1-3">Step 3: Load suppliers_catalog.csv with dsbulk load and verify via dsbulk count</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># Bulk-load 10 rows using header matching (header names match CQL columns 1-to-1!)
+docker exec cassandra1 dsbulk load \
+  -h cassandra1,cassandra2 \
+  -dc DC1 \
+  -cl LOCAL_QUORUM \
+  -k lab17_dsbulk \
+  -t products_catalog \
+  -url /tmp/dsbulk_data/suppliers_catalog.csv \
+  -header true \
+  -logDir /tmp/dsbulk_logs
+
+# Count rows quickly without SELECT COUNT(*) timeouts!
+docker exec cassandra1 dsbulk count \
+  -h cassandra1,cassandra2 \
+  -dc DC1 \
+  -k lab17_dsbulk \
+  -t products_catalog \
+  -logDir /tmp/dsbulk_logs</code></pre>
+        </div>
+        <p>
+          Look at DSBulk's live summary output: <strong>10 total rows, 10 successful, 0 failed</strong>, throughput metrics, and <code>dsbulk count</code> confirms <code>10</code> rows across the ring!
+        </p>
+
+        <div class="challenge-card" data-key="c1" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #1 &mdash; Why DSBulk Beats cqlsh COPY in Production</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why do production Cassandra teams use <code>dsbulk load</code> instead of <code>cqlsh COPY FROM</code> for gigabyte-scale CSV migrations?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Because <code>cqlsh COPY FROM</code> cannot read CSV files with headers.</button>
+            <button type="button" class="reason-chip" data-reason="b">DSBulk is multi-threaded, token-aware, supports rate limiting (<code>-maxPerSecond</code>), flexible column mapping (<code>-m</code>), automatic retries, and quarantines bad rows into <code>.bad</code> files for easy replay.</button>
+            <button type="button" class="reason-chip" data-reason="c">Because DSBulk bypasses Cassandra's CommitLog and Memtable completely.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Built on the high-performance Java Driver, DSBulk streams asynchronous token-aware CQL writes in parallel with robust error handling, throughput throttling, and resumable bad-record logs."></div>
+        </div>
+      </section>
+
+      <!-- Activity 2: Column Mapping (-m) & Bad-Record Quarantine -->
+      <section class="card" id="activity-2">
+        <h2><span class="badge-num">A2</span> Activity 2: Map Mismatched CSV Columns (-m) &amp; Quarantine Bad Rows <span class="time-tag">~6 min</span></h2>
+        <p>
+          Real-world vendor CSV feeds rarely match your exact CQL column names &mdash; and almost always contain occasional corrupted rows! Let's load <code>vendor_feed_dirty.csv</code> (which uses headers <code>cat,loc,sku,title,vendor,price_inr,min_qty</code> AND includes 1 bad row where <code>price_inr = NOT_A_NUMBER</code>) <strong>without editing the CSV file</strong>!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-1" />
+          <h3><label for="step-2-1">Step 1: Inspect vendor_feed_dirty.csv to see the renamed headers and malformed row</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 cat /tmp/dsbulk_data/vendor_feed_dirty.csv</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-2" />
+          <h3><label for="step-2-2">Step 2: Load with -m column mapping and -maxErrors 5, then inspect the quarantined .bad file</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># Map CSV headers -> Cassandra columns on the fly and tolerate up to 5 bad rows!
+docker exec cassandra1 dsbulk load \
+  -h cassandra1,cassandra2 \
+  -dc DC1 \
+  -k lab17_dsbulk \
+  -t products_catalog \
+  -url /tmp/dsbulk_data/vendor_feed_dirty.csv \
+  -header true \
+  -m "cat=category, loc=city, sku=product_id, title=product_name, vendor=supplier_name, price_inr=unit_price, min_qty=moq" \
+  -maxErrors 5 \
+  -logDir /tmp/dsbulk_logs
+
+# Inspect the exact quarantined bad row saved by DSBulk!
+docker exec cassandra1 sh -c "cat /tmp/dsbulk_logs/LOAD_*/*.bad"
+
+# Confirm total count is now 14 (10 clean + 4 valid vendor rows; 1 bad row quarantined!)
+docker exec cassandra1 dsbulk count -h cassandra1,cassandra2 -dc DC1 -k lab17_dsbulk -t products_catalog -logDir /tmp/dsbulk_logs</code></pre>
+        </div>
+
+        <div class="callout tip">
+          <span class="callout-title">Instant Bad-Row Replay Workflow</span>
+          Because DSBulk writes every rejected line verbatim into <code>mapping-errors.bad</code> (preserving valid CSV format!), engineers simply fix the handful of bad rows in the <code>.bad</code> file and re-run <code>dsbulk load -url .../mapping-errors.bad</code> &mdash; never re-loading the 49,999,997 rows that already succeeded!
+        </div>
+
+        <div class="challenge-card" data-key="c2" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #2 &mdash; Error Tolerance &amp; Mapping</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">In Activity 2, why did DSBulk successfully load 4 of the 5 rows from <code>vendor_feed_dirty.csv</code> even though row 4 had <code>NOT_A_NUMBER</code> in a <code>decimal</code> column?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Because <code>-maxErrors 5</code> allowed the job to continue past up to 5 errors while isolating the malformed CSV line into a <code>.bad</code> file inside <code>-logDir</code>.</button>
+            <button type="button" class="reason-chip" data-reason="b">Because DSBulk automatically converted <code>NOT_A_NUMBER</code> into <code>0.00</code> and inserted it anyway.</button>
+            <button type="button" class="reason-chip" data-reason="c">Because Cassandra ignores data types on <code>decimal</code> columns.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="DSBulk strictly validates types against Cassandra's schema, skips invalid rows up to -maxErrors, and writes them cleanly to *.bad logs for targeted inspection and replay."></div>
+        </div>
+      </section>
+
+      <!-- Activity 3: Unload Full Table & Filtered Query to CSV -->
+      <section class="card" id="activity-3">
+        <h2><span class="badge-num">A3</span> Activity 3: Unload Data from Cassandra to CSV (Full Table &amp; Filtered Query) <span class="time-tag">~6 min</span></h2>
+        <p>
+          Now let's go in reverse with <strong><code>dsbulk unload</code></strong>: first exporting the entire 14-row catalog to CSV files, and then exporting a targeted subset (only <code>'Industrial Pumps'</code> in <code>'Pune'</code>) using <code>-query</code>!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-1" />
+          <h3><label for="step-3-1">Step 1: Unload the entire lab17_dsbulk.products_catalog table to CSV files</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 dsbulk unload \
+  -h cassandra1,cassandra2 \
+  -dc DC1 \
+  -k lab17_dsbulk \
+  -t products_catalog \
+  -url /tmp/dsbulk_export/full_catalog \
+  -header true \
+  -logDir /tmp/dsbulk_logs
+
+# Inspect the generated CSV file(s) inside /tmp/dsbulk_export/full_catalog
+docker exec cassandra1 sh -c "ls -lh /tmp/dsbulk_export/full_catalog/ &amp;&amp; head -n 20 /tmp/dsbulk_export/full_catalog/output-*.csv"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-2" />
+          <h3><label for="step-3-2">Step 2: Unload a filtered partition (Pune Industrial Pumps only) via -query and inspect the CSV</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 dsbulk unload \
+  -h cassandra1,cassandra2 \
+  -dc DC1 \
+  -query "SELECT product_id, product_name, supplier_name, unit_price, moq FROM lab17_dsbulk.products_catalog WHERE category = 'Industrial Pumps' AND city = 'Pune'" \
+  -url /tmp/dsbulk_export/pune_pumps \
+  -header true \
+  -maxFiles 1 \
+  -logDir /tmp/dsbulk_logs
+
+# View the exact filtered CSV output!
+docker exec cassandra1 sh -c "cat /tmp/dsbulk_export/pune_pumps/output-*.csv"</code></pre>
+        </div>
+        <p>
+          Notice how cleanly <code>-query</code> combined with <code>-maxFiles 1</code> produced a single, ready-to-share CSV report containing only the 4 Pune industrial pumps (3 from clean load + 1 mapped from the vendor feed)!
+        </p>
+
+        <div class="challenge-card" data-key="c3" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #3 &mdash; Parallel Sharded CSV Unloads</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why does <code>dsbulk unload</code> write into a directory of numbered files (<code>output-000001.csv</code>, <code>output-000002.csv</code>, ...) by default rather than funneling terabytes through one single file?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Because Linux filesystems cannot store CSV files larger than 10 KB.</button>
+            <button type="button" class="reason-chip" data-reason="b">Because each Cassandra column must be written into a separate CSV file.</button>
+            <button type="button" class="reason-chip" data-reason="c">Multiple worker threads scan parallel token ranges concurrently and write to independent files without file-lock contention (and you can set <code>-maxFiles 1</code> for small exports).</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Parallel token-range readers writing to sharded output files unlock massive export throughput—while -maxFiles 1 is handy when exporting small analytical extracts."></div>
+        </div>
+      </section>
+
+      <!-- Activity 4: Interactive Production Tuning & Command Drill -->
+      <section class="card" id="activity-4">
+        <h2><span class="badge-num">A4</span> Activity 4: Production DSBulk Tuning &amp; Command Picker Drill <span class="time-tag">~5 min</span></h2>
+        <p>
+          Test your fluency with DSBulk's essential production options across 6 realistic engineering tasks!
+        </p>
+
+        <div class="dr-widget" id="dsbulk-drill">
+          <div class="dr-head">
+            <span class="dr-title">Interactive DSBulk Drill: Choose the Right Subcommand or Flag!</span>
+            <span class="dr-score" id="dr-score">0 / 6 solved</span>
+          </div>
+          <div class="dr-list" id="dr-list"></div>
+        </div>
+
+        <div class="callout note">
+          <span class="callout-title">Protecting Live Production Traffic During DSBulk Jobs</span>
+          Because DSBulk is fast enough to saturate cluster CPU and disk I/O, always add rate limiting in production:
+          <code>--executor.maxPerSecond 10000</code> (or short flag <code>-maxPerSecond 10000</code>) and <code>--engine.maxConcurrentQueries AUTO</code>, and prefer <code>-cl LOCAL_ONE</code> or <code>LOCAL_QUORUM</code> with <code>-dc &lt;local_dc&gt;</code>!
+        </div>
+
+        <div class="challenge-card" data-key="c4" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #4 &mdash; Throttling Production Bulk Loads</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">You need to backfill 80 million historical rows from CSV into a live Cassandra cluster during business hours without impacting user-facing P99 latency. Which DSBulk setting is essential?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Set <code>-cl ALL</code> so every single node across all datacenters blocks on every row.</button>
+            <button type="button" class="reason-chip" data-reason="b">Throttle throughput with <code>-maxPerSecond</code> (e.g., <code>-maxPerSecond 5000</code>) and target the local datacenter with <code>-dc</code> &amp; <code>-cl LOCAL_QUORUM</code>.</button>
+            <button type="button" class="reason-chip" data-reason="c">Switch to single-threaded <code>cqlsh COPY</code> with <code>ALLOW FILTERING</code>.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Rate-limiting via -maxPerSecond prevents DSBulk from overwhelming compaction and memtable flush queues while keeping live application latencies smooth."></div>
+        </div>
+
+        <!-- DSBulk Mastery Board -->
+        <div class="discovery-board" aria-live="polite">
+          <div class="discovery-board-head">
+            <span class="discovery-board-title">DSBulk Bulk Operations Mastery Board</span>
+            <span class="discovery-board-sub">Unlock all 4 milestones across Activities 1&ndash;4</span>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. Parallel Load</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Map &amp; Bad Rows</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. Sharded Unload</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. Rate Limiting</div><span class="cl-state">Locked ?</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 5: Cleanup -->
+      <section class="card" id="cleanup">
+        <h2><span class="badge-num">A5</span> Activity 5: Clean Up Lab Resources <span class="time-tag">~1 min</span></h2>
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-5-1" />
+          <h3><label for="step-5-1">Step 1: Drop lab17_dsbulk keyspace and remove temporary CSV/log directories</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab17_dsbulk;"
+docker exec cassandra1 rm -rf /tmp/dsbulk_data /tmp/dsbulk_export /tmp/dsbulk_logs</code></pre>
+        </div>
+      </section>
+
+      <!-- 3. DSBulk Command Cheat Sheet -->
+      <section class="card" id="summary">
+        <h2><span class="badge-num">3</span> Quick Reference: Essential DSBulk Subcommands &amp; Flags</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Command / Flag</th>
+                <th>Purpose</th>
+                <th>Example</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>dsbulk load</code></td>
+                <td>Bulk-import CSV or JSON files into Cassandra</td>
+                <td><code>dsbulk load -h c1 -dc DC1 -k ks -t tbl -url data.csv -header true</code></td>
+              </tr>
+              <tr>
+                <td><code>dsbulk unload</code></td>
+                <td>Export full table or custom CQL query to CSV/JSON</td>
+                <td><code>dsbulk unload -h c1 -dc DC1 -k ks -t tbl -url /out/ -header true</code></td>
+              </tr>
+              <tr>
+                <td><code>dsbulk count</code></td>
+                <td>Distributed parallel row count &amp; partition size stats</td>
+                <td><code>dsbulk count -h c1 -dc DC1 -k ks -t tbl --stats.modes partitions</code></td>
+              </tr>
+              <tr>
+                <td><code>-m</code> (<code>--schema.mapping</code>)</td>
+                <td>Map mismatched CSV headers/positions to CQL columns</td>
+                <td><code>-m "sku=product_id, price_inr=unit_price"</code></td>
+              </tr>
+              <tr>
+                <td><code>-query</code></td>
+                <td>Export only rows matching a specific CQL <code>SELECT</code></td>
+                <td><code>-query "SELECT * FROM ks.tbl WHERE pk = 'val'"</code></td>
+              </tr>
+              <tr>
+                <td><code>-maxErrors</code> / <code>-logDir</code></td>
+                <td>Continue past bad rows and save them into <code>*.bad</code></td>
+                <td><code>-maxErrors 100 -logDir /tmp/dsbulk_logs</code></td>
+              </tr>
+              <tr>
+                <td><code>-maxPerSecond</code></td>
+                <td>Throttle operations/sec to protect live production traffic</td>
+                <td><code>-maxPerSecond 10000</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Knowledge Check (5 Questions) -->
+      <section class="card" id="knowledge-check">
+        <h2><span class="badge-num">4</span> Knowledge Check</h2>
+        <p>Verify your mastery of DataStax Bulk Loader (DSBulk) with these 5 quick questions.</p>
+
+        <form id="quiz-form">
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">1. Which DSBulk option lets you load a CSV whose headers (e.g., <code>sku, price_inr</code>) differ from the Cassandra table's column names (<code>product_id, unit_price</code>) without editing the CSV?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q1" value="a" /> <code>-m</code> (<code>--schema.mapping</code>)</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="b" /> <code>-header false</code></label>
+              <label class="quiz-option"><input type="radio" name="q1" value="c" /> <code>--throttle-mib</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="-m (--schema.mapping) maps CSV field names or positional indexes directly to Cassandra columns on the fly."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">2. Where does DSBulk save malformed CSV rows when a load job encounters data-type conversion errors under <code>-maxErrors</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q2" value="a" /> It silently drops them without logging anything.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="b" /> It inserts them into a hidden Cassandra table named <code>system.bad_rows</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="c" /> Inside <code>*.bad</code> files under the operation's log directory (<code>-logDir</code>), formatted ready for fixing and replay.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="DSBulk writes exact failed source records to *.bad files (such as mapping-errors.bad) so you can fix only those rows and re-load them."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">3. How do you export ONLY a specific partition (e.g., <code>WHERE category = 'Industrial Pumps' AND city = 'Pune'</code>) to CSV using DSBulk?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q3" value="a" /> Use <code>dsbulk load -where "..."</code></label>
+              <label class="quiz-option"><input type="radio" name="q3" value="b" /> Use <code>dsbulk unload -query "SELECT ... WHERE category = 'Industrial Pumps' AND city = 'Pune'"</code></label>
+              <label class="quiz-option"><input type="radio" name="q3" value="c" /> Use <code>sstableloader --filter</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="dsbulk unload -query accepts any valid CQL SELECT query to export targeted slices straight to CSV or JSON."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">4. Why is <code>dsbulk count</code> strongly preferred over running <code>SELECT COUNT(*) FROM big_table;</code> in <code>cqlsh</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> <code>SELECT COUNT(*)</code> times out on large tables via a single coordinator scan, whereas <code>dsbulk count</code> splits the ring into small parallel token-range reads with retries.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> Because Cassandra forbids the <code>COUNT()</code> keyword in CQL.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> Because <code>dsbulk count</code> only estimates row counts from disk size.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="dsbulk count distributes token-range counting across worker threads cleanly and can also report the largest partitions via --stats.modes partitions."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">5. When specifying explicit contact points (<code>-h cassandra1,cassandra2</code>) on a multi-DC cluster, which additional flag is required by Java Driver 4.x inside DSBulk?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q5" value="a" /> <code>--allow-filtering</code></label>
+              <label class="quiz-option"><input type="radio" name="q5" value="b" /> <code>--gc-grace 0</code></label>
+              <label class="quiz-option"><input type="radio" name="q5" value="c" /> <code>-dc &lt;local_datacenter&gt;</code> (e.g., <code>-dc DC1</code>)</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Java Driver 4.x requires specifying the local datacenter (-dc) whenever custom contact points (-h) are provided so traffic stays local."></div>
+          </div>
+
+          <div class="quiz-actions">
+            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
+            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
+            <span class="score-banner" id="quiz-score"></span>
+          </div>
+        </form>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 17: Bulk CSV Loading &amp; Unloading with DSBulk
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // Copy-to-clipboard for code blocks
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1600);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1600);
+        }
+      });
+    });
+
+    // Step progress tracker
+    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
+    const progressBar = document.getElementById("progress-bar");
+    const progressText = document.getElementById("progress-text");
+
+    function updateProgress() {
+      const done = stepChecks.filter((cb) => cb.checked).length;
+      const total = stepChecks.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      progressBar.style.width = pct + "%";
+      progressText.textContent = `${done} / ${total} steps`;
+    }
+
+    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
+    updateProgress();
+
+    // Interactive DSBulk Operations Studio
+    const dsTabsData = {
+      load: {
+        visual: `
+          <div class="pipe-box green">
+            <div class="pipe-head">CSV/JSON -&gt; DSBulk Workers -&gt; Cassandra Ring</div>
+            <div class="pipe-rows">
+              <div class="p-row"><span class="a">1. Read CSV + Map (-m)</span><span class="b">cat-&gt;category, sku-&gt;product_id</span></div>
+              <div class="p-row"><span class="a">2. Token-Aware Async Writes</span><span class="b">Batched per replica, rate-limited</span></div>
+              <div class="p-row err"><span class="a">3. Invalid Rows (NOT_A_NUMBER)</span><span class="b">Quarantined in *.bad (job continues!)</span></div>
+            </div>
+          </div>
+        `,
+        code: "dsbulk load -h cassandra1,cassandra2 -dc DC1 \\\n  -k lab17_dsbulk -t products_catalog \\\n  -url vendor_feed_dirty.csv -header true \\\n  -m \"cat=category, loc=city, sku=product_id, ...\" \\\n  -maxErrors 5 -logDir /tmp/dsbulk_logs",
+        note: "<strong>Production Power:</strong> Async token-aware writes + column mapping + bad-row quarantine let you ingest millions of CSV/JSON records cleanly without pre-processing files!"
+      },
+      unload: {
+        visual: `
+          <div class="pipe-box">
+            <div class="pipe-head">Parallel Token-Range Readers -&gt; Sharded CSV Output</div>
+            <div class="pipe-rows">
+              <div class="p-row"><span class="a">Full Table Scan</span><span class="b">Splits ring into concurrent range reads</span></div>
+              <div class="p-row"><span class="a">Custom -query Filter</span><span class="b">Exports exact partition/slice only</span></div>
+              <div class="p-row"><span class="a">Output Files</span><span class="b">output-000001.csv (or -maxFiles 1)</span></div>
+            </div>
+          </div>
+        `,
+        code: "dsbulk unload -h cassandra1,cassandra2 -dc DC1 \\\n  -k lab17_dsbulk -t products_catalog \\\n  -url /tmp/dsbulk_export/full_catalog -header true",
+        note: "<strong>Flexible Exports:</strong> Supports CSV, JSON, stdin/stdout (<code>-url \"-\"</code>), custom CQL <code>-query</code> filters, and parallel sharded output files!"
+      },
+      count: {
+        visual: `
+          <div class="pipe-box purple">
+            <div class="pipe-head">Distributed Ring Count (Zero Coordinator Timeouts!)</div>
+            <div class="pipe-rows">
+              <div class="p-row"><span class="a">cqlsh SELECT COUNT(*)</span><span class="b">Fails / times out on big tables!</span></div>
+              <div class="p-row"><span class="a">dsbulk count</span><span class="b">Parallel token-range scans + retries</span></div>
+              <div class="p-row"><span class="a">--stats.modes partitions</span><span class="b">Finds top largest wide partitions!</span></div>
+            </div>
+          </div>
+        `,
+        code: "dsbulk count -h cassandra1,cassandra2 -dc DC1 \\\n  -k lab17_dsbulk -t products_catalog \\\n  --stats.modes partitions",
+        note: "<strong>Bonus SRE Trick:</strong> Running <code>dsbulk count --stats.modes partitions</code> reveals your biggest hot/wide partitions across the cluster!"
+      },
+      compare: {
+        visual: `
+          <div class="pipe-box">
+            <div class="pipe-head">Pick the Right Bulk Tool Every Time</div>
+            <div class="pipe-rows">
+              <div class="p-row"><span class="a">cqlsh COPY</span><span class="b">Quick dev CSVs (&lt; 100k rows)</span></div>
+              <div class="p-row"><span class="a">DSBulk (load/unload)</span><span class="b">Production CSV / JSON (millions+ rows)</span></div>
+              <div class="p-row"><span class="a">sstableloader</span><span class="b">Binary SSTable snapshots across topologies</span></div>
+            </div>
+          </div>
+        `,
+        code: "# CSV/JSON in production -> DSBulk\n# Binary SSTables across clusters -> sstableloader\n# Same-node local snapshot -> nodetool import",
+        note: "<strong>Rule of Thumb:</strong> Use <strong>DSBulk</strong> whenever your source or destination is CSV/JSON; use <strong>sstableloader</strong> / <strong>Medusa</strong> when working with Cassandra binary SSTable snapshots!"
+      }
+    };
+
+    const dsTabs = Array.from(document.querySelectorAll(".ds-tab[data-tab]"));
+    const dsVisEl = document.getElementById("ds-visual");
+    const dsCodeEl = document.getElementById("ds-code");
+    const dsNoteEl = document.getElementById("ds-note");
+
+    function renderDsTab(key) {
+      const d = dsTabsData[key];
+      dsVisEl.innerHTML = d.visual;
+      dsCodeEl.textContent = d.code;
+      dsNoteEl.innerHTML = d.note;
+    }
+
+    dsTabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        dsTabs.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderDsTab(btn.dataset.tab);
+      });
+    });
+
+    renderDsTab("load");
+
+    // Interactive DSBulk Drill
+    const drCases = [
+      {
+        q: "1. A partner sends a CSV with headers <code>item_code, cost</code> that must load into CQL columns <code>product_id, unit_price</code>.",
+        ans: "map",
+        why: "Use -m 'item_code=product_id, cost=unit_price' to remap headers on the fly without pre-processing the CSV!"
+      },
+      {
+        q: "2. You want to load 40M CSV rows during peak hours without spiking production P99 latencies.",
+        ans: "rate",
+        why: "Add -maxPerSecond <N> (e.g., -maxPerSecond 8000) to throttle write rate smoothly."
+      },
+      {
+        q: "3. Analysts ask for a CSV export containing ONLY rows from <code>city = 'Pune'</code> and <code>category = 'Industrial Pumps'</code>.",
+        ans: "query",
+        why: "Use dsbulk unload -query \"SELECT ... WHERE category = 'Industrial Pumps' AND city = 'Pune'\" to export only the target partition!"
+      },
+      {
+        q: "4. A 20M-row CSV load failed halfway because 12 rows had bad timestamps — you want the load to finish and isolate bad rows.",
+        ans: "errors",
+        why: "Set -maxErrors 100 -logDir /path so valid rows succeed and the 12 bad lines are written to *.bad for targeted fixing and replay."
+      },
+      {
+        q: "5. Running <code>SELECT COUNT(*)</code> in <code>cqlsh</code> timed out on a 50M-row table, and you also want to spot your largest partitions.",
+        ans: "count",
+        why: "Run dsbulk count --stats.modes partitions for a resilient parallel ring count plus top-partition diagnostics!"
+      },
+      {
+        q: "6. You need to restore binary SSTable snapshots taken in Lab 15 into a smaller staging cluster.",
+        ans: "loader",
+        why: "DSBulk is for CSV/JSON! For binary Cassandra SSTables across topologies, use sstableloader (Lab 16) or Medusa."
+      }
+    ];
+
+    const drListEl = document.getElementById("dr-list");
+    const drScoreEl = document.getElementById("dr-score");
+    const drSolved = new Set();
+
+    drListEl.innerHTML = drCases
+      .map((c, idx) => `
+        <div class="dr-card" id="drc-${idx}">
+          <div class="dr-q">${c.q}</div>
+          <div class="dr-opts">
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="map">-m (--schema.mapping)</button>
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="rate">-maxPerSecond</button>
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="query">unload -query</button>
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="errors">-maxErrors + *.bad</button>
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="count">dsbulk count</button>
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="loader">Use sstableloader</button>
+          </div>
+          <div class="dr-why" id="drw-${idx}"></div>
+        </div>
+      `)
+      .join("");
+
+    drListEl.querySelectorAll(".dr-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx);
+        const val = btn.dataset.val;
+        const card = document.getElementById(`drc-${idx}`);
+        const why = document.getElementById(`drw-${idx}`);
+        const ok = val === drCases[idx].ans;
+
+        card.querySelectorAll(".dr-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
+        card.classList.remove("ok", "bad");
+
+        if (ok) {
+          btn.classList.add("hit-ok");
+          card.classList.add("ok");
+          why.textContent = "Spot on! " + drCases[idx].why;
+          drSolved.add(idx);
+        } else {
+          btn.classList.add("hit-bad");
+          card.classList.add("bad");
+          why.textContent = "Not quite \u2014 " + drCases[idx].why;
+          drSolved.delete(idx);
+        }
+        drScoreEl.textContent = `${drSolved.size} / ${drCases.length} solved`;
+      });
+    });
+
+    // Gamified Student Challenges + Mastery Board
+    const STORAGE_KEY = "cassandra_lab17_dsbulk_v1";
+    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
+    const obsProgressBar = document.getElementById("obs-progress-bar");
+    const obsProgressText = document.getElementById("obs-progress-text");
+    const xpTotalEl = document.getElementById("xp-total");
+    const streakEl = document.getElementById("streak-count");
+    const resetLabBtn = document.getElementById("reset-lab-btn");
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
+      } catch {
+        return { solved: {}, streak: 0 };
+      }
+    }
+
+    function saveState(st) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const labState = loadState();
+    if (!labState.solved) labState.solved = {};
+
+    function unlockTile(key) {
+      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
+      if (!tile) return;
+      tile.classList.add("unlocked");
+      tile.querySelector(".cl-state").textContent = "Mastered";
+    }
+
+    function updateHud() {
+      const solvedCount = challengeCards.filter((c) => labState.solved[c.dataset.key]).length;
+      const total = challengeCards.length;
+      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
+      obsProgressBar.style.width = pct + "%";
+      obsProgressText.textContent = `${solvedCount} / ${total}`;
+      xpTotalEl.textContent = `${solvedCount * 10} XP`;
+      streakEl.textContent = `${labState.streak || 0}`;
+    }
+
+    challengeCards.forEach((card) => {
+      const key = card.dataset.key;
+      const expected = card.dataset.reason;
+      const chips = Array.from(card.querySelectorAll(".reason-chip"));
+      const verifyBtn = card.querySelector(".verify-btn");
+      const feedback = card.querySelector(".challenge-feedback");
+      const xpPill = card.querySelector(".xp-pill");
+      let chosen = null;
+
+      chips.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          chips.forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          chosen = btn.dataset.reason;
+        });
+      });
+
+      function markSolved() {
+        card.classList.add("solved");
+        xpPill.textContent = "Solved +10 XP";
+        verifyBtn.textContent = "Unlocked";
+        feedback.className = "challenge-feedback ok";
+        feedback.textContent = "Correct! " + feedback.dataset.explanation;
+        unlockTile(key);
+      }
+
+      if (labState.solved[key]) {
+        chosen = expected;
+        const matchChip = chips.find((b) => b.dataset.reason === expected);
+        if (matchChip) matchChip.classList.add("selected");
+        markSolved();
+      }
+
+      verifyBtn.addEventListener("click", () => {
+        if (!chosen) {
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Select an option above first, then click Verify & Unlock.";
+          return;
+        }
+        if (chosen === expected) {
+          if (!labState.solved[key]) {
+            labState.solved[key] = true;
+            labState.streak = (labState.streak || 0) + 1;
+            saveState(labState);
+          }
+          markSolved();
+          updateHud();
+        } else {
+          labState.streak = 0;
+          saveState(labState);
+          updateHud();
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Not quite \u2014 review the Interactive DSBulk Studio and try again!";
+        }
+      });
+    });
+
+    resetLabBtn.addEventListener("click", () => {
+      if (!confirm("Reset all Lab 17 challenges and XP?")) return;
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      location.reload();
+    });
+
+    updateHud();
+
+    // Knowledge Check Quiz
+    const checkBtn = document.getElementById("check-quiz-btn");
+    const resetBtn = document.getElementById("reset-quiz-btn");
+    const scoreBanner = document.getElementById("quiz-score");
+    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
+
+    checkBtn.addEventListener("click", () => {
+      let score = 0;
+      quizItems.forEach((item) => {
+        const expected = item.dataset.answer;
+        const selected = item.querySelector("input[type='radio']:checked");
+        const feedback = item.querySelector(".quiz-feedback");
+        const explanation = feedback.dataset.explanation;
+
+        if (!selected) {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Please select an answer before checking.";
+          return;
+        }
+
+        if (selected.value === expected) {
+          score += 1;
+          feedback.className = "quiz-feedback correct";
+          feedback.textContent = "Correct! " + explanation;
+        } else {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Not quite. " + explanation;
+        }
+      });
+
+      scoreBanner.style.display = "inline-block";
+      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      document.getElementById("quiz-form").reset();
+      quizItems.forEach((item) => {
+        const feedback = item.querySelector(".quiz-feedback");
+        feedback.className = "quiz-feedback";
+        feedback.textContent = "";
+      });
+      scoreBanner.style.display = "none";
+      scoreBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>

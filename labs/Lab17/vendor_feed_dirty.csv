@@ -1,0 +1,6 @@
+cat,loc,sku,title,vendor,price_inr,min_qty
+Industrial Pumps,Pune,PROD-105,15HP Multistage Boiler Pump,Sahyadri Flow Tech,68500.00,2
+Industrial Pumps,Chennai,PROD-106,2HP Chemical Dosing Pump,Coromandel Pumps Ltd,15400.00,6
+Solar Panels,Jaipur,PROD-204,10kW On-Grid Solar Kit,Rajputana Renewables,315000.00,1
+Industrial Pumps,Pune,PROD-BAD1,Corrupted Price Row Pump,Bad Feed Vendor,NOT_A_NUMBER,3
+Packaging Machinery,Mumbai,PROD-402,Semi-Auto Carton Strapping Machine,Western Pack Corp,48900.00,2

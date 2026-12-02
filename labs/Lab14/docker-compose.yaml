@@ -1,0 +1,85 @@
+services:
+
+  node1:
+    # UPGRADE STEP (Step 2.3 - Seed Node LAST): Change 4.0 -> 5.0
+    image: cassandra:4.0
+    container_name: node1
+    hostname: node1
+
+    environment:
+      CASSANDRA_CLUSTER_NAME: UpgradeCluster
+      CASSANDRA_SEEDS: node1
+      CASSANDRA_DC: DC1
+      CASSANDRA_RACK: Rack1
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      CASSANDRA_NUM_TOKENS: 16
+      MAX_HEAP_SIZE: 1G
+      HEAP_NEWSIZE: 256M
+
+    ports:
+      - "127.0.0.1:9042:9042"
+
+    volumes:
+      - lab14_node1_data:/var/lib/cassandra
+
+    networks:
+      - upgrade_net
+
+  node2:
+    # UPGRADE STEP (Step 2.2 - Second Node): Change 4.0 -> 5.0
+    image: cassandra:4.0
+    container_name: node2
+    hostname: node2
+
+    environment:
+      CASSANDRA_CLUSTER_NAME: UpgradeCluster
+      CASSANDRA_SEEDS: node1
+      CASSANDRA_DC: DC1
+      CASSANDRA_RACK: Rack2
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      CASSANDRA_NUM_TOKENS: 16
+      MAX_HEAP_SIZE: 1G
+      HEAP_NEWSIZE: 256M
+
+    ports:
+      - "127.0.0.1:9043:9042"
+
+    volumes:
+      - lab14_node2_data:/var/lib/cassandra
+
+    networks:
+      - upgrade_net
+
+  node3:
+    # UPGRADE STEP (Step 2.1 - First Node): Change 4.0 -> 5.0
+    image: cassandra:4.0
+    container_name: node3
+    hostname: node3
+
+    environment:
+      CASSANDRA_CLUSTER_NAME: UpgradeCluster
+      CASSANDRA_SEEDS: node1
+      CASSANDRA_DC: DC2
+      CASSANDRA_RACK: Rack1
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      CASSANDRA_NUM_TOKENS: 16
+      MAX_HEAP_SIZE: 1G
+      HEAP_NEWSIZE: 256M
+
+    ports:
+      - "127.0.0.1:9044:9042"
+
+    volumes:
+      - lab14_node3_data:/var/lib/cassandra
+
+    networks:
+      - upgrade_net
+
+networks:
+  upgrade_net:
+    driver: bridge
+
+volumes:
+  lab14_node1_data:
+  lab14_node2_data:
+  lab14_node3_data:

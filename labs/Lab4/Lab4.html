@@ -1,0 +1,2230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 4: Inside the Cassandra Write Path — Commit Log, Memtable &amp; SSTables</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #dde4ee;
+      --text: #1e293b;
+      --text-muted: #526277;
+      --primary: #0f62fe;
+      --primary-dark: #0043ce;
+      --primary-soft: #edf4ff;
+      --teal: #0d9488;
+      --teal-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #f59e0b;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --code-header: #1e293b;
+      --success: #15803d;
+      --success-bg: #f0fdf4;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --radius: 10px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    /* Layout */
+    .page-wrapper {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      max-width: 1280px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 28px 24px 64px;
+    }
+
+    /* Sidebar TOC */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin: 0 0 12px;
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .toc-list li {
+      margin: 4px 0;
+    }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 6px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-list a:hover {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .progress-box {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--surface-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--teal));
+      transition: width 0.25s ease;
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .hud-stat {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .hud-stat .num {
+      display: block;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .hud-stat .lbl {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .sidebar-actions {
+      margin-top: 12px;
+    }
+
+    .sidebar-actions .btn {
+      width: 100%;
+      font-size: 0.82rem;
+      padding: 8px 10px;
+    }
+
+    /* Main Content */
+    .content {
+      min-width: 0;
+    }
+
+    /* Hero Banner */
+    .hero {
+      background: linear-gradient(135deg, #0b2545 0%, #1d3557 52%, #0d9488 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 32px 36px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 25px rgba(11, 37, 69, 0.16);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 {
+      margin: 0 0 16px;
+      font-size: 1.9rem;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.86rem;
+    }
+
+    .pill strong {
+      font-weight: 600;
+      opacity: 0.9;
+    }
+
+    /* Sections */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 20px;
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 1.4rem;
+      color: #0f172a;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--surface-subtle);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 7px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .time-tag {
+      margin-left: auto;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      color: var(--text-muted);
+    }
+
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 1.08rem;
+      color: #0f172a;
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    ul, ol {
+      margin: 0 0 16px;
+      padding-left: 22px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--surface-subtle);
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+    }
+
+    /* Step Checkbox */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 22px 0 10px;
+    }
+
+    .step-header h3 {
+      margin: 0;
+    }
+
+    .step-check {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--teal);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Code Blocks */
+    .code-block {
+      margin: 12px 0 18px;
+      border-radius: 9px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      background: var(--code-bg);
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: var(--code-header);
+      color: #94a3b8;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 5px;
+      padding: 3px 10px;
+      font-size: 0.76rem;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .copy-btn.copied {
+      background: #15803d;
+      border-color: #16a34a;
+      color: #ffffff;
+    }
+
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      color: var(--code-text);
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      line-height: 1.55;
+    }
+
+    pre code {
+      background: none;
+      color: inherit;
+      padding: 0;
+      border: none;
+      font-size: inherit;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin: 16px 0;
+      border-left: 4px solid;
+      font-size: 0.94rem;
+    }
+
+    .callout-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .callout.note {
+      background: var(--primary-soft);
+      border-left-color: var(--primary);
+      color: #1e3a5f;
+    }
+
+    .callout.instructor {
+      background: var(--amber-soft);
+      border-left-color: var(--amber-border);
+      color: #78350f;
+    }
+
+    /* Interactive Write Path Simulator */
+    .wp-sim {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 20px 22px;
+      margin: 16px 0;
+      border: 1px solid #1e293b;
+    }
+
+    .wp-sim-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .wp-sim-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin: 0;
+    }
+
+    .wp-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .sim-btn {
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      border-radius: 7px;
+      padding: 8px 13px;
+      font-size: 0.83rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .sim-btn:hover {
+      background: #334155;
+      transform: translateY(-1px);
+    }
+
+    .sim-btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    .sim-btn.primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .sim-btn.teal {
+      background: var(--teal);
+      border-color: var(--teal);
+    }
+
+    .sim-btn.teal:hover {
+      background: #0f766e;
+    }
+
+    .sim-btn.purple {
+      background: var(--purple);
+      border-color: var(--purple);
+    }
+
+    .sim-btn.purple:hover {
+      background: #6d28d9;
+    }
+
+    .wp-stage {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .wp-col {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 12px 14px;
+      min-height: 175px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .wp-col-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #334155;
+    }
+
+    .wp-col-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .wp-col-tag {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .tag-disk {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fcd34d;
+    }
+
+    .tag-ram {
+      background: rgba(15, 98, 254, 0.28);
+      color: #93c5fd;
+    }
+
+    .tag-imm {
+      background: rgba(13, 148, 136, 0.28);
+      color: #5eead4;
+    }
+
+    .wp-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.77rem;
+      flex: 1;
+    }
+
+    .wp-empty {
+      color: #64748b;
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-style: italic;
+      margin-top: 12px;
+    }
+
+    .wp-entry {
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #0f172a;
+      border-left: 3px solid #38bdf8;
+      color: #e2e8f0;
+      animation: fadePop 0.2s ease;
+    }
+
+    .wp-entry.commit {
+      border-left-color: #f59e0b;
+    }
+
+    .wp-entry.mem {
+      border-left-color: #3b82f6;
+    }
+
+    .wp-entry.sst {
+      border-left-color: #14b8a6;
+    }
+
+    .wp-entry .sst-hdr {
+      display: block;
+      font-weight: 700;
+      color: #5eead4;
+      margin-bottom: 2px;
+    }
+
+    .wp-narration {
+      background: rgba(15, 98, 254, 0.16);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.86rem;
+      color: #dbeafe;
+    }
+
+    @keyframes fadePop {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 14px 0 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.91rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-subtle);
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    /* Quick Challenge Cards */
+    .challenge-card {
+      background: linear-gradient(180deg, #fafcff 0%, #f4f7fb 100%);
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 15px 18px;
+      margin: 14px 0 22px;
+    }
+
+    .challenge-card.solved {
+      border-left-color: #16a34a;
+      background: linear-gradient(180deg, #f9fefb 0%, #f0fdf4 100%);
+    }
+
+    .challenge-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .challenge-badge {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--primary);
+    }
+
+    .challenge-card.solved .challenge-badge {
+      color: var(--success);
+    }
+
+    .xp-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: #dbeafe;
+      color: #1e40af;
+    }
+
+    .challenge-card.solved .xp-pill {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .challenge-q {
+      font-weight: 700;
+      font-size: 0.93rem;
+      color: #0f172a;
+      margin: 0 0 10px;
+    }
+
+    .reason-chips {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .reason-chip {
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--text);
+      font-size: 0.86rem;
+      line-height: 1.4;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reason-chip:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .reason-chip.selected {
+      border-color: var(--primary);
+      background: #dbeafe;
+      color: #1e3a8a;
+      font-weight: 600;
+    }
+
+    .challenge-feedback {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+
+    .challenge-feedback.correct {
+      display: block;
+      background: var(--success-bg);
+      border: 1px solid #bbf7d0;
+      color: var(--success);
+    }
+
+    .challenge-feedback.warn {
+      display: block;
+      background: var(--amber-soft);
+      border: 1px solid #fcd34d;
+      color: #92400e;
+    }
+
+    .challenge-feedback.incorrect {
+      display: block;
+      background: var(--error-bg);
+      border: 1px solid #fecaca;
+      color: var(--error);
+    }
+
+    /* Mastery Board */
+    .discovery-board {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 11px;
+      padding: 18px 20px;
+      margin: 18px 0 6px;
+    }
+
+    .discovery-board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .discovery-board-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .discovery-board-sub {
+      font-size: 0.78rem;
+      color: #94a3b8;
+    }
+
+    .discovery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .disc-tile {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 11px 10px;
+      text-align: center;
+      transition: all 0.25s ease;
+    }
+
+    .disc-tile .cl-name {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 5px;
+    }
+
+    .disc-tile .cl-state {
+      display: inline-block;
+      font-size: 0.73rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: #334155;
+      color: #94a3b8;
+    }
+
+    .disc-tile.unlocked {
+      background: rgba(22, 163, 74, 0.16);
+      border-color: #22c55e;
+    }
+
+    .disc-tile.unlocked .cl-name {
+      color: #ffffff;
+    }
+
+    .disc-tile.unlocked .cl-state {
+      background: #16a34a;
+      color: #ffffff;
+    }
+
+    /* Buttons */
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-sm {
+      padding: 7px 14px;
+      font-size: 0.83rem;
+      border-radius: 7px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-secondary {
+      background: var(--surface-subtle);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: #e2e8f0;
+    }
+
+    /* Summary Grid */
+    .takeaways {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .takeaway-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .takeaway-card strong {
+      display: block;
+      margin-bottom: 4px;
+      color: #0f172a;
+    }
+
+    /* Knowledge Check */
+    .quiz-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      background: #fcfdff;
+    }
+
+    .quiz-question {
+      font-weight: 700;
+      margin-bottom: 12px;
+      color: #0f172a;
+    }
+
+    .quiz-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .quiz-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.92rem;
+    }
+
+    .quiz-option:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .quiz-option input[type="radio"] {
+      margin-top: 3px;
+      accent-color: var(--primary);
+    }
+
+    .quiz-feedback {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 7px;
+      font-size: 0.9rem;
+    }
+
+    .quiz-feedback.correct {
+      display: block;
+      background: var(--success-bg);
+      border: 1px solid #bbf7d0;
+      color: var(--success);
+    }
+
+    .quiz-feedback.incorrect {
+      display: block;
+      background: var(--error-bg);
+      border: 1px solid #fecaca;
+      color: var(--error);
+    }
+
+    .quiz-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .score-banner {
+      display: none;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      background: var(--teal-soft);
+      color: #0f766e;
+      border: 1px solid #99f6e4;
+    }
+
+    /* SSTable Filename Anatomy & Interactive File Explorer */
+    .fname-anatomy {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+
+    .fname-part {
+      flex: 1 1 130px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--primary);
+      border-radius: 8px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+
+    .fname-part.teal { border-top-color: var(--teal); }
+    .fname-part.purple { border-top-color: var(--purple); }
+    .fname-part.amber { border-top-color: var(--amber-border); }
+
+    .fname-token {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+
+    .fname-desc {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .sstable-explorer {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin: 16px 0 22px;
+      border: 1px solid #1e293b;
+    }
+
+    .sstable-exp-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin: 0 0 4px;
+    }
+
+    .sstable-exp-sub {
+      font-size: 0.82rem;
+      color: #94a3b8;
+      margin: 0 0 14px;
+    }
+
+    .sstable-exp-grid {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+
+    .sstable-file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sstable-file-btn {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
+      padding: 8px 11px;
+      border-radius: 7px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #cbd5e1;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .sstable-file-btn:hover {
+      border-color: #60a5fa;
+      color: #ffffff;
+    }
+
+    .sstable-file-btn.active {
+      background: var(--primary);
+      border-color: #60a5fa;
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .sstable-file-size {
+      font-size: 0.7rem;
+      opacity: 0.8;
+      flex-shrink: 0;
+    }
+
+    .sstable-detail-panel {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 16px 18px;
+      min-height: 220px;
+    }
+
+    .sstable-detail-name {
+      font-family: var(--font-mono);
+      font-size: 1rem;
+      font-weight: 700;
+      color: #5eead4;
+      margin: 0 0 8px;
+    }
+
+    .sstable-detail-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .sstable-tag {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(96, 165, 250, 0.18);
+      color: #93c5fd;
+    }
+
+    .sstable-tag.stage {
+      background: rgba(20, 184, 166, 0.2);
+      color: #5eead4;
+    }
+
+    .sstable-detail-body {
+      font-size: 0.9rem;
+      color: #e2e8f0;
+      margin: 0 0 10px;
+      line-height: 1.55;
+    }
+
+    .sstable-detail-tip {
+      font-size: 0.83rem;
+      color: #cbd5e1;
+      background: #0f172a;
+      border-left: 3px solid #f59e0b;
+      padding: 9px 12px;
+      border-radius: 6px;
+      margin: 0;
+    }
+
+    @media (max-width: 780px) {
+      .sstable-exp-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 24px;
+    }
+
+    /* Responsive */
+    @media (max-width: 920px) {
+      .page-wrapper {
+        grid-template-columns: 1fr;
+        padding: 16px 14px 48px;
+      }
+
+      .sidebar {
+        position: static;
+      }
+
+      .wp-stage {
+        grid-template-columns: 1fr;
+      }
+
+      .hero {
+        padding: 24px 22px;
+      }
+
+      section.card {
+        padding: 22px 18px;
+      }
+    }
+
+    /* Print */
+    @media print {
+      body {
+        background: #ffffff;
+      }
+
+      .sidebar, .copy-btn, .quiz-actions, .wp-controls {
+        display: none !important;
+      }
+
+      .page-wrapper {
+        display: block;
+        padding: 0;
+      }
+
+      section.card {
+        box-shadow: none;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" aria-label="Lab navigation">
+      <p class="sidebar-title">Lab 4 Contents</p>
+      <ul class="toc-list">
+        <li><a href="#objectives">1. Learning Objectives</a></li>
+        <li><a href="#simulator">2. Interactive Write Path</a></li>
+        <li><a href="#activity-1">Activity 1: Commit Log &amp; Memtable</a></li>
+        <li><a href="#activity-2">Activity 2: Flush to SSTable</a></li>
+        <li><a href="#activity-3">Activity 3: SSTable Component Files</a></li>
+        <li><a href="#cleanup">Activity 4: Cleanup</a></li>
+        <li><a href="#summary">3. Summary &amp; Takeaways</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+      </ul>
+
+      <div class="progress-box">
+        <div class="progress-label">
+          <span>Lab Progress</span>
+          <span id="progress-text">0 / 13 steps</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <div class="progress-label" style="margin-top: 12px;">
+          <span>Challenges Solved</span>
+          <span id="obs-progress-text">0 / 4</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="obs-progress-bar"></div>
+        </div>
+
+        <div class="hud-grid">
+          <div class="hud-stat">
+            <span class="num" id="xp-total">0 XP</span>
+            <span class="lbl">Lab Score</span>
+          </div>
+          <div class="hud-stat">
+            <span class="num" id="streak-count">0</span>
+            <span class="lbl">Streak</span>
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Lab Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
+        <h1>Lab 4: Inside the Cassandra Write Path &mdash; Commit Log, Memtable &amp; SSTables</h1>
+        <div class="meta-pills">
+          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 3-Node Cluster</span>
+          <span class="pill"><strong>Duration:</strong> 15&ndash;20 minutes</span>
+          <span class="pill"><strong>Difficulty:</strong> Beginner &ndash; Intermediate</span>
+        </div>
+      </header>
+
+      <!-- 1. Learning Objectives -->
+      <section class="card" id="objectives">
+        <h2><span class="badge-num">1</span> Learning Objectives</h2>
+        <p>In the next 15&ndash;20 minutes, you will:</p>
+        <ul>
+          <li>Trace how a Cassandra write achieves ultra-low latency using the append-only <strong>Commit Log</strong> (disk) and in-memory <strong>Memtable</strong> (RAM).</li>
+          <li>Flush a Memtable to disk with <code>nodetool flush</code> and verify the transition from RAM to disk.</li>
+          <li>Decode and inspect all 8 <strong>SSTable component files</strong> (<code>nb-1-big-*</code>) including <code>Data.db</code>, <code>Index.db</code>, <code>Summary.db</code>, <code>Filter.db</code>, <code>CompressionInfo.db</code>, <code>Statistics.db</code>, <code>Digest.crc32</code>, and <code>TOC.txt</code>.</li>
+        </ul>
+      </section>
+
+      <!-- 2. Interactive Write Path Simulator -->
+      <section class="card" id="simulator">
+        <h2><span class="badge-num">2</span> Interactive Simulator: How a Write Happens in Cassandra <span class="time-tag">~3 min</span></h2>
+        <p>
+          Unlike traditional databases that perform random disk seeks to update rows in place, Cassandra uses a
+          <strong>Log-Structured Merge-tree (LSM-tree)</strong> write path: every write is simply a
+          <strong>sequential append to the Commit Log</strong> (for crash durability) plus an <strong>in-memory write to the Memtable</strong>.
+        </p>
+
+        <div class="wp-sim" id="wp-simulator">
+          <div class="wp-sim-head">
+            <p class="wp-sim-title">Click the buttons below in order to watch a write travel through Cassandra</p>
+          </div>
+          <div class="wp-controls">
+            <button type="button" class="sim-btn primary" id="sim-insert">1. INSERT e1 ('OPEN')</button>
+            <button type="button" class="sim-btn primary" id="sim-update">2. UPDATE e1 ('CLOSED')</button>
+            <button type="button" class="sim-btn teal" id="sim-flush">3. FLUSH Memtable &rarr; SSTable</button>
+            <button type="button" class="sim-btn purple" id="sim-compact">4. COMPACT SSTables</button>
+            <button type="button" class="sim-btn" id="sim-reset">&#x21BA; Reset</button>
+          </div>
+
+          <div class="wp-stage">
+            <div class="wp-col">
+              <div class="wp-col-head">
+                <span class="wp-col-title">1. Commit Log</span>
+                <span class="wp-col-tag tag-disk">Disk (Append-Only)</span>
+              </div>
+              <div class="wp-list" id="sim-commitlog">
+                <div class="wp-empty">Waiting for writes...</div>
+              </div>
+            </div>
+
+            <div class="wp-col">
+              <div class="wp-col-head">
+                <span class="wp-col-title">2. Memtable</span>
+                <span class="wp-col-tag tag-ram">RAM (Sorted)</span>
+              </div>
+              <div class="wp-list" id="sim-memtable">
+                <div class="wp-empty">Empty (0 cells in RAM)</div>
+              </div>
+            </div>
+
+            <div class="wp-col">
+              <div class="wp-col-head">
+                <span class="wp-col-title">3. SSTables</span>
+                <span class="wp-col-tag tag-imm">Disk (Immutable)</span>
+              </div>
+              <div class="wp-list" id="sim-sstables">
+                <div class="wp-empty">No SSTables flushed yet</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="wp-narration" id="sim-narration">
+            <strong>Try it!</strong> Click <strong>1. INSERT e1 ('OPEN')</strong>, then <strong>3. FLUSH</strong>, then <strong>2. UPDATE e1 ('CLOSED')</strong>, then <strong>3. FLUSH</strong> again, and finally <strong>4. COMPACT</strong> to see immutability and compaction live!
+          </div>
+        </div>
+
+        <p>Now let's verify every single stage on your live <strong>Cassandra 5.0</strong> cluster (<code>cassandra1</code>):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker compose -f cluster/docker-compose.yaml up -d</code></pre>
+        </div>
+      </section>
+
+      <!-- Activity 1: Commit Log & Memtable -->
+      <section class="card" id="activity-1">
+        <h2><span class="badge-num">A1</span> Activity 1: Write Into Commit Log &amp; Memtable <span class="time-tag">~4 min</span></h2>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-1" />
+          <h3><label for="step-1-1">Step 1: Create lab4_writepath and insert 3 rows</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+        <p>Inside <code>cqlsh</code>, create the keyspace, table, insert 3 rows, and exit:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CREATE KEYSPACE IF NOT EXISTS lab4_writepath
+WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
+
+CREATE TABLE IF NOT EXISTS lab4_writepath.events (
+  event_id text PRIMARY KEY,
+  status text,
+  detail text
+);
+
+INSERT INTO lab4_writepath.events (event_id, status, detail) VALUES ('e1', 'OPEN', 'Order placed');
+INSERT INTO lab4_writepath.events (event_id, status, detail) VALUES ('e2', 'OPEN', 'Payment received');
+INSERT INTO lab4_writepath.events (event_id, status, detail) VALUES ('e3', 'OPEN', 'Packed');
+
+EXIT;</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-2" />
+          <h3><label for="step-1-2">Step 2: Enter the cassandra1 container</label></h3>
+        </div>
+        <p>Open an interactive shell inside <code>cassandra1</code> so you can explore the Commit Log directory directly:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 bash</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-3" />
+          <h3><label for="step-1-3">Step 3: Navigate to /var/lib/cassandra/commitlog and list commit log files</label></h3>
+        </div>
+        <p>Change into Cassandra's commit log directory and list the active commit log segment files:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (inside container)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>cd /var/lib/cassandra/commitlog
+ls -lh</code></pre>
+        </div>
+        <p>Notice the active <code>CommitLog-*.log</code> files on disk (pre-allocated up to <code>commitlog_segment_size: 32MiB</code>).</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-4" />
+          <h3><label for="step-1-4">Step 4: Explore the commit log for the INSERTs you just ran</label></h3>
+        </div>
+        <p>
+          Commit log segments are binary files, so instead of <code>cat</code>, use <code>grep -a</code> (treat binary as text) to search inside
+          <code>CommitLog-*.log</code> for the exact strings you inserted in Step 1:
+        </p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (inside container)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>grep -a -o -E "Order placed|Payment received|Packed" CommitLog-*.log</code></pre>
+        </div>
+        <p>Expected output (illustrative):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>output</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CommitLog-7-1733030112.log:Order placed
+CommitLog-7-1733030112.log:Payment received
+CommitLog-7-1733030112.log:Packed</code></pre>
+        </div>
+        <p>Your <code>INSERT</code> mutations are already safely persisted sequentially inside the Commit Log on disk!</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-5" />
+          <h3><label for="step-1-5">Step 5: Check the Memtable in RAM (before flush)</label></h3>
+        </div>
+        <p>While still inside <code>cassandra1</code>, inspect the live Memtable statistics for <code>lab4_writepath.events</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (inside container)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>nodetool tablestats lab4_writepath.events | grep -E "Memtable cell count|Memtable data size"</code></pre>
+        </div>
+        <p>Observe that <code>Memtable cell count</code> is <strong>&gt; 0</strong> &mdash; your 3 newly inserted rows are currently buffered in RAM.</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-6" />
+          <h3><label for="step-1-6">Step 6: Check SSTables on disk (before flush) and exit</label></h3>
+        </div>
+        <p>Now check the <code>SSTable count</code> and inspect the table's data folder on disk, then exit the container:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (inside container)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>nodetool tablestats lab4_writepath.events | grep "SSTable count"
+ls -lh /var/lib/cassandra/data/lab4_writepath/events-*/
+exit</code></pre>
+        </div>
+
+        <p>Look closely at what you just proved:</p>
+        <ul>
+          <li><strong>Commit Log (Disk):</strong> Contains your 3 inserted rows inside <code>CommitLog-*.log</code>.</li>
+          <li><strong>Memtable (RAM):</strong> <code>Memtable cell count</code> is <strong>&gt; 0</strong> (all 3 rows live in memory).</li>
+          <li><strong>SSTables (Disk):</strong> <code>SSTable count</code> is <strong><code>0</code></strong> and no <code>*-Data.db</code> files exist yet &mdash; nothing has been flushed to an SSTable!</li>
+        </ul>
+
+        <div class="challenge-card" data-key="c1" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #1 &mdash; Commit Log &amp; Memtable</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Right after your INSERTs, <code>SSTable count</code> is <code>0</code>. If <code>cassandra1</code> suddenly loses power right now, are your 3 rows lost?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Yes &mdash; data is only safe after an SSTable is created.</button>
+            <button type="button" class="reason-chip" data-reason="b">No &mdash; the write was appended to the on-disk Commit Log first and will be replayed on restart.</button>
+            <button type="button" class="reason-chip" data-reason="c">Yes &mdash; Memtables are never backed by disk.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Every write is appended sequentially to the Commit Log on disk AND stored in the Memtable in RAM before Cassandra ACKs the write. On restart after a crash, Cassandra replays the Commit Log to rebuild the Memtable."></div>
+        </div>
+      </section>
+
+      <!-- Activity 2: Flush to SSTable -->
+      <section class="card" id="activity-2">
+        <h2><span class="badge-num">A2</span> Activity 2: Flush Memtable to an SSTable <span class="time-tag">~4 min</span></h2>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-1" />
+          <h3><label for="step-2-1">Step 1: Trigger a Memtable flush</label></h3>
+        </div>
+        <p>Normally Cassandra flushes automatically when a Memtable fills up or the Commit Log reaches its limit. Trigger a flush manually now:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool flush lab4_writepath events</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-2" />
+          <h3><label for="step-2-2">Step 2: Verify Memtable cleared and SSTable count increased</label></h3>
+        </div>
+        <p>Re-check <code>nodetool tablestats</code> to confirm the Memtable flushed to an SSTable:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool tablestats lab4_writepath.events | grep -E "SSTable count|Memtable cell count|Memtable data size"</code></pre>
+        </div>
+        <p>Observe that <code>Memtable cell count</code> dropped back to <strong><code>0</code></strong> and <code>SSTable count</code> jumped from <code>0</code> to <strong><code>1</code></strong>.</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-3" />
+          <h3><label for="step-2-3">Step 3: Inspect the SSTable files created on disk</label></h3>
+        </div>
+        <p>List the newly generated immutable SSTable component files inside the table's data directory:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 bash -c 'ls -lh /var/lib/cassandra/data/lab4_writepath/events-*/'</code></pre>
+        </div>
+        <p>Notice the component files created on disk:</p>
+        <ul>
+          <li><code>*-Data.db</code> &mdash; actual sorted partition rows</li>
+          <li><code>*-Filter.db</code> &mdash; Bloom filter for fast read lookups</li>
+          <li><code>*-Index.db</code> / <code>*-Partitions.db</code> &mdash; partition key index</li>
+          <li><code>*-Statistics.db</code> &mdash; metadata, timestamps, and compaction stats</li>
+          <li><code>*-TOC.txt</code> &mdash; table of contents listing all SSTable components</li>
+        </ul>
+
+        <div class="challenge-card" data-key="c2" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #2 &mdash; Flush to SSTable</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Which SSTable component file lets Cassandra quickly skip an SSTable on reads if a partition key is definitely NOT inside it?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a"><code>*-Filter.db</code> (Bloom Filter)</button>
+            <button type="button" class="reason-chip" data-reason="b"><code>*-TOC.txt</code> (Table of Contents)</button>
+            <button type="button" class="reason-chip" data-reason="c"><code>CommitLog-*.log</code> (Commit Log)</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Each SSTable includes a Bloom Filter (*-Filter.db) loaded into off-heap memory so reads can skip SSTables that definitely do not contain the requested partition key without touching disk."></div>
+        </div>
+      </section>
+
+      <!-- Activity 3: Understand SSTable Component Files -->
+      <section class="card" id="activity-3">
+        <h2><span class="badge-num">A3</span> Activity 3: Understand SSTable Component Files (<code>nb-1-big-*</code>) <span class="time-tag">~6 min</span></h2>
+        <p>
+          In Activity 2, flushing a single Memtable created <strong>8 files</strong> inside
+          <code>/var/lib/cassandra/data/lab4_writepath/events-*/</code>:
+        </p>
+
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>output (from Activity 2)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>total 36K
+-rw-r--r-- 1 cassandra cassandra   47 Dec  1 07:55 nb-1-big-CompressionInfo.db
+-rw-r--r-- 1 cassandra cassandra  105 Dec  1 07:55 nb-1-big-Data.db
+-rw-r--r-- 1 cassandra cassandra   10 Dec  1 07:55 nb-1-big-Digest.crc32
+-rw-r--r-- 1 cassandra cassandra   16 Dec  1 07:55 nb-1-big-Filter.db
+-rw-r--r-- 1 cassandra cassandra   18 Dec  1 07:55 nb-1-big-Index.db
+-rw-r--r-- 1 cassandra cassandra 4.8K Dec  1 07:55 nb-1-big-Statistics.db
+-rw-r--r-- 1 cassandra cassandra   50 Dec  1 07:55 nb-1-big-Summary.db
+-rw-r--r-- 1 cassandra cassandra   92 Dec  1 07:55 nb-1-big-TOC.txt</code></pre>
+        </div>
+
+        <h3>Decode the Filename: <code>nb-1-big-Data.db</code></h3>
+        <div class="fname-anatomy">
+          <div class="fname-part">
+            <span class="fname-token">nb</span>
+            <span class="fname-desc"><strong>Format Version</strong><br/>Cassandra 4.x/5.0 compatible SSTable format</span>
+          </div>
+          <div class="fname-part teal">
+            <span class="fname-token">1</span>
+            <span class="fname-desc"><strong>Generation #</strong><br/>Increments on every flush or compaction</span>
+          </div>
+          <div class="fname-part purple">
+            <span class="fname-token">big</span>
+            <span class="fname-desc"><strong>SSTable Format</strong><br/>BIG format (5.0 also supports trie-indexed <code>bti</code>)</span>
+          </div>
+          <div class="fname-part amber">
+            <span class="fname-token">Data.db</span>
+            <span class="fname-desc"><strong>Component</strong><br/>Specific role of this file in the SSTable</span>
+          </div>
+        </div>
+
+        <!-- Interactive 8-File SSTable Explorer -->
+        <div class="sstable-explorer" id="sstable-explorer">
+          <p class="sstable-exp-title">Interactive SSTable File Explorer &mdash; Click any file to inspect its role</p>
+          <p class="sstable-exp-sub">Each SSTable is a bundle of immutable helper files working together to make reads fast and safe.</p>
+          <div class="sstable-exp-grid">
+            <div class="sstable-file-list" role="tablist" aria-label="SSTable component files">
+              <button type="button" class="sstable-file-btn active" data-file="Data.db"><span>nb-1-big-Data.db</span><span class="sstable-file-size">105 B</span></button>
+              <button type="button" class="sstable-file-btn" data-file="Filter.db"><span>nb-1-big-Filter.db</span><span class="sstable-file-size">16 B</span></button>
+              <button type="button" class="sstable-file-btn" data-file="Summary.db"><span>nb-1-big-Summary.db</span><span class="sstable-file-size">50 B</span></button>
+              <button type="button" class="sstable-file-btn" data-file="Index.db"><span>nb-1-big-Index.db</span><span class="sstable-file-size">18 B</span></button>
+              <button type="button" class="sstable-file-btn" data-file="CompressionInfo.db"><span>nb-1-big-CompressionInfo.db</span><span class="sstable-file-size">47 B</span></button>
+              <button type="button" class="sstable-file-btn" data-file="Statistics.db"><span>nb-1-big-Statistics.db</span><span class="sstable-file-size">4.8 K</span></button>
+              <button type="button" class="sstable-file-btn" data-file="Digest.crc32"><span>nb-1-big-Digest.crc32</span><span class="sstable-file-size">10 B</span></button>
+              <button type="button" class="sstable-file-btn" data-file="TOC.txt"><span>nb-1-big-TOC.txt</span><span class="sstable-file-size">92 B</span></button>
+            </div>
+            <div class="sstable-detail-panel" id="sstable-detail-panel" aria-live="polite">
+              <h4 class="sstable-detail-name" id="sst-d-name">nb-1-big-Data.db</h4>
+              <div class="sstable-detail-tags">
+                <span class="sstable-tag" id="sst-d-loc">Stored on Disk (Compressed)</span>
+                <span class="sstable-tag stage" id="sst-d-stage">Read Path: Step 4 (Final Data Fetch)</span>
+              </div>
+              <p class="sstable-detail-body" id="sst-d-body">
+                The primary data file holding all sorted partitions, clustering rows, cells, write timestamps, and tombstones flushed from the Memtable.
+              </p>
+              <p class="sstable-detail-tip" id="sst-d-tip">
+                <strong>Why is it only 105 bytes?</strong> Because Cassandra compresses <code>Data.db</code> in chunks (LZ4 by default) and our table currently has 3 small rows!
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-1" />
+          <h3><label for="step-3-1">Step 1: Read TOC.txt and Digest.crc32 directly</label></h3>
+        </div>
+        <p>Two of the 8 files are human-readable text! Inspect <code>TOC.txt</code> (component manifest) and <code>Digest.crc32</code> (data checksum):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 bash -c 'cat /var/lib/cassandra/data/lab4_writepath/events-*/nb-*-TOC.txt'
+docker exec -it cassandra1 bash -c 'cat /var/lib/cassandra/data/lab4_writepath/events-*/nb-*-Digest.crc32; echo'</code></pre>
+        </div>
+        <p>
+          <code>TOC.txt</code> lists every expected component file so Cassandra can verify on startup that the SSTable finished flushing cleanly;
+          <code>Digest.crc32</code> holds the CRC32 checksum of <code>Data.db</code> to guard against disk corruption.
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-2" />
+          <h3><label for="step-3-2">Step 2: Inspect the binary rows inside Data.db with sstabledump</label></h3>
+        </div>
+        <p>Use Cassandra's <code>sstabledump</code> tool to decode <code>nb-1-big-Data.db</code> into readable JSON showing your exact partitions, tokens, and cell timestamps:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 bash -c 'PATH="$PATH:/opt/cassandra/tools/bin" sstabledump /var/lib/cassandra/data/lab4_writepath/events-*/nb-*-Data.db'</code></pre>
+        </div>
+        <p>Notice how <code>Data.db</code> stores partitions ordered by their <strong>Murmur3 token</strong> along with exact microsecond write timestamps (<code>tstamp</code>).</p>
+
+        <div class="challenge-card" data-key="c3" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #3 &mdash; SSTable Lookup Path</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">When reading a partition key from an SSTable, in what order does Cassandra use the lookup helper files to locate the byte offset in <code>Data.db</code>?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a"><code>TOC.txt</code> &rarr; <code>Digest.crc32</code> &rarr; <code>Data.db</code></button>
+            <button type="button" class="reason-chip" data-reason="b"><code>Filter.db</code> (Bloom filter) &rarr; <code>Summary.db</code> (RAM sample) &rarr; <code>Index.db</code> (exact offset) &rarr; <code>CompressionInfo.db</code> + <code>Data.db</code></button>
+            <button type="button" class="reason-chip" data-reason="c"><code>Statistics.db</code> &rarr; <code>CommitLog</code> &rarr; <code>Data.db</code></button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="On reads, Cassandra first checks Filter.db (off-heap Bloom filter) to see if the key might exist, uses Summary.db (in RAM) to narrow down the range inside Index.db, gets the exact uncompressed byte offset from Index.db, maps it to a compressed chunk via CompressionInfo.db, and fetches the row from Data.db."></div>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-3" />
+          <h3><label for="step-3-3">Step 3: Inspect SSTable metadata inside Statistics.db with sstablemetadata</label></h3>
+        </div>
+        <p><code>Statistics.db</code> (the largest file in our 36K folder at <code>4.8K</code>) stores rich per-SSTable stats used by reads and compaction. Inspect it with <code>sstablemetadata</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 bash -c 'PATH="$PATH:/opt/cassandra/tools/bin" sstablemetadata /var/lib/cassandra/data/lab4_writepath/events-*/nb-*-Data.db | head -n 30'</code></pre>
+        </div>
+        <p>Look for <code>Compression ratio</code>, <code>Min/Max timestamp</code>, <code>Estimated droppable tombstones</code>, and <code>Partitioner</code> in the output.</p>
+
+        <div class="challenge-card" data-key="c4" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #4 &mdash; Compression &amp; Integrity Files</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Which file maps logical byte offsets in <code>Data.db</code> to compressed block positions so Cassandra can decompress only the specific chunk containing your row?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a"><code>nb-1-big-TOC.txt</code></button>
+            <button type="button" class="reason-chip" data-reason="b"><code>nb-1-big-Digest.crc32</code></button>
+            <button type="button" class="reason-chip" data-reason="c"><code>nb-1-big-CompressionInfo.db</code></button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="CompressionInfo.db stores the compression algorithm (LZ4 by default), chunk length, and compressed chunk offsets so Cassandra can jump directly to and decompress only the required chunk of Data.db."></div>
+        </div>
+
+        <!-- Write Path Mastery Board -->
+        <div class="discovery-board" aria-live="polite">
+          <div class="discovery-board-head">
+            <span class="discovery-board-title">Write Path Mastery Board</span>
+            <span class="discovery-board-sub">Unlock all 4 milestones as you complete Activities 1&ndash;3</span>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. Commit Log + RAM</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Flush &rarr; SSTable</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. SSTable Lookup Path</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. Compression &amp; Stats</div><span class="cl-state">Locked ?</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 4: Cleanup -->
+      <section class="card" id="cleanup">
+        <h2><span class="badge-num">A4</span> Activity 4: Clean Up Lab Resources <span class="time-tag">~1 min</span></h2>
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-1" />
+          <h3><label for="step-4-1">Step 1: Drop the lab4_writepath keyspace (optional)</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab4_writepath;"</code></pre>
+        </div>
+      </section>
+
+      <!-- 3. Summary -->
+      <section class="card" id="summary">
+        <h2><span class="badge-num">3</span> Summary &amp; Key Takeaways</h2>
+        <div class="takeaways">
+          <div class="takeaway-card">
+            <strong>Commit Log (Sequential Disk)</strong>
+            Guarantees durability on every write without random disk seeks; replayed on startup if a node crashes before flushing.
+          </div>
+          <div class="takeaway-card">
+            <strong>Memtable (Sorted RAM)</strong>
+            Stores recent writes in memory sorted by partition token and clustering key for fast reads and batch flushing.
+          </div>
+          <div class="takeaway-card">
+            <strong>SSTable Lookup Trio</strong>
+            <code>Filter.db</code> (Bloom filter) &rarr; <code>Summary.db</code> (RAM index sample) &rarr; <code>Index.db</code> (exact byte offset) locate rows inside <code>Data.db</code> with minimal disk I/O.
+          </div>
+          <div class="takeaway-card">
+            <strong>Compression, Stats &amp; Safety</strong>
+            <code>CompressionInfo.db</code> maps compressed chunks, <code>Statistics.db</code> stores timestamps/tombstone stats, <code>Digest.crc32</code> checks integrity, and <code>TOC.txt</code> lists all components.
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Knowledge Check (5 Questions) -->
+      <section class="card" id="knowledge-check">
+        <h2><span class="badge-num">4</span> Knowledge Check</h2>
+        <p>Verify your understanding of the Cassandra write path and SSTable component files with these 5 quick questions.</p>
+
+        <form id="quiz-form">
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">1. In what order does a Cassandra node process an incoming write before returning an acknowledgment?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q1" value="a" /> Read old row from SSTable &rarr; overwrite SSTable in place &rarr; update Memtable.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="b" /> Append sequentially to the Commit Log (disk) AND write to the Memtable (RAM).</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="c" /> Run Compaction &rarr; flush to SSTable &rarr; write to Commit Log.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="d" /> Write to Bloom Filter first, then wait for <code>nodetool flush</code>.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Cassandra writes sequentially to the Commit Log for durability and writes to the in-memory Memtable for speed—no random disk I/O or read-before-write is needed."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">2. Why are Cassandra writes consistently fast even on terabytes of existing data?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q2" value="a" /> Cassandra disables disk persistence by default.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="b" /> Cassandra stores the entire database permanently in RAM.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="c" /> Writes are append-only (Commit Log) + in-memory (Memtable) with immutable SSTables, avoiding random in-place disk seeks.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="d" /> Every write automatically triggers a full cluster repair.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Sequential Commit Log appends + in-memory Memtable writes avoid expensive random disk seeks and in-place B-tree page rewrites."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">3. What happens when a Memtable flushes to disk?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q3" value="a" /> Its sorted contents are written out as a brand-new immutable SSTable bundle, the Memtable is cleared, and associated Commit Log segments can be recycled.</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="b" /> Its rows are appended directly into the existing <code>*-Data.db</code> file.</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="c" /> All previous SSTables are immediately deleted without merging.</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="d" /> The node temporarily leaves the Gossip ring.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Flushing freezes the Memtable, writes a new immutable SSTable bundle sequentially to disk, clears the Memtable, and allows the corresponding Commit Log segments to be freed once all tables referencing them have flushed."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="d">
+            <div class="quiz-question">4. In the filename <code>nb-1-big-Summary.db</code>, what is the role of <code>Summary.db</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> It stores the CRC32 checksum of <code>Data.db</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> It stores the compressed rows of the table.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> It lists all 8 component filenames in plain text.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="d" /> It is an in-memory sampling of <code>Index.db</code> that narrows down where to seek inside the full partition index.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Summary.db holds a sampled subset of Index.db in memory (by default every 128th partition key) so Cassandra only scans a tiny slice of Index.db on disk to find the exact Data.db byte offset."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">5. Which pair of SSTable files is responsible for verifying file completeness on startup and checking data integrity against corruption?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q5" value="a" /> <code>Filter.db</code> and <code>Summary.db</code></label>
+              <label class="quiz-option"><input type="radio" name="q5" value="b" /> <code>TOC.txt</code> and <code>Digest.crc32</code></label>
+              <label class="quiz-option"><input type="radio" name="q5" value="c" /> <code>Index.db</code> and <code>CompressionInfo.db</code></label>
+              <label class="quiz-option"><input type="radio" name="q5" value="d" /> <code>Data.db</code> and <code>Statistics.db</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="TOC.txt (Table of Contents) lists all component files that belong to a complete SSTable, while Digest.crc32 stores the CRC32 checksum of Data.db to detect corruption."></div>
+          </div>
+
+          <div class="quiz-actions">
+            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
+            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
+            <span class="score-banner" id="score-banner" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 4: Inside the Cassandra Write Path
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // Copy-to-clipboard for code blocks
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1600);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1600);
+        }
+      });
+    });
+
+    // Step progress tracker
+    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
+    const progressBar = document.getElementById("progress-bar");
+    const progressText = document.getElementById("progress-text");
+
+    function updateProgress() {
+      const done = stepChecks.filter((cb) => cb.checked).length;
+      const total = stepChecks.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      progressBar.style.width = pct + "%";
+      progressText.textContent = `${done} / ${total} steps`;
+    }
+
+    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
+    updateProgress();
+
+    // Interactive Write Path Simulator
+    const commitEl = document.getElementById("sim-commitlog");
+    const memEl = document.getElementById("sim-memtable");
+    const sstEl = document.getElementById("sim-sstables");
+    const narrationEl = document.getElementById("sim-narration");
+
+    let simTs = 0;
+    let simCommit = [];
+    let simMem = new Map();
+    let simSstables = [];
+    let sstCounter = 0;
+
+    function renderSim() {
+      commitEl.innerHTML = simCommit.length
+        ? simCommit.map((c) => `<div class="wp-entry commit">${c}</div>`).join("")
+        : '<div class="wp-empty">Waiting for writes...</div>';
+
+      if (simMem.size) {
+        const entries = Array.from(simMem.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+        memEl.innerHTML = entries
+          .map(([k, v]) => `<div class="wp-entry mem">${k}: status='${v.status}' (ts=${v.ts})</div>`)
+          .join("");
+      } else {
+        memEl.innerHTML = '<div class="wp-empty">Empty (0 cells in RAM)</div>';
+      }
+
+      if (simSstables.length) {
+        sstEl.innerHTML = simSstables
+          .map(
+            (s) =>
+              `<div class="wp-entry sst"><span class="sst-hdr">SSTable #${s.id} (Immutable)</span>${s.rows
+                .map((r) => `${r.key}: '${r.status}' (ts=${r.ts})`)
+                .join("<br/>")}</div>`
+          )
+          .join("");
+      } else {
+        sstEl.innerHTML = '<div class="wp-empty">No SSTables flushed yet</div>';
+      }
+    }
+
+    document.getElementById("sim-insert").addEventListener("click", () => {
+      simTs += 1;
+      simCommit.push(`APPEND e1='OPEN' (ts=${simTs})`);
+      simMem.set("e1", { status: "OPEN", ts: simTs });
+      narrationEl.innerHTML =
+        `<strong>INSERT acknowledged (~0.2 ms)!</strong> Sequentially appended to Commit Log (disk durability) and written to Memtable (RAM). Notice 0 SSTables were touched!`;
+      renderSim();
+    });
+
+    document.getElementById("sim-update").addEventListener("click", () => {
+      simTs += 1;
+      simCommit.push(`APPEND e1='CLOSED' (ts=${simTs})`);
+      simMem.set("e1", { status: "CLOSED", ts: simTs });
+      narrationEl.innerHTML =
+        `<strong>UPDATE acknowledged (~0.2 ms)!</strong> Cassandra does NOT seek into old SSTables. It appends a newer timestamp (<code>ts=${simTs}</code>) to the Commit Log and Memtable.`;
+      renderSim();
+    });
+
+    document.getElementById("sim-flush").addEventListener("click", () => {
+      if (!simMem.size) {
+        narrationEl.innerHTML =
+          `<strong>Memtable is already empty!</strong> Click <strong>1. INSERT</strong> or <strong>2. UPDATE</strong> first, then flush.`;
+        return;
+      }
+      sstCounter += 1;
+      const rows = Array.from(simMem.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([key, v]) => ({ key, status: v.status, ts: v.ts }));
+      simSstables.push({ id: sstCounter, rows });
+      simMem.clear();
+      simCommit = [];
+      narrationEl.innerHTML =
+        `<strong>Flushed to SSTable #${sstCounter}!</strong> Sorted Memtable written sequentially to disk as a new immutable SSTable; Memtable cleared and Commit Log segment recycled.`;
+      renderSim();
+    });
+
+    document.getElementById("sim-compact").addEventListener("click", () => {
+      if (simSstables.length < 2) {
+        narrationEl.innerHTML =
+          `<strong>Need at least 2 SSTables to compact!</strong> Try: INSERT &rarr; FLUSH &rarr; UPDATE &rarr; FLUSH &rarr; COMPACT.`;
+        return;
+      }
+      const merged = new Map();
+      simSstables.forEach((s) => {
+        s.rows.forEach((r) => {
+          const prev = merged.get(r.key);
+          if (!prev || r.ts > prev.ts) merged.set(r.key, r);
+        });
+      });
+      sstCounter += 1;
+      const rows = Array.from(merged.values()).sort((a, b) => a.key.localeCompare(b.key));
+      simSstables = [{ id: sstCounter, rows }];
+      narrationEl.innerHTML =
+        `<strong>Compaction complete &rarr; SSTable #${sstCounter}!</strong> Merged all SSTables using Last-Write-Wins (highest timestamp), discarded obsolete versions, and deleted old SSTables.`;
+      renderSim();
+    });
+
+    document.getElementById("sim-reset").addEventListener("click", () => {
+      simTs = 0;
+      simCommit = [];
+      simMem.clear();
+      simSstables = [];
+      sstCounter = 0;
+      narrationEl.innerHTML =
+        `<strong>Simulator reset!</strong> Click <strong>1. INSERT</strong> &rarr; <strong>3. FLUSH</strong> &rarr; <strong>2. UPDATE</strong> &rarr; <strong>3. FLUSH</strong> &rarr; <strong>4. COMPACT</strong>.`;
+      renderSim();
+    });
+
+    // Gamified Quick Challenges + Mastery Board
+    const STORAGE_KEY = "cassandra_lab4_challenges_v1";
+    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
+    const obsProgressBar = document.getElementById("obs-progress-bar");
+    const obsProgressText = document.getElementById("obs-progress-text");
+    const xpTotalEl = document.getElementById("xp-total");
+    const streakEl = document.getElementById("streak-count");
+    const resetLabBtn = document.getElementById("reset-lab-btn");
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
+      } catch {
+        return { solved: {}, streak: 0 };
+      }
+    }
+
+    function saveState(st) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch {
+        // Ignore
+      }
+    }
+
+    const labState = loadState();
+    if (!labState.solved) labState.solved = {};
+
+    function unlockTile(key) {
+      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
+      if (!tile) return;
+      tile.classList.add("unlocked");
+      tile.querySelector(".cl-state").textContent = "Mastered";
+    }
+
+    function updateHud() {
+      const solvedCount = Object.keys(labState.solved).length;
+      const total = challengeCards.length;
+      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
+      obsProgressBar.style.width = pct + "%";
+      obsProgressText.textContent = `${solvedCount} / ${total}`;
+      xpTotalEl.textContent = `${solvedCount * 10} XP`;
+      streakEl.textContent = `${labState.streak || 0}`;
+    }
+
+    challengeCards.forEach((card) => {
+      const key = card.dataset.key;
+      const expected = card.dataset.reason;
+      const chips = Array.from(card.querySelectorAll(".reason-chip"));
+      const verifyBtn = card.querySelector(".verify-btn");
+      const feedback = card.querySelector(".challenge-feedback");
+      const xpPill = card.querySelector(".xp-pill");
+      let chosen = null;
+
+      chips.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          chips.forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          chosen = btn.dataset.reason;
+        });
+      });
+
+      function markSolved() {
+        card.classList.add("solved");
+        xpPill.textContent = "Solved +10 XP";
+        verifyBtn.textContent = "Unlocked";
+        unlockTile(key);
+        feedback.className = "challenge-feedback correct";
+        feedback.innerHTML = `<strong>Spot on! (+10 XP)</strong> ${feedback.dataset.explanation}`;
+      }
+
+      if (labState.solved[key]) {
+        const match = chips.find((b) => b.dataset.reason === expected);
+        if (match) { match.classList.add("selected"); chosen = expected; }
+        markSolved();
+      }
+
+      verifyBtn.addEventListener("click", () => {
+        if (!chosen) {
+          feedback.className = "challenge-feedback warn";
+          feedback.innerHTML = "<strong>Pick an option first!</strong> Click one of the answer chips above.";
+          return;
+        }
+        if (chosen === expected) {
+          if (!labState.solved[key]) {
+            labState.solved[key] = true;
+            labState.streak = (labState.streak || 0) + 1;
+            saveState(labState);
+          }
+          markSolved();
+          updateHud();
+        } else {
+          labState.streak = 0;
+          saveState(labState);
+          updateHud();
+          feedback.className = "challenge-feedback incorrect";
+          feedback.innerHTML = "<strong>Not quite!</strong> Re-check your terminal output or try the simulator above, then pick another chip.";
+        }
+      });
+    });
+
+    updateHud();
+
+    resetLabBtn.addEventListener("click", () => {
+      if (!confirm("Reset all solved challenges, XP, and the Mastery Board?")) return;
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
+      labState.solved = {};
+      labState.streak = 0;
+      challengeCards.forEach((card) => {
+        card.classList.remove("solved");
+        card.querySelectorAll(".reason-chip").forEach((b) => b.classList.remove("selected"));
+        card.querySelector(".xp-pill").textContent = "+10 XP";
+        card.querySelector(".verify-btn").textContent = "Verify & Unlock (+10 XP)";
+        const fb = card.querySelector(".challenge-feedback");
+        fb.className = "challenge-feedback";
+        fb.textContent = "";
+      });
+      document.querySelectorAll(".disc-tile").forEach((tile) => {
+        tile.classList.remove("unlocked");
+        tile.querySelector(".cl-state").textContent = "Locked ?";
+      });
+      updateHud();
+    });
+
+    // Interactive 8-File SSTable Component Explorer
+    const sstDetails = {
+      "Data.db": {
+        name: "nb-1-big-Data.db",
+        loc: "Stored on Disk (Compressed)",
+        stage: "Read Path: Step 4 (Final Data Fetch)",
+        body: "The primary data file holding all sorted partitions, clustering rows, cells, microsecond write timestamps, and tombstones flushed from the Memtable.",
+        tip: "<strong>Why is it only 105 bytes?</strong> Because Cassandra compresses <code>Data.db</code> in chunks (LZ4 by default) and our table currently has 3 small rows!"
+      },
+      "Filter.db": {
+        name: "nb-1-big-Filter.db",
+        loc: "Loaded Off-Heap in RAM",
+        stage: "Read Path: Step 1 (Fast Negative Check)",
+        body: "A probabilistic Bloom Filter for all partition keys in this SSTable. It guarantees zero false negatives: if the filter says 'No', Cassandra skips this SSTable completely without touching disk.",
+        tip: "<strong>Performance hero:</strong> Even when a table has dozens of SSTables, Bloom Filters eliminate ~99% of unnecessary disk reads!"
+      },
+      "Summary.db": {
+        name: "nb-1-big-Summary.db",
+        loc: "Loaded in RAM",
+        stage: "Read Path: Step 2 (Index Narrowing)",
+        body: "A lightweight in-memory sampling of <code>Index.db</code> (by default every 128th partition key). It tells Cassandra which narrow byte range of <code>Index.db</code> to scan instead of reading the whole index.",
+        tip: "<strong>Memory tradeoff:</strong> Keeping a small sample in RAM avoids loading massive full partition indexes into memory."
+      },
+      "Index.db": {
+        name: "nb-1-big-Index.db",
+        loc: "Stored on Disk (OS Page Cache)",
+        stage: "Read Path: Step 3 (Exact Offset Lookup)",
+        body: "Maps every partition key in this SSTable (sorted by Murmur3 token) to its exact uncompressed byte offset inside <code>Data.db</code>.",
+        tip: "<strong>Exact jump:</strong> Once <code>Summary.db</code> points to the right neighborhood, <code>Index.db</code> gives the exact offset of your partition."
+      },
+      "CompressionInfo.db": {
+        name: "nb-1-big-CompressionInfo.db",
+        loc: "Loaded in RAM",
+        stage: "Read Path: Step 3.5 (Chunk Mapping)",
+        body: "Stores the compression algorithm (LZ4 by default), chunk length (16 KiB), and a table mapping logical uncompressed offsets to physical compressed block offsets in <code>Data.db</code>.",
+        tip: "<strong>Chunked reads:</strong> Allows Cassandra to decompress only the single 16 KiB block containing your partition instead of the whole file."
+      },
+      "Statistics.db": {
+        name: "nb-1-big-Statistics.db",
+        loc: "Loaded on Open / Compaction",
+        stage: "Metadata, Timestamps & Compaction",
+        body: "Stores rich SSTable statistics: min/max write timestamps, partition size histograms, TTLs, droppable tombstone estimates, and repair metadata. Often larger than tiny Data.db files (4.8K here!).",
+        tip: "<strong>Smart skipping:</strong> Min/max timestamps let Cassandra skip entire SSTables during time-window queries or when newer data is already found!"
+      },
+      "Digest.crc32": {
+        name: "nb-1-big-Digest.crc32",
+        loc: "Plain-Text Checksum on Disk",
+        stage: "Integrity Verification",
+        body: "A 10-byte file storing the CRC32 checksum of <code>Data.db</code>. Used during streaming, scrubbing, and integrity checks to detect silent disk corruption (bit rot).",
+        tip: "<strong>Try it in Step 1:</strong> Because it's plain ASCII digits, you can view it directly with <code>cat</code>!"
+      },
+      "TOC.txt": {
+        name: "nb-1-big-TOC.txt",
+        loc: "Plain-Text Manifest on Disk",
+        stage: "Startup & Flush Verification",
+        body: "The Table of Contents listing every component file that belongs to this SSTable. Written last during flush so Cassandra knows on startup whether an SSTable is complete or a partial crash remnant.",
+        tip: "<strong>Crash safety:</strong> If a node crashes mid-flush before <code>TOC.txt</code> is written, Cassandra safely ignores the incomplete SSTable and replays the Commit Log."
+      }
+    };
+
+    const sstExp = document.getElementById("sstable-explorer");
+    if (sstExp) {
+      const fileBtns = Array.from(sstExp.querySelectorAll(".sstable-file-btn"));
+      const dName = document.getElementById("sst-d-name");
+      const dLoc = document.getElementById("sst-d-loc");
+      const dStage = document.getElementById("sst-d-stage");
+      const dBody = document.getElementById("sst-d-body");
+      const dTip = document.getElementById("sst-d-tip");
+
+      fileBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          fileBtns.forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const info = sstDetails[btn.dataset.file];
+          if (!info) return;
+          dName.textContent = info.name;
+          dLoc.textContent = info.loc;
+          dStage.textContent = info.stage;
+          dBody.innerHTML = info.body;
+          dTip.innerHTML = info.tip;
+        });
+      });
+    }
+
+    // Knowledge Check evaluation
+    const checkBtn = document.getElementById("check-quiz-btn");
+    const resetBtn = document.getElementById("reset-quiz-btn");
+    const scoreBanner = document.getElementById("score-banner");
+    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
+
+    checkBtn.addEventListener("click", () => {
+      let score = 0;
+      quizItems.forEach((item, idx) => {
+        const expected = item.dataset.answer;
+        const selected = item.querySelector(`input[name="q${idx + 1}"]:checked`);
+        const feedback = item.querySelector(".quiz-feedback");
+        const explanation = feedback.dataset.explanation;
+
+        if (!selected) {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.innerHTML = `<strong>No answer selected.</strong> ${explanation}`;
+        } else if (selected.value === expected) {
+          score += 1;
+          feedback.className = "quiz-feedback correct";
+          feedback.innerHTML = `<strong>Correct!</strong> ${explanation}`;
+        } else {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.innerHTML = `<strong>Not quite.</strong> ${explanation}`;
+        }
+      });
+
+      scoreBanner.style.display = "inline-block";
+      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      document.getElementById("quiz-form").reset();
+      quizItems.forEach((item) => {
+        const feedback = item.querySelector(".quiz-feedback");
+        feedback.className = "quiz-feedback";
+        feedback.textContent = "";
+      });
+      scoreBanner.style.display = "none";
+      scoreBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>

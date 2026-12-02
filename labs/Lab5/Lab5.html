@@ -1,0 +1,2565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 5: Inside the Cassandra Read Path — Bloom Filters, Key/Row Cache &amp; Chunk Cache</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #dde4ee;
+      --text: #1e293b;
+      --text-muted: #526277;
+      --primary: #0f62fe;
+      --primary-dark: #0043ce;
+      --primary-soft: #edf4ff;
+      --teal: #0d9488;
+      --teal-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #f59e0b;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --code-header: #1e293b;
+      --success: #15803d;
+      --success-bg: #f0fdf4;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --radius: 10px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    /* Layout */
+    .page-wrapper {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      max-width: 1280px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 28px 24px 64px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin: 0 0 12px;
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .toc-list li {
+      margin: 4px 0;
+    }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 6px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-list a:hover {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .progress-box {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--surface-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--teal));
+      transition: width 0.25s ease;
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .hud-stat {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .hud-stat .num {
+      display: block;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .hud-stat .lbl {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .sidebar-actions {
+      margin-top: 12px;
+    }
+
+    .sidebar-actions .btn {
+      width: 100%;
+      font-size: 0.82rem;
+      padding: 8px 10px;
+    }
+
+    /* Main Content */
+    .content {
+      min-width: 0;
+    }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #0b2545 0%, #1d3557 52%, #0d9488 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 32px 36px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 25px rgba(11, 37, 69, 0.16);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 {
+      margin: 0 0 16px;
+      font-size: 1.9rem;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.86rem;
+    }
+
+    .pill strong {
+      font-weight: 600;
+      opacity: 0.9;
+    }
+
+    /* Cards */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 20px;
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 1.4rem;
+      color: #0f172a;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--surface-subtle);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 7px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .time-tag {
+      margin-left: auto;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      color: var(--text-muted);
+    }
+
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 1.08rem;
+      color: #0f172a;
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    ul, ol {
+      margin: 0 0 16px;
+      padding-left: 22px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--surface-subtle);
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+    }
+
+    /* Step Checkbox */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 22px 0 10px;
+    }
+
+    .step-header h3 {
+      margin: 0;
+    }
+
+    .step-check {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--teal);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Code Blocks */
+    .code-block {
+      margin: 12px 0 18px;
+      border-radius: 9px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      background: var(--code-bg);
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: var(--code-header);
+      color: #94a3b8;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 5px;
+      padding: 3px 10px;
+      font-size: 0.76rem;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .copy-btn.copied {
+      background: #15803d;
+      border-color: #16a34a;
+      color: #ffffff;
+    }
+
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      color: var(--code-text);
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      line-height: 1.55;
+    }
+
+    pre code {
+      background: none;
+      color: inherit;
+      padding: 0;
+      border: none;
+      font-size: inherit;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin: 16px 0;
+      border-left: 4px solid;
+      font-size: 0.94rem;
+    }
+
+    .callout-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .callout.note {
+      background: var(--primary-soft);
+      border-left-color: var(--primary);
+      color: #1e3a5f;
+    }
+
+    .callout.instructor {
+      background: var(--amber-soft);
+      border-left-color: var(--amber-border);
+      color: #78350f;
+    }
+
+    /* Interactive Read Path Flowchart Simulator */
+    .rp-sim {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 20px 22px;
+      margin: 16px 0;
+      border: 1px solid #1e293b;
+    }
+
+    .rp-sim-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .rp-sim-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin: 0;
+    }
+
+    .rp-metrics {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .rp-metric {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 4px 11px;
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
+      color: #93c5fd;
+    }
+
+    .rp-metric strong {
+      color: #5eead4;
+    }
+
+    /* Search Bar */
+    .rp-search-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+
+    .rp-sql-prefix {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: #94a3b8;
+    }
+
+    .rp-key-input {
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      font-weight: 700;
+      background: #0f172a;
+      color: #5eead4;
+      border: 1.5px solid #38bdf8;
+      border-radius: 6px;
+      padding: 6px 10px;
+      width: 125px;
+    }
+
+    .rp-key-input:focus {
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.3);
+    }
+
+    .rp-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      margin-left: auto;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .rp-toggle input {
+      accent-color: #14b8a6;
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .rp-quick-keys {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+
+    .rp-quick-label {
+      font-size: 0.76rem;
+      color: #94a3b8;
+      font-weight: 600;
+      margin-right: 2px;
+    }
+
+    .scen-btn {
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #e2e8f0;
+      border-radius: 7px;
+      padding: 6px 11px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .scen-btn:hover {
+      border-color: #60a5fa;
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+
+    .scen-btn.search-go {
+      background: var(--primary);
+      border-color: #60a5fa;
+      color: #ffffff;
+      padding: 7px 14px;
+      font-size: 0.82rem;
+    }
+
+    .scen-btn.search-go:hover {
+      background: var(--primary-dark);
+    }
+
+    .scen-btn.clear-cache {
+      border-color: #475569;
+      color: #fca5a5;
+    }
+
+    /* Flowchart + Live Trace Layout */
+    .rp-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(240px, 0.85fr);
+      gap: 14px;
+      align-items: start;
+    }
+
+    .fc-wrap {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 10px;
+      overflow-x: auto;
+    }
+
+    /* SVG Flowchart States */
+    .fc-node rect {
+      fill: #1e293b;
+      stroke: #334155;
+      stroke-width: 1.8;
+      transition: all 0.25s ease;
+    }
+
+    .fc-node text {
+      font-family: var(--font-sans);
+      transition: fill 0.25s ease;
+    }
+
+    .fc-node.dim {
+      opacity: 0.38;
+    }
+
+    .fc-node.active rect {
+      fill: #172554;
+      stroke: #38bdf8;
+      stroke-width: 3;
+    }
+
+    .fc-node.visited-miss rect {
+      fill: rgba(245, 158, 11, 0.14);
+      stroke: #f59e0b;
+      stroke-width: 2.2;
+    }
+
+    .fc-node.visited-hit rect {
+      fill: rgba(22, 163, 74, 0.18);
+      stroke: #22c55e;
+      stroke-width: 2.5;
+    }
+
+    .fc-node.visited-disk rect {
+      fill: rgba(239, 68, 68, 0.16);
+      stroke: #ef4444;
+      stroke-width: 2.5;
+    }
+
+    .fc-node.visited-stop rect {
+      fill: rgba(56, 189, 248, 0.18);
+      stroke: #38bdf8;
+      stroke-width: 2.5;
+    }
+
+    .fc-edge {
+      fill: none;
+      stroke: #334155;
+      stroke-width: 2;
+      transition: stroke 0.25s ease, stroke-width 0.25s ease, opacity 0.25s ease;
+    }
+
+    .fc-edge.dim {
+      opacity: 0.25;
+    }
+
+    .fc-edge.lit-miss {
+      stroke: #f59e0b;
+      stroke-width: 3;
+    }
+
+    .fc-edge.lit-hit {
+      stroke: #22c55e;
+      stroke-width: 3.2;
+    }
+
+    .fc-edge.lit-stop {
+      stroke: #38bdf8;
+      stroke-width: 3.2;
+    }
+
+    .fc-edge.lit-disk {
+      stroke: #ef4444;
+      stroke-width: 3;
+    }
+
+    .fc-edge-lbl {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      fill: #94a3b8;
+    }
+
+    /* Live Trace Panel */
+    .rp-trace-panel {
+      background: #111c33;
+      border: 1px solid #263554;
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .rp-trace-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #93c5fd;
+      margin: 0;
+    }
+
+    .rp-cache-state {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 7px;
+      padding: 9px 10px;
+    }
+
+    .rp-cache-state span {
+      color: #94a3b8;
+    }
+
+    .rp-cache-state strong {
+      color: #5eead4;
+    }
+
+    .rp-trace-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 390px;
+      overflow-y: auto;
+    }
+
+    .rp-trace-step {
+      background: #1e293b;
+      border-left: 3px solid #38bdf8;
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 0.8rem;
+      line-height: 1.4;
+      color: #e2e8f0;
+      animation: fadeStep 0.2s ease;
+    }
+
+    .rp-trace-step.hit { border-left-color: #22c55e; }
+    .rp-trace-step.miss { border-left-color: #f59e0b; }
+    .rp-trace-step.disk { border-left-color: #ef4444; }
+    .rp-trace-step.stop { border-left-color: #38bdf8; }
+
+    .rp-trace-result {
+      background: rgba(22, 163, 74, 0.16);
+      border: 1px solid #22c55e;
+      border-radius: 7px;
+      padding: 9px 11px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: #bbf7d0;
+    }
+
+    .rp-trace-result.empty {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: #38bdf8;
+      color: #bae6fd;
+    }
+
+    @keyframes fadeStep {
+      from { opacity: 0; transform: translateX(-4px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    @media (max-width: 960px) {
+      .rp-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Interactive Cache Comparison Tabs */
+    .cache-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+
+    .cache-card {
+      background: var(--surface-subtle);
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      padding: 14px 16px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .cache-card:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .cache-card.active {
+      border-color: var(--primary);
+      background: #edf4ff;
+      box-shadow: 0 0 0 2px rgba(15, 98, 254, 0.14);
+    }
+
+    .cache-card .cc-title {
+      font-weight: 800;
+      font-size: 0.96rem;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+
+    .cache-card .cc-default {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .cc-on {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .cc-off {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .cache-card p {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .cache-detail-box {
+      background: #fafcff;
+      border: 1px solid #bfdbfe;
+      border-left: 4px solid var(--primary);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      font-size: 0.9rem;
+    }
+
+    /* Quick Challenge Cards */
+    .challenge-card {
+      background: linear-gradient(180deg, #fafcff 0%, #f4f7fb 100%);
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 15px 18px;
+      margin: 14px 0 22px;
+    }
+
+    .challenge-card.solved {
+      border-left-color: #16a34a;
+      background: linear-gradient(180deg, #f9fefb 0%, #f0fdf4 100%);
+    }
+
+    .challenge-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .challenge-badge {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--primary);
+    }
+
+    .challenge-card.solved .challenge-badge {
+      color: var(--success);
+    }
+
+    .xp-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: #dbeafe;
+      color: #1e40af;
+    }
+
+    .challenge-card.solved .xp-pill {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .challenge-q {
+      font-weight: 700;
+      font-size: 0.93rem;
+      color: #0f172a;
+      margin: 0 0 10px;
+    }
+
+    .reason-chips {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .reason-chip {
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--text);
+      font-size: 0.86rem;
+      line-height: 1.4;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reason-chip:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .reason-chip.selected {
+      border-color: var(--primary);
+      background: #dbeafe;
+      color: #1e3a8a;
+      font-weight: 600;
+    }
+
+    .challenge-feedback {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+
+    .challenge-feedback.correct {
+      display: block;
+      background: var(--success-bg);
+      border: 1px solid #bbf7d0;
+      color: var(--success);
+    }
+
+    .challenge-feedback.warn {
+      display: block;
+      background: var(--amber-soft);
+      border: 1px solid #fcd34d;
+      color: #92400e;
+    }
+
+    .challenge-feedback.incorrect {
+      display: block;
+      background: var(--error-bg);
+      border: 1px solid #fecaca;
+      color: var(--error);
+    }
+
+    /* Mastery Board */
+    .discovery-board {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 11px;
+      padding: 18px 20px;
+      margin: 18px 0 6px;
+    }
+
+    .discovery-board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .discovery-board-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .discovery-board-sub {
+      font-size: 0.78rem;
+      color: #94a3b8;
+    }
+
+    .discovery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .disc-tile {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 11px 10px;
+      text-align: center;
+      transition: all 0.25s ease;
+    }
+
+    .disc-tile .cl-name {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 5px;
+    }
+
+    .disc-tile .cl-state {
+      display: inline-block;
+      font-size: 0.73rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: #334155;
+      color: #94a3b8;
+    }
+
+    .disc-tile.unlocked {
+      background: rgba(22, 163, 74, 0.16);
+      border-color: #22c55e;
+    }
+
+    .disc-tile.unlocked .cl-name {
+      color: #ffffff;
+    }
+
+    .disc-tile.unlocked .cl-state {
+      background: #16a34a;
+      color: #ffffff;
+    }
+
+    /* Buttons */
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-sm {
+      padding: 7px 14px;
+      font-size: 0.83rem;
+      border-radius: 7px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-secondary {
+      background: var(--surface-subtle);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: #e2e8f0;
+    }
+
+    /* Summary Grid */
+    .takeaways {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .takeaway-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .takeaway-card strong {
+      display: block;
+      margin-bottom: 4px;
+      color: #0f172a;
+    }
+
+    /* Knowledge Check */
+    .quiz-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      background: #fcfdff;
+    }
+
+    .quiz-question {
+      font-weight: 700;
+      margin-bottom: 12px;
+      color: #0f172a;
+    }
+
+    .quiz-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .quiz-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.92rem;
+    }
+
+    .quiz-option:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .quiz-option input[type="radio"] {
+      margin-top: 3px;
+      accent-color: var(--primary);
+    }
+
+    .quiz-feedback {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 7px;
+      font-size: 0.9rem;
+    }
+
+    .quiz-feedback.correct {
+      display: block;
+      background: var(--success-bg);
+      border: 1px solid #bbf7d0;
+      color: var(--success);
+    }
+
+    .quiz-feedback.incorrect {
+      display: block;
+      background: var(--error-bg);
+      border: 1px solid #fecaca;
+      color: var(--error);
+    }
+
+    .quiz-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .score-banner {
+      display: none;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      background: var(--teal-soft);
+      color: #0f766e;
+      border: 1px solid #99f6e4;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 24px;
+    }
+
+    /* Responsive */
+    @media (max-width: 960px) {
+      .page-wrapper {
+        grid-template-columns: 1fr;
+        padding: 16px 14px 48px;
+      }
+
+      .sidebar {
+        position: static;
+      }
+
+      .rp-pipeline {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .cache-tabs {
+        grid-template-columns: 1fr;
+      }
+
+      .hero {
+        padding: 24px 22px;
+      }
+
+      section.card {
+        padding: 22px 18px;
+      }
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .sidebar, .copy-btn, .quiz-actions, .rp-scenarios { display: none !important; }
+      .page-wrapper { display: block; padding: 0; }
+      section.card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sidebar -->
+    <aside class="sidebar" aria-label="Lab navigation">
+      <p class="sidebar-title">Lab 5 Contents</p>
+      <ul class="toc-list">
+        <li><a href="#objectives">1. Learning Objectives</a></li>
+        <li><a href="#simulator">2. Interactive Read Path</a></li>
+        <li><a href="#activity-1">Activity 1: Setup &amp; Cache Baseline</a></li>
+        <li><a href="#activity-2">Activity 2: Bloom Filters Live</a></li>
+        <li><a href="#activity-3">Activity 3: Key &amp; Chunk Cache</a></li>
+        <li><a href="#activity-4">Activity 4: Cache Tuning &amp; Row Cache</a></li>
+        <li><a href="#cleanup">Activity 5: Cleanup</a></li>
+        <li><a href="#summary">3. Summary &amp; Takeaways</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+      </ul>
+
+      <div class="progress-box">
+        <div class="progress-label">
+          <span>Lab Progress</span>
+          <span id="progress-text">0 / 13 steps</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <div class="progress-label" style="margin-top: 12px;">
+          <span>Challenges Solved</span>
+          <span id="obs-progress-text">0 / 4</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="obs-progress-bar"></div>
+        </div>
+
+        <div class="hud-grid">
+          <div class="hud-stat">
+            <span class="num" id="xp-total">0 XP</span>
+            <span class="lbl">Lab Score</span>
+          </div>
+          <div class="hud-stat">
+            <span class="num" id="streak-count">0</span>
+            <span class="lbl">Streak</span>
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
+        <h1>Lab 5: Inside the Cassandra Read Path &mdash; Bloom Filters, Key/Row Cache &amp; Chunk Cache</h1>
+        <div class="meta-pills">
+          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 3-Node Cluster</span>
+          <span class="pill"><strong>Duration:</strong> 20 minutes</span>
+          <span class="pill"><strong>Difficulty:</strong> Intermediate</span>
+        </div>
+      </header>
+
+      <!-- 1. Learning Objectives -->
+      <section class="card" id="objectives">
+        <h2><span class="badge-num">1</span> Learning Objectives</h2>
+        <p>By the end of this lab, participants will be able to:</p>
+        <ul>
+          <li>Trace how Cassandra locates a partition across Memtables and multiple SSTables while minimizing disk I/O.</li>
+          <li>Demonstrate how <strong>Bloom Filters</strong> skip irrelevant SSTables and understand the false-positive vs. RAM tradeoff (<code>bloom_filter_fp_chance</code>).</li>
+          <li>Inspect and compare Cassandra's three read caches: <strong>Key Cache</strong>, <strong>Row Cache</strong>, and <strong>Chunk Cache</strong> (<code>file_cache_size</code>).</li>
+          <li>Observe live cache hits and SSTable skipping using <code>nodetool info</code>, <code>nodetool tablestats</code>, and <code>TRACING ON</code>.</li>
+        </ul>
+      </section>
+
+      <!-- 2. Interactive Read Path Simulator -->
+      <section class="card" id="simulator">
+        <h2><span class="badge-num">2</span> Interactive Read Path Flowchart &mdash; Search a Key Live! <span class="time-tag">~3 min</span></h2>
+        <p>
+          Type or click any <code>user_id</code> below and watch Cassandra trace through the flowchart step by step to recover the row.
+          <strong>Tip:</strong> Search <code>u1</code> <em>twice</em> in a row &mdash; the first search reads from disk and warms the caches, and the second search takes the green cache shortcuts with <strong>0 disk seeks</strong>!
+        </p>
+
+        <div class="rp-sim" id="rp-simulator">
+          <div class="rp-sim-head">
+            <p class="rp-sim-title">Read Path Recovery Flowchart (<code>lab5_readpath.profiles</code>)</p>
+            <div class="rp-metrics">
+              <span class="rp-metric">Disk Seeks: <strong id="rp-seeks">0</strong></span>
+              <span class="rp-metric">Est. Latency: <strong id="rp-latency">--</strong></span>
+            </div>
+          </div>
+
+          <!-- Interactive Search Bar -->
+          <div class="rp-search-bar">
+            <span class="rp-sql-prefix">SELECT * FROM profiles WHERE user_id = '</span>
+            <input type="text" id="rp-key-input" class="rp-key-input" value="u1" aria-label="Enter user_id key to search" />
+            <span class="rp-sql-prefix">';</span>
+            <button type="button" class="scen-btn search-go" id="rp-search-btn">&#x1F50D; Search &amp; Trace</button>
+            <label class="rp-toggle">
+              <input type="checkbox" id="rp-rowcache-toggle" />
+              Enable Row Cache
+            </label>
+          </div>
+
+          <!-- Quick Keys -->
+          <div class="rp-quick-keys">
+            <span class="rp-quick-label">Try a key:</span>
+            <button type="button" class="scen-btn quick-key" data-key="u_new">u_new (In Memtable)</button>
+            <button type="button" class="scen-btn quick-key" data-key="u1">u1 (Alice &mdash; SSTable #1)</button>
+            <button type="button" class="scen-btn quick-key" data-key="u4">u4 (Diana &mdash; SSTable #2)</button>
+            <button type="button" class="scen-btn quick-key" data-key="u999">u999 (Not in DB)</button>
+            <button type="button" class="scen-btn clear-cache" id="rp-clear-cache">&#x21BA; Clear Caches</button>
+          </div>
+
+          <!-- Flowchart + Live Step-by-Step Recovery Log -->
+          <div class="rp-body">
+            <div class="fc-wrap">
+              <svg viewBox="0 0 780 640" width="100%" style="max-width: 780px; height: auto; display: block; margin: 0 auto;" role="img" aria-label="Interactive Cassandra Read Path Flowchart">
+                <defs>
+                  <marker id="fc-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+                  </marker>
+                  <marker id="fc-arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#22c55e" />
+                  </marker>
+                  <marker id="fc-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+                  </marker>
+                  <marker id="fc-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                  </marker>
+                  <marker id="fc-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444" />
+                  </marker>
+                </defs>
+
+                <!-- EDGES -->
+                <!-- Start -> Memtable -->
+                <path id="edge-start-mem" class="fc-edge" d="M 390 60 L 390 88" marker-end="url(#fc-arr)" />
+
+                <!-- Memtable YES -> Result -->
+                <path id="edge-mem-hit" class="fc-edge" d="M 240 115 L 48 115 L 48 584 L 202 584" marker-end="url(#fc-arr)" />
+                <text x="150" y="108" class="fc-edge-lbl">YES (In RAM)</text>
+
+                <!-- Memtable NO -> Row Cache -->
+                <path id="edge-mem-miss" class="fc-edge" d="M 390 140 L 390 168" marker-end="url(#fc-arr)" />
+                <text x="400" y="158" class="fc-edge-lbl">NO (Flushed)</text>
+
+                <!-- Row Cache HIT -> Result -->
+                <path id="edge-row-hit" class="fc-edge" d="M 240 195 L 92 195 L 92 598 L 202 598" marker-end="url(#fc-arr)" />
+                <text x="165" y="188" class="fc-edge-lbl">HIT!</text>
+
+                <!-- Row Cache MISS -> Bloom Filter -->
+                <path id="edge-row-miss" class="fc-edge" d="M 390 220 L 390 248" marker-end="url(#fc-arr)" />
+                <text x="400" y="238" class="fc-edge-lbl">MISS / OFF</text>
+
+                <!-- Bloom Filter NO -> Stop -->
+                <path id="edge-bloom-no" class="fc-edge" d="M 540 275 L 598 275" marker-end="url(#fc-arr)" />
+                <text x="556" y="267" class="fc-edge-lbl">NO</text>
+
+                <!-- Bloom Filter MAYBE -> Key Cache -->
+                <path id="edge-bloom-yes" class="fc-edge" d="M 390 300 L 390 328" marker-end="url(#fc-arr)" />
+                <text x="400" y="318" class="fc-edge-lbl">MAYBE</text>
+
+                <!-- Key Cache HIT -> Chunk Cache (skips Summary/Index!) -->
+                <path id="edge-key-hit" class="fc-edge" d="M 240 355 L 152 355 L 152 496 L 236 496" marker-end="url(#fc-arr)" />
+                <text x="158" y="347" class="fc-edge-lbl">HIT! (Skip Index)</text>
+
+                <!-- Key Cache MISS -> Summary/Index -->
+                <path id="edge-key-miss" class="fc-edge" d="M 390 380 L 390 406" marker-end="url(#fc-arr)" />
+                <text x="400" y="397" class="fc-edge-lbl">MISS</text>
+
+                <!-- Summary/Index -> Chunk Cache -->
+                <path id="edge-index-chunk" class="fc-edge" d="M 390 458 L 390 476" marker-end="url(#fc-arr)" />
+
+                <!-- Chunk Cache HIT -> Result -->
+                <path id="edge-chunk-hit" class="fc-edge" d="M 240 512 L 136 512 L 136 612 L 202 612" marker-end="url(#fc-arr)" />
+                <text x="148" y="530" class="fc-edge-lbl">HIT! (0 Disk)</text>
+
+                <!-- Chunk Cache MISS -> Data.db Disk -->
+                <path id="edge-chunk-miss" class="fc-edge" d="M 540 503 L 598 503" marker-end="url(#fc-arr)" />
+                <text x="554" y="495" class="fc-edge-lbl">MISS</text>
+
+                <!-- Data.db Disk -> Result -->
+                <path id="edge-data-result" class="fc-edge" d="M 684 536 L 684 598 L 578 598" marker-end="url(#fc-arr)" />
+
+                <!-- NODES -->
+                <!-- Start Node -->
+                <g id="fc-start" class="fc-node">
+                  <rect x="205" y="14" width="370" height="46" rx="10" />
+                  <text x="390" y="34" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700" id="fc-start-title">&#x1F464; User Search: user_id = 'u1'</text>
+                  <text x="390" y="50" text-anchor="middle" fill="#93c5fd" font-size="10.5">Coordinator routes read to replica node</text>
+                </g>
+
+                <!-- 1. Memtable -->
+                <g id="fc-mem" class="fc-node">
+                  <rect x="240" y="90" width="300" height="50" rx="9" />
+                  <text x="390" y="112" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700">1. Check Memtable (RAM)</text>
+                  <text x="390" y="129" text-anchor="middle" fill="#94a3b8" font-size="10.5">Recent unflushed writes</text>
+                </g>
+
+                <!-- 2. Row Cache -->
+                <g id="fc-row" class="fc-node">
+                  <rect x="240" y="170" width="300" height="50" rx="9" />
+                  <text x="390" y="192" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700">2. Check Row Cache (Off-Heap)</text>
+                  <text x="390" y="209" text-anchor="middle" fill="#94a3b8" font-size="10.5" id="fc-row-sub">Disabled by default (0 MiB)</text>
+                </g>
+
+                <!-- 3. Bloom Filter -->
+                <g id="fc-bloom" class="fc-node">
+                  <rect x="240" y="250" width="300" height="50" rx="9" />
+                  <text x="390" y="272" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700">3. Check Bloom Filter (Filter.db)</text>
+                  <text x="390" y="289" text-anchor="middle" fill="#94a3b8" font-size="10.5">Off-heap RAM: Could key be in SSTable?</text>
+                </g>
+
+                <!-- Stop Box: Not Found -->
+                <g id="fc-notfound" class="fc-node">
+                  <rect x="600" y="246" width="166" height="58" rx="9" />
+                  <text x="683" y="271" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="700">&#x1F6D1; Skip SSTable!</text>
+                  <text x="683" y="290" text-anchor="middle" fill="#94a3b8" font-size="10.5">0 Disk Seeks &bull; 0 Rows</text>
+                </g>
+
+                <!-- 4. Key Cache -->
+                <g id="fc-key" class="fc-node">
+                  <rect x="240" y="330" width="300" height="50" rx="9" />
+                  <text x="390" y="352" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700">4. Check Key Cache (RAM)</text>
+                  <text x="390" y="369" text-anchor="middle" fill="#94a3b8" font-size="10.5">Is Data.db byte offset already cached?</text>
+                </g>
+
+                <!-- 5. Summary + Index -->
+                <g id="fc-index" class="fc-node">
+                  <rect x="240" y="408" width="300" height="50" rx="9" />
+                  <text x="390" y="430" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700">5. Summary.db &rarr; Index.db</text>
+                  <text x="390" y="447" text-anchor="middle" fill="#94a3b8" font-size="10.5">Lookup exact byte offset (Disk Seek #1)</text>
+                </g>
+
+                <!-- 6. Chunk Cache -->
+                <g id="fc-chunk" class="fc-node">
+                  <rect x="240" y="478" width="300" height="50" rx="9" />
+                  <text x="390" y="500" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700">6. Check Chunk Cache (Off-Heap)</text>
+                  <text x="390" y="517" text-anchor="middle" fill="#94a3b8" font-size="10.5">Is uncompressed 16 KiB block in RAM?</text>
+                </g>
+
+                <!-- 7. SSTable Data.db -->
+                <g id="fc-data" class="fc-node">
+                  <rect x="600" y="472" width="166" height="64" rx="9" />
+                  <text x="683" y="495" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="700">7. Read Data.db</text>
+                  <text x="683" y="512" text-anchor="middle" fill="#cbd5e1" font-size="10">Disk Seek + LZ4</text>
+                  <text x="683" y="527" text-anchor="middle" fill="#5eead4" font-size="10">Populates Caches!</text>
+                </g>
+
+                <!-- Final Result Box -->
+                <g id="fc-result" class="fc-node">
+                  <rect x="205" y="568" width="370" height="58" rx="10" />
+                  <text x="390" y="591" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700" id="fc-result-title">Result Returned to User</text>
+                  <text x="390" y="611" text-anchor="middle" fill="#5eead4" font-size="11" font-family="monospace" id="fc-result-row">Click "Search &amp; Trace" to run</text>
+                </g>
+              </svg>
+            </div>
+
+            <!-- Live Side Trace Panel -->
+            <div class="rp-trace-panel">
+              <p class="rp-trace-title">Live Node Memory &amp; Caches</p>
+              <div class="rp-cache-state" id="rp-cache-state">
+                <div><span>Memtable (RAM):</span> <strong id="cs-mem">u_new</strong></div>
+                <div><span>Key Cache:</span> <strong id="cs-key">(empty)</strong></div>
+                <div><span>Chunk Cache:</span> <strong id="cs-chunk">(empty)</strong></div>
+                <div><span>Row Cache:</span> <strong id="cs-row">OFF (0 MiB)</strong></div>
+              </div>
+
+              <p class="rp-trace-title" style="margin-top: 4px;">Step-by-Step Recovery Trace</p>
+              <ol class="rp-trace-list" id="rp-trace-list"></ol>
+              <div class="rp-trace-result" id="rp-trace-result" style="display: none;"></div>
+            </div>
+          </div>
+        </div>
+
+        <p>Ensure your Cassandra 5.0 cluster is running before starting Activity 1:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker compose -f cluster/docker-compose.yaml up -d</code></pre>
+        </div>
+      </section>
+
+      <!-- Activity 1: Setup & Cache Baseline -->
+      <section class="card" id="activity-1">
+        <h2><span class="badge-num">A1</span> Activity 1: Create Multi-SSTable Data &amp; Inspect Cache Baseline <span class="time-tag">~4 min</span></h2>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-1" />
+          <h3><label for="step-1-1">Step 1: Create lab5_readpath, profiles table, and insert Batch 1 (u1&ndash;u3)</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+        <p>Inside <code>cqlsh</code>, create the keyspace and table with <code>bloom_filter_fp_chance = 0.01</code>, insert Batch 1, and exit:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CREATE KEYSPACE IF NOT EXISTS lab5_readpath
+WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
+
+CREATE TABLE IF NOT EXISTS lab5_readpath.profiles (
+  user_id text PRIMARY KEY,
+  name text,
+  tier text
+) WITH bloom_filter_fp_chance = 0.01;
+
+INSERT INTO lab5_readpath.profiles (user_id, name, tier) VALUES ('u1', 'Alice', 'GOLD');
+INSERT INTO lab5_readpath.profiles (user_id, name, tier) VALUES ('u2', 'Bob', 'SILVER');
+INSERT INTO lab5_readpath.profiles (user_id, name, tier) VALUES ('u3', 'Charlie', 'GOLD');
+
+EXIT;</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-2" />
+          <h3><label for="step-1-2">Step 2: Flush Batch 1 to disk (creates SSTable #1)</label></h3>
+        </div>
+        <p>Flush the Memtable so <code>u1</code>, <code>u2</code>, and <code>u3</code> are written into <strong>SSTable #1</strong>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool flush lab5_readpath profiles</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-3" />
+          <h3><label for="step-1-3">Step 3: Insert Batch 2 (u4&ndash;u6)</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> again and insert three more profiles into the fresh Memtable:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>INSERT INTO lab5_readpath.profiles (user_id, name, tier) VALUES ('u4', 'Diana', 'PLATINUM');
+INSERT INTO lab5_readpath.profiles (user_id, name, tier) VALUES ('u5', 'Evan', 'SILVER');
+INSERT INTO lab5_readpath.profiles (user_id, name, tier) VALUES ('u6', 'Farah', 'GOLD');
+
+EXIT;</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-4" />
+          <h3><label for="step-1-4">Step 4: Flush Batch 2 to disk (creates SSTable #2)</label></h3>
+        </div>
+        <p>Flush the Memtable a second time so <code>u4</code>, <code>u5</code>, and <code>u6</code> live in a separate <strong>SSTable #2</strong>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool flush lab5_readpath profiles</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-5" />
+          <h3><label for="step-1-5">Step 5: Inspect live node cache metrics with nodetool info</label></h3>
+        </div>
+        <p>Check the live status of <strong>Key Cache</strong>, <strong>Row Cache</strong>, and <strong>Chunk Cache</strong> on <code>cassandra1</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool info | grep -E "Key Cache|Row Cache|Chunk Cache"</code></pre>
+        </div>
+
+        <p>Observe the default Cassandra 5.0 cache configuration:</p>
+        <ul>
+          <li><strong>Key Cache:</strong> Enabled automatically (<code>auto</code> = <code>min(5% of heap, 100 MiB)</code>).</li>
+          <li><strong>Row Cache:</strong> Disabled by default (<code>capacity 0 bytes</code>).</li>
+          <li><strong>Chunk Cache:</strong> Active off-heap buffer pool storing uncompressed 16 KiB SSTable chunks.</li>
+        </ul>
+
+        <div class="challenge-card" data-key="c1" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #1 &mdash; Default Cache Strategy</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why is <strong>Row Cache</strong> disabled (<code>0 MiB</code>) by default in Cassandra 5.0 while <strong>Key Cache</strong> and <strong>Chunk Cache</strong> are enabled?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Row Cache only works with <code>SimpleStrategy</code>.</button>
+            <button type="button" class="reason-chip" data-reason="b">Row Cache disables Bloom Filters on every read.</button>
+            <button type="button" class="reason-chip" data-reason="c">Row Cache stores entire partitions in memory and invalidates on writes, making it memory-heavy unless a tiny hot set is mostly read-only.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Key Cache stores only compact (key -> byte offset) pointers and Chunk Cache caches 16 KiB disk blocks off-heap. Row Cache stores full partitions and gets invalidated on updates, so it is off by default."></div>
+        </div>
+      </section>
+
+      <!-- Activity 2: Bloom Filters -->
+      <section class="card" id="activity-2">
+        <h2><span class="badge-num">A2</span> Activity 2: Watch Bloom Filters Skip SSTables Live <span class="time-tag">~5 min</span></h2>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-1" />
+          <h3><label for="step-2-1">Step 1: Check Bloom Filter statistics for lab5_readpath.profiles</label></h3>
+        </div>
+        <p>Inspect SSTable count and Bloom Filter memory/false-positive metrics:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool tablestats lab5_readpath.profiles | grep -E "SSTable count|Bloom filter"</code></pre>
+        </div>
+        <p>Confirm <code>SSTable count: 2</code> and note <code>Bloom filter false positives: 0</code> and <code>Bloom filter off heap memory used</code>.</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-2" />
+          <h3><label for="step-2-2">Step 2: Trace a missing key vs. an existing key</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code> with <code>TRACING ON</code> and query a <strong>non-existent key</strong> (<code>'u999'</code>) followed by <code>'u1'</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY LOCAL_ONE;
+TRACING ON;
+
+-- 1. Non-existent key: watch Bloom Filters eliminate BOTH SSTables!
+SELECT * FROM lab5_readpath.profiles WHERE user_id = 'u999';
+
+-- 2. Existing key ('u1' is only in SSTable #1): Bloom Filter skips SSTable #2!
+SELECT * FROM lab5_readpath.profiles WHERE user_id = 'u1';
+
+TRACING OFF;
+EXIT;</code></pre>
+        </div>
+        <p>Look at the trace lines for both queries:</p>
+        <ul>
+          <li>For <code>'u999'</code>, look for <code>Bloom filter allows skipping sstable</code> &mdash; <strong>both SSTables are skipped</strong> with zero disk reads (<code>Read 0 live rows</code>).</li>
+          <li>For <code>'u1'</code>, the Bloom Filter skips SSTable #2 and reads <strong>only SSTable #1</strong>!</li>
+        </ul>
+
+        <div class="challenge-card" data-key="c2" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #2 &mdash; Bloom Filter Guarantee</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Which statement is ALWAYS true about a Cassandra Bloom Filter (<code>Filter.db</code>)?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">It can have rare <strong>false positives</strong> ("maybe here" when absent), but NEVER a <strong>false negative</strong> ("definitely not here" is 100% certain).</button>
+            <button type="button" class="reason-chip" data-reason="b">It can occasionally miss an existing row (false negative) to save RAM.</button>
+            <button type="button" class="reason-chip" data-reason="c">It stores the actual row columns in compressed JSON.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Bloom Filters guarantee zero false negatives: if it returns NO, the key is guaranteed absent from that SSTable. Lowering bloom_filter_fp_chance (e.g., 0.01 -> 0.001) reduces false positives at the cost of more off-heap RAM."></div>
+        </div>
+      </section>
+
+      <!-- Activity 3: Key Cache & Chunk Cache -->
+      <section class="card" id="activity-3">
+        <h2><span class="badge-num">A3</span> Activity 3: Observe Key Cache &amp; Chunk Cache Hits Live <span class="time-tag">~5 min</span></h2>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-1" />
+          <h3><label for="step-3-1">Step 1: Snapshot Key Cache &amp; Chunk Cache counters before reading</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool info | grep -E "Key Cache|Chunk Cache"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-2" />
+          <h3><label for="step-3-2">Step 2: Run repeated reads on u1 and u4 with TRACING ON</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code>, then query <code>'u1'</code> and <code>'u4'</code> twice in a row with tracing enabled and watch for <code>Key cache hit for sstable</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY LOCAL_ONE;
+TRACING ON;
+SELECT * FROM lab5_readpath.profiles WHERE user_id = 'u1';
+SELECT * FROM lab5_readpath.profiles WHERE user_id = 'u1';
+SELECT * FROM lab5_readpath.profiles WHERE user_id = 'u4';
+SELECT * FROM lab5_readpath.profiles WHERE user_id = 'u4';
+TRACING OFF;
+EXIT;</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-3" />
+          <h3><label for="step-3-3">Step 3: Re-check nodetool info to see cache hits climb</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool info | grep -E "Key Cache|Chunk Cache"</code></pre>
+        </div>
+        <p>
+          Compare the <code>entries</code>, <code>hits</code>, and <code>requests</code> counts with Step 1! On repeat reads,
+          <strong>Key Cache</strong> returns the exact <code>Data.db</code> byte offset immediately, and <strong>Chunk Cache</strong> serves the uncompressed 16 KiB SSTable block directly from off-heap memory without hitting disk.
+        </p>
+
+        <div class="challenge-card" data-key="c3" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #3 &mdash; Key Cache Shortcut</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">When a read gets a <strong>Key Cache HIT</strong> for an SSTable, which two SSTable lookup components does Cassandra skip?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Commit Log and Memtable</button>
+            <button type="button" class="reason-chip" data-reason="b">Partition Summary (<code>Summary.db</code>) and Partition Index (<code>Index.db</code>)</button>
+            <button type="button" class="reason-chip" data-reason="c">Bloom Filter and Gossip</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Key Cache maps (SSTable, partition key) directly to the byte offset in Data.db—skipping both Partition Summary (Summary.db) and the disk seek to Partition Index (Index.db)!"></div>
+        </div>
+      </section>
+
+      <!-- Activity 4: Cache Tuning & Comparison -->
+      <section class="card" id="activity-4">
+        <h2><span class="badge-num">A4</span> Activity 4: Compare &amp; Tune Key Cache, Row Cache &amp; Chunk Cache <span class="time-tag">~4 min</span></h2>
+
+        <p>Click any of the three Cassandra caches below to inspect what it caches, where it lives in memory, and when to tune it:</p>
+        <div class="cache-tabs" id="cache-tabs">
+          <div class="cache-card active" data-cache="key">
+            <div class="cc-title">Key Cache</div>
+            <span class="cc-default cc-on">ON by default</span>
+            <p>Maps partition keys to <code>Data.db</code> byte offsets.</p>
+          </div>
+          <div class="cache-card" data-cache="row">
+            <div class="cc-title">Row Cache</div>
+            <span class="cc-default cc-off">OFF by default (0 MiB)</span>
+            <p>Caches full hot partitions off-heap (OHC).</p>
+          </div>
+          <div class="cache-card" data-cache="chunk">
+            <div class="cc-title">Chunk Cache</div>
+            <span class="cc-default cc-on">ON by default (Off-Heap)</span>
+            <p>Caches uncompressed 16 KiB SSTable chunks.</p>
+          </div>
+        </div>
+        <div class="cache-detail-box" id="cache-detail-box" aria-live="polite"></div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-1" />
+          <h3><label for="step-4-1">Step 1: Inspect table-level caching and bloom filter settings</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh -e "DESCRIBE TABLE lab5_readpath.profiles;"</code></pre>
+        </div>
+        <p>
+          Look for <code>bloom_filter_fp_chance = 0.01</code> and
+          <code>caching = {'keys': 'ALL', 'rows_per_partition': 'NONE'}</code>.
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-2" />
+          <h3><label for="step-4-2">Step 2: Tune caching &amp; bloom_filter_fp_chance with ALTER TABLE</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code> and practice adjusting table-level read optimization properties (tighter Bloom Filter FP chance + opting into row caching for up to 10 rows per partition if <code>row_cache_size &gt; 0</code> were enabled in <code>cassandra.yaml</code>):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>ALTER TABLE lab5_readpath.profiles
+WITH bloom_filter_fp_chance = 0.005
+ AND caching = {'keys': 'ALL', 'rows_per_partition': '10'};
+
+DESCRIBE TABLE lab5_readpath.profiles;
+EXIT;</code></pre>
+        </div>
+
+        <div class="challenge-card" data-key="c4" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #4 &mdash; Choosing the Right Cache</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Which cache stores <strong>uncompressed 16 KiB SSTable data blocks</strong> in off-heap memory (<code>file_cache_size</code>) so repeated reads avoid both disk I/O and LZ4 decompression?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Key Cache</button>
+            <button type="button" class="reason-chip" data-reason="b">Bloom Filter</button>
+            <button type="button" class="reason-chip" data-reason="c">Chunk Cache</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Chunk Cache (sized via file_cache_size in cassandra.yaml) holds uncompressed SSTable chunks off-heap, eliminating both disk reads and repeated decompression CPU cost."></div>
+        </div>
+
+        <!-- Read Path Mastery Board -->
+        <div class="discovery-board" aria-live="polite">
+          <div class="discovery-board-head">
+            <span class="discovery-board-title">Read Path Mastery Board</span>
+            <span class="discovery-board-sub">Unlock all 4 pillars as you complete Activities 1&ndash;4</span>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. Row Cache Tradeoffs</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Bloom Filters</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. Key Cache</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. Chunk Cache</div><span class="cl-state">Locked ?</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 5: Cleanup -->
+      <section class="card" id="cleanup">
+        <h2><span class="badge-num">A5</span> Activity 5: Clean Up Lab Resources <span class="time-tag">~1 min</span></h2>
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-5-1" />
+          <h3><label for="step-5-1">Step 1: Drop the lab5_readpath keyspace (optional)</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab5_readpath;"</code></pre>
+        </div>
+      </section>
+
+      <!-- 3. Summary -->
+      <section class="card" id="summary">
+        <h2><span class="badge-num">3</span> Summary &amp; Key Takeaways</h2>
+        <div class="takeaways">
+          <div class="takeaway-card">
+            <strong>Bloom Filters (Filter.db)</strong>
+            Off-heap probabilistic filters with zero false negatives that let reads skip SSTables that definitely lack the partition key.
+          </div>
+          <div class="takeaway-card">
+            <strong>Key Cache (Default ON)</strong>
+            Caches compact <code>(key &rarr; offset)</code> pointers to skip Partition Summary and Partition Index disk seeks (saves 1 seek per SSTable).
+          </div>
+          <div class="takeaway-card">
+            <strong>Row Cache (Default OFF)</strong>
+            Caches full hot partitions off-heap; invalidated on writes, so enable only for tiny, hot, read-heavy tables.
+          </div>
+          <div class="takeaway-card">
+            <strong>Chunk Cache (Off-Heap)</strong>
+            Caches uncompressed 16 KiB SSTable chunks in off-heap RAM (<code>file_cache_size</code>), avoiding both disk reads and LZ4 decompression.
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Knowledge Check (5 Questions) -->
+      <section class="card" id="knowledge-check">
+        <h2><span class="badge-num">4</span> Knowledge Check</h2>
+        <p>Test your mastery of the Cassandra 5.0 read path and caching architecture with these 5 questions.</p>
+
+        <form id="quiz-form">
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">1. What happens when a query searches for a partition key that does not exist in any SSTable, assuming no Bloom Filter false positive?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q1" value="a" /> Cassandra scans every <code>Data.db</code> file from start to finish.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="b" /> The Memtable misses and every SSTable's Bloom Filter returns "definitely not present", skipping all SSTable disk reads.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="c" /> Cassandra triggers a compaction before returning 0 rows.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="d" /> Cassandra throws an <code>Unavailable</code> exception.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Bloom Filters allow Cassandra to immediately rule out SSTables that do not contain the partition key, resulting in zero SSTable disk I/O for missing keys."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">2. What is the tradeoff of lowering <code>bloom_filter_fp_chance</code> from <code>0.01</code> to <code>0.0001</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q2" value="a" /> It disables the Key Cache.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="b" /> It increases false negatives during reads.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="c" /> Fewer false positives (fewer wasted disk lookups), at the cost of higher off-heap RAM usage for <code>Filter.db</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="d" /> It compresses <code>CommitLog</code> segments automatically.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="A lower bloom_filter_fp_chance requires more bits per key in off-heap memory, trading slightly more RAM for fewer false-positive SSTable lookups."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">3. What does a <strong>Key Cache</strong> entry actually store?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q3" value="a" /> The mapping from a partition key in an SSTable to its byte offset in <code>Data.db</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="b" /> All column values and clustering rows of the entire partition.</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="c" /> The entire <code>CommitLog-*.log</code> file.</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="d" /> The cluster's Gossip heartbeats.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Key Cache stores lightweight (SSTable, partition key -> Data.db offset) mappings, bypassing Partition Summary and Partition Index lookups."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="d">
+            <div class="quiz-question">4. Why is <strong>Row Cache</strong> usually left disabled (<code>row_cache_size: 0MiB</code>) for write-heavy workloads?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> Row Cache cannot be used with <code>Murmur3Partitioner</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> Row Cache requires <code>CONSISTENCY ALL</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> Row Cache only caches tombstones.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="d" /> Every update to a cached partition invalidates its Row Cache entry, causing constant cache churn and wasted memory.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Because Cassandra invalidates a Row Cache entry whenever that partition is updated, write-heavy tables see very poor Row Cache hit rates while consuming large off-heap memory."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">5. How does the <strong>Chunk Cache</strong> (<code>file_cache_size</code>) differ from the OS page cache when reading compressed SSTables?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q5" value="a" /> Chunk Cache only caches <code>TOC.txt</code> files.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="b" /> OS page cache stores compressed disk pages, whereas Chunk Cache stores already-decompressed SSTable chunks off-heap—saving both disk I/O and decompression CPU.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="c" /> Chunk Cache stores data on SSD instead of RAM.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="d" /> Chunk Cache replaces the Memtable for incoming writes.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Chunk Cache keeps uncompressed SSTable chunks in Cassandra's off-heap buffer pool, eliminating both disk reads and repeated LZ4/Zstd decompression overhead on hot blocks."></div>
+          </div>
+
+          <div class="quiz-actions">
+            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
+            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
+            <span class="score-banner" id="score-banner" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 5: Inside the Cassandra Read Path
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // Copy-to-clipboard for code blocks
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1600);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1600);
+        }
+      });
+    });
+
+    // Step progress tracker
+    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
+    const progressBar = document.getElementById("progress-bar");
+    const progressText = document.getElementById("progress-text");
+
+    function updateProgress() {
+      const done = stepChecks.filter((cb) => cb.checked).length;
+      const total = stepChecks.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      progressBar.style.width = pct + "%";
+      progressText.textContent = `${done} / ${total} steps`;
+    }
+
+    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
+    updateProgress();
+
+    // Interactive Read Path Flowchart Simulator
+    const memtableRows = {
+      u_new: { user_id: "u_new", name: "Zoe", tier: "PLATINUM" }
+    };
+    const sstableRows = {
+      u1: { user_id: "u1", name: "Alice", tier: "GOLD", sst: "SSTable #1", offset: "0x0000" },
+      u2: { user_id: "u2", name: "Bob", tier: "SILVER", sst: "SSTable #1", offset: "0x0048" },
+      u3: { user_id: "u3", name: "Charlie", tier: "GOLD", sst: "SSTable #1", offset: "0x0090" },
+      u4: { user_id: "u4", name: "Diana", tier: "PLATINUM", sst: "SSTable #2", offset: "0x0000" },
+      u5: { user_id: "u5", name: "Evan", tier: "SILVER", sst: "SSTable #2", offset: "0x004C" },
+      u6: { user_id: "u6", name: "Farah", tier: "GOLD", sst: "SSTable #2", offset: "0x0098" }
+    };
+
+    const keyCacheSet = new Set();
+    const chunkCacheSet = new Set();
+    const rowCacheSet = new Set();
+
+    const keyInput = document.getElementById("rp-key-input");
+    const searchBtn = document.getElementById("rp-search-btn");
+    const rowToggle = document.getElementById("rp-rowcache-toggle");
+    const clearCacheBtn = document.getElementById("rp-clear-cache");
+    const rpSeeks = document.getElementById("rp-seeks");
+    const rpLatency = document.getElementById("rp-latency");
+    const traceList = document.getElementById("rp-trace-list");
+    const traceResult = document.getElementById("rp-trace-result");
+    const fcStartTitle = document.getElementById("fc-start-title");
+    const fcRowSub = document.getElementById("fc-row-sub");
+    const fcResultTitle = document.getElementById("fc-result-title");
+    const fcResultRow = document.getElementById("fc-result-row");
+    const csKey = document.getElementById("cs-key");
+    const csChunk = document.getElementById("cs-chunk");
+    const csRow = document.getElementById("cs-row");
+
+    const allFcNodes = Array.from(document.querySelectorAll(".fc-node"));
+    const allFcEdges = Array.from(document.querySelectorAll(".fc-edge"));
+    let animTimers = [];
+
+    function clearTimers() {
+      animTimers.forEach((t) => clearTimeout(t));
+      animTimers = [];
+    }
+
+    function renderCacheState() {
+      csKey.textContent = keyCacheSet.size ? Array.from(keyCacheSet).join(", ") : "(empty)";
+      csChunk.textContent = chunkCacheSet.size ? Array.from(chunkCacheSet).join(", ") : "(empty)";
+      if (!rowToggle.checked) {
+        csRow.textContent = "OFF (0 MiB)";
+        fcRowSub.textContent = "Disabled by default (0 MiB)";
+      } else {
+        csRow.textContent = rowCacheSet.size ? Array.from(rowCacheSet).join(", ") : "ON (empty)";
+        fcRowSub.textContent = "Enabled (Off-Heap OHC)";
+      }
+    }
+
+    function resetDiagramVisuals() {
+      allFcNodes.forEach((n) => {
+        n.classList.remove("active", "visited-miss", "visited-hit", "visited-disk", "visited-stop");
+        n.classList.add("dim");
+      });
+      allFcEdges.forEach((e) => {
+        e.classList.remove("lit-miss", "lit-hit", "lit-stop", "lit-disk");
+        e.classList.add("dim");
+        e.setAttribute("marker-end", "url(#fc-arr)");
+      });
+    }
+
+    function lightEdge(edgeId, style) {
+      if (!edgeId) return;
+      const el = document.getElementById(edgeId);
+      if (!el) return;
+      el.classList.remove("dim");
+      el.classList.add(`lit-${style}`);
+      const markerMap = { hit: "fc-arr-green", miss: "fc-arr-amber", stop: "fc-arr-blue", disk: "fc-arr-red" };
+      el.setAttribute("marker-end", `url(#${markerMap[style] || "fc-arr"})`);
+    }
+
+    function runReadTrace(rawKey) {
+      const key = (rawKey || "").trim();
+      if (!key) return;
+      clearTimers();
+      resetDiagramVisuals();
+      traceList.innerHTML = "";
+      traceResult.style.display = "none";
+      fcStartTitle.textContent = `\u{1F464} User Search: user_id = '${key}'`;
+      fcResultTitle.textContent = "Searching...";
+      fcResultRow.textContent = "...";
+
+      const steps = [];
+      let seeks = 0;
+      let latency = "0.08 ms";
+      let foundRow = null;
+      let warmAfter = false;
+
+      // Step 0: Start
+      steps.push({
+        node: "fc-start",
+        nodeState: "active",
+        edge: "edge-start-mem",
+        edgeStyle: "hit",
+        kind: "hit",
+        msg: `<strong>Query received:</strong> Searching for partition key <code>'${key}'</code>.`
+      });
+
+      // Step 1: Memtable
+      if (memtableRows[key]) {
+        foundRow = memtableRows[key];
+        latency = "0.10 ms";
+        steps.push({
+          node: "fc-mem",
+          nodeState: "visited-hit",
+          edge: "edge-mem-hit",
+          edgeStyle: "hit",
+          kind: "hit",
+          msg: `<strong>1. Memtable HIT (RAM):</strong> <code>'${key}'</code> is a recent unflushed write! Returned straight from RAM.`
+        });
+        steps.push({
+          node: "fc-result",
+          nodeState: "visited-hit",
+          kind: "hit",
+          msg: `<strong>Recovered in 0.10 ms (0 disk seeks):</strong> <code>${foundRow.name} (${foundRow.tier})</code>.`
+        });
+      } else {
+        steps.push({
+          node: "fc-mem",
+          nodeState: "visited-miss",
+          edge: "edge-mem-miss",
+          edgeStyle: "miss",
+          kind: "miss",
+          msg: `<strong>1. Memtable MISS:</strong> <code>'${key}'</code> is not in active RAM writes (already flushed or absent).`
+        });
+
+        // Step 2: Row Cache
+        if (rowToggle.checked && rowCacheSet.has(key) && sstableRows[key]) {
+          foundRow = sstableRows[key];
+          latency = "0.12 ms";
+          steps.push({
+            node: "fc-row",
+            nodeState: "visited-hit",
+            edge: "edge-row-hit",
+            edgeStyle: "hit",
+            kind: "hit",
+            msg: `<strong>2. Row Cache HIT!</strong> Full partition for <code>'${key}'</code> served from off-heap Row Cache — SSTables skipped!`
+          });
+          steps.push({
+            node: "fc-result",
+            nodeState: "visited-hit",
+            kind: "hit",
+            msg: `<strong>Recovered in 0.12 ms (0 disk seeks):</strong> <code>${foundRow.name} (${foundRow.tier})</code>.`
+          });
+        } else {
+          steps.push({
+            node: "fc-row",
+            nodeState: "visited-miss",
+            edge: "edge-row-miss",
+            edgeStyle: "miss",
+            kind: "miss",
+            msg: rowToggle.checked
+              ? `<strong>2. Row Cache MISS:</strong> Enabled, but <code>'${key}'</code> is not cached yet.`
+              : `<strong>2. Row Cache OFF:</strong> Disabled by default (<code>0 MiB</code>) — continuing to Bloom Filter.`
+          });
+
+          // Step 3: Bloom Filter
+          if (!sstableRows[key]) {
+            latency = "0.08 ms";
+            steps.push({
+              node: "fc-bloom",
+              nodeState: "visited-stop",
+              edge: "edge-bloom-no",
+              edgeStyle: "stop",
+              kind: "stop",
+              msg: `<strong>3. Bloom Filter says NO!</strong> 100% guaranteed <code>'${key}'</code> is NOT in any SSTable.`
+            });
+            steps.push({
+              node: "fc-notfound",
+              nodeState: "visited-stop",
+              kind: "stop",
+              msg: `<strong>Stopped early (0 disk seeks):</strong> Skipped Key Cache, Index, Chunk Cache, and Disk. 0 rows returned.`
+            });
+          } else {
+            foundRow = sstableRows[key];
+            steps.push({
+              node: "fc-bloom",
+              nodeState: "visited-hit",
+              edge: "edge-bloom-yes",
+              edgeStyle: "hit",
+              kind: "hit",
+              msg: `<strong>3. Bloom Filter says MAYBE:</strong> Key may exist in <code>${foundRow.sst}</code> (other SSTable skipped!).`
+            });
+
+            // Step 4: Key Cache
+            if (keyCacheSet.has(key)) {
+              steps.push({
+                node: "fc-key",
+                nodeState: "visited-hit",
+                edge: "edge-key-hit",
+                edgeStyle: "hit",
+                kind: "hit",
+                msg: `<strong>4. Key Cache HIT!</strong> Found cached byte offset <code>${foundRow.offset}</code> — skipped Summary &amp; Index disk seek!`
+              });
+            } else {
+              seeks += 1;
+              steps.push({
+                node: "fc-key",
+                nodeState: "visited-miss",
+                edge: "edge-key-miss",
+                edgeStyle: "miss",
+                kind: "miss",
+                msg: `<strong>4. Key Cache MISS:</strong> Offset for <code>'${key}'</code> is not cached yet.`
+              });
+              steps.push({
+                node: "fc-index",
+                nodeState: "visited-disk",
+                edge: "edge-index-chunk",
+                edgeStyle: "disk",
+                kind: "disk",
+                msg: `<strong>5. Summary.db &rarr; Index.db (Seek #1):</strong> Located byte offset <code>${foundRow.offset}</code> in <code>${foundRow.sst}</code>.`
+              });
+            }
+
+            // Step 6: Chunk Cache
+            if (chunkCacheSet.has(key)) {
+              latency = seeks === 0 ? "0.25 ms" : "1.4 ms";
+              steps.push({
+                node: "fc-chunk",
+                nodeState: "visited-hit",
+                edge: "edge-chunk-hit",
+                edgeStyle: "hit",
+                kind: "hit",
+                msg: `<strong>6. Chunk Cache HIT!</strong> Served uncompressed 16 KiB block straight from off-heap RAM — 0 Data.db disk I/O!`
+              });
+              steps.push({
+                node: "fc-result",
+                nodeState: "visited-hit",
+                kind: "hit",
+                msg: `<strong>Recovered in ${latency} (${seeks} disk seeks):</strong> <code>${foundRow.name} (${foundRow.tier})</code>.`
+              });
+            } else {
+              seeks += 1;
+              latency = seeks === 2 ? "3.8 ms" : "2.1 ms";
+              warmAfter = true;
+              steps.push({
+                node: "fc-chunk",
+                nodeState: "visited-miss",
+                edge: "edge-chunk-miss",
+                edgeStyle: "disk",
+                kind: "miss",
+                msg: `<strong>6. Chunk Cache MISS:</strong> Uncompressed block not in off-heap cache yet.`
+              });
+              steps.push({
+                node: "fc-data",
+                nodeState: "visited-disk",
+                edge: "edge-data-result",
+                edgeStyle: "hit",
+                kind: "disk",
+                msg: `<strong>7. Read Data.db (Seek #${seeks}):</strong> Fetched compressed chunk, LZ4-decompressed, and <strong>warmed Key + Chunk Cache</strong>!`
+              });
+              steps.push({
+                node: "fc-result",
+                nodeState: "visited-hit",
+                kind: "hit",
+                msg: `<strong>Recovered in ${latency} (${seeks} disk seeks):</strong> Search <code>'${key}'</code> again to see the warm cache shortcut!`
+              });
+            }
+          }
+        }
+      }
+
+      rpSeeks.textContent = String(seeks);
+      rpLatency.textContent = latency;
+
+      steps.forEach((st, idx) => {
+        const timer = setTimeout(() => {
+          const nodeEl = document.getElementById(st.node);
+          if (nodeEl) {
+            nodeEl.classList.remove("dim");
+            nodeEl.classList.add(st.nodeState);
+          }
+          if (st.edge) lightEdge(st.edge, st.edgeStyle);
+
+          const li = document.createElement("li");
+          li.className = `rp-trace-step ${st.kind}`;
+          li.innerHTML = st.msg;
+          traceList.appendChild(li);
+          traceList.scrollTop = traceList.scrollHeight;
+
+          if (idx === steps.length - 1) {
+            if (foundRow) {
+              if (sstableRows[key]) {
+                keyCacheSet.add(key);
+                chunkCacheSet.add(key);
+                if (rowToggle.checked) rowCacheSet.add(key);
+              }
+              renderCacheState();
+              fcResultTitle.textContent = "\u2705 Row Recovered & Returned!";
+              fcResultRow.textContent = `{ user_id: '${foundRow.user_id}', name: '${foundRow.name}', tier: '${foundRow.tier}' }`;
+              traceResult.className = "rp-trace-result";
+              traceResult.style.display = "block";
+              traceResult.textContent = `Returned: { user_id: '${foundRow.user_id}', name: '${foundRow.name}', tier: '${foundRow.tier}' }`;
+            } else {
+              fcResultTitle.textContent = "0 Rows Returned (Skipped Disk)";
+              fcResultRow.textContent = `Key '${key}' not found in cluster`;
+              traceResult.className = "rp-trace-result empty";
+              traceResult.style.display = "block";
+              traceResult.textContent = `Returned: 0 rows — Bloom Filter prevented all disk reads!`;
+            }
+          }
+        }, idx * 520);
+        animTimers.push(timer);
+      });
+    }
+
+    searchBtn.addEventListener("click", () => runReadTrace(keyInput.value));
+    keyInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runReadTrace(keyInput.value);
+      }
+    });
+
+    document.querySelectorAll(".quick-key").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        keyInput.value = btn.dataset.key;
+        runReadTrace(btn.dataset.key);
+      });
+    });
+
+    rowToggle.addEventListener("change", () => {
+      if (!rowToggle.checked) rowCacheSet.clear();
+      renderCacheState();
+    });
+
+    clearCacheBtn.addEventListener("click", () => {
+      clearTimers();
+      keyCacheSet.clear();
+      chunkCacheSet.clear();
+      rowCacheSet.clear();
+      renderCacheState();
+      resetDiagramVisuals();
+      traceList.innerHTML = "";
+      traceResult.style.display = "none";
+      rpSeeks.textContent = "0";
+      rpLatency.textContent = "--";
+      fcResultTitle.textContent = "Caches Cleared (Cold State)";
+      fcResultRow.textContent = "Click 'Search & Trace' to test a cold read";
+    });
+
+    renderCacheState();
+    runReadTrace("u1");
+
+    // Interactive Cache Comparison Tabs
+    const cacheInfo = {
+      key:
+        "<strong>Key Cache (<code>key_cache_size</code>):</strong> Enabled by default (<code>min(5% heap, 100 MiB)</code>). Stores lightweight <code>(SSTable, partition key) &rarr; Data.db byte offset</code> pointers. Tiny memory footprint, huge payoff: saves 1 disk seek per SSTable by bypassing <code>Summary.db</code> and <code>Index.db</code>. Saved to disk periodically (<code>key_cache_save_period: 4h</code>) for warm restarts.",
+      row:
+        "<strong>Row Cache (<code>row_cache_size</code>):</strong> Disabled by default (<code>0MiB</code>). Uses off-heap OHC memory to cache full partitions (or the first <em>N</em> clustering rows via <code>rows_per_partition</code>). Ideal ONLY for small, extremely hot, read-mostly tables—any update to a partition invalidates its entire Row Cache entry.",
+      chunk:
+        "<strong>Chunk Cache (<code>file_cache_size</code>):</strong> Enabled by default off-heap (<code>min(25% heap, 512 MiB)</code>). Caches uncompressed 16 KiB SSTable data blocks so repeated reads to hot blocks avoid both disk I/O and LZ4/Zstd decompression CPU cost. Works alongside the Linux OS page cache."
+    };
+
+    const cacheCards = Array.from(document.querySelectorAll(".cache-card"));
+    const cacheDetailBox = document.getElementById("cache-detail-box");
+
+    function showCache(type) {
+      cacheDetailBox.innerHTML = cacheInfo[type];
+    }
+
+    cacheCards.forEach((c) => {
+      c.addEventListener("click", () => {
+        cacheCards.forEach((x) => x.classList.remove("active"));
+        c.classList.add("active");
+        showCache(c.dataset.cache);
+      });
+    });
+    showCache("key");
+
+    // Gamified Quick Challenges + Mastery Board
+    const STORAGE_KEY = "cassandra_lab5_challenges_v1";
+    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
+    const obsProgressBar = document.getElementById("obs-progress-bar");
+    const obsProgressText = document.getElementById("obs-progress-text");
+    const xpTotalEl = document.getElementById("xp-total");
+    const streakEl = document.getElementById("streak-count");
+    const resetLabBtn = document.getElementById("reset-lab-btn");
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
+      } catch {
+        return { solved: {}, streak: 0 };
+      }
+    }
+
+    function saveState(st) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch {
+        // Ignore
+      }
+    }
+
+    const labState = loadState();
+    if (!labState.solved) labState.solved = {};
+
+    function unlockTile(key) {
+      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
+      if (!tile) return;
+      tile.classList.add("unlocked");
+      tile.querySelector(".cl-state").textContent = "Mastered";
+    }
+
+    function updateHud() {
+      const solvedCount = Object.keys(labState.solved).length;
+      const total = challengeCards.length;
+      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
+      obsProgressBar.style.width = pct + "%";
+      obsProgressText.textContent = `${solvedCount} / ${total}`;
+      xpTotalEl.textContent = `${solvedCount * 10} XP`;
+      streakEl.textContent = `${labState.streak || 0}`;
+    }
+
+    challengeCards.forEach((card) => {
+      const key = card.dataset.key;
+      const expected = card.dataset.reason;
+      const chips = Array.from(card.querySelectorAll(".reason-chip"));
+      const verifyBtn = card.querySelector(".verify-btn");
+      const feedback = card.querySelector(".challenge-feedback");
+      const xpPill = card.querySelector(".xp-pill");
+      let chosen = null;
+
+      chips.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          chips.forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          chosen = btn.dataset.reason;
+        });
+      });
+
+      function markSolved() {
+        card.classList.add("solved");
+        xpPill.textContent = "Solved +10 XP";
+        verifyBtn.textContent = "Unlocked";
+        unlockTile(key);
+        feedback.className = "challenge-feedback correct";
+        feedback.innerHTML = `<strong>Spot on! (+10 XP)</strong> ${feedback.dataset.explanation}`;
+      }
+
+      if (labState.solved[key]) {
+        const match = chips.find((b) => b.dataset.reason === expected);
+        if (match) { match.classList.add("selected"); chosen = expected; }
+        markSolved();
+      }
+
+      verifyBtn.addEventListener("click", () => {
+        if (!chosen) {
+          feedback.className = "challenge-feedback warn";
+          feedback.innerHTML = "<strong>Pick an option first!</strong> Click one of the answer chips above.";
+          return;
+        }
+        if (chosen === expected) {
+          if (!labState.solved[key]) {
+            labState.solved[key] = true;
+            labState.streak = (labState.streak || 0) + 1;
+            saveState(labState);
+          }
+          markSolved();
+          updateHud();
+        } else {
+          labState.streak = 0;
+          saveState(labState);
+          updateHud();
+          feedback.className = "challenge-feedback incorrect";
+          feedback.innerHTML = "<strong>Not quite!</strong> Try testing the Read Path Simulator above, then pick another chip.";
+        }
+      });
+    });
+
+    updateHud();
+
+    resetLabBtn.addEventListener("click", () => {
+      if (!confirm("Reset all solved challenges, XP, and the Mastery Board?")) return;
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
+      labState.solved = {};
+      labState.streak = 0;
+      challengeCards.forEach((card) => {
+        card.classList.remove("solved");
+        card.querySelectorAll(".reason-chip").forEach((b) => b.classList.remove("selected"));
+        card.querySelector(".xp-pill").textContent = "+10 XP";
+        card.querySelector(".verify-btn").textContent = "Verify & Unlock (+10 XP)";
+        const fb = card.querySelector(".challenge-feedback");
+        fb.className = "challenge-feedback";
+        fb.textContent = "";
+      });
+      document.querySelectorAll(".disc-tile").forEach((tile) => {
+        tile.classList.remove("unlocked");
+        tile.querySelector(".cl-state").textContent = "Locked ?";
+      });
+      updateHud();
+    });
+
+    // Knowledge Check evaluation
+    const checkBtn = document.getElementById("check-quiz-btn");
+    const resetBtn = document.getElementById("reset-quiz-btn");
+    const scoreBanner = document.getElementById("score-banner");
+    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
+
+    checkBtn.addEventListener("click", () => {
+      let score = 0;
+      quizItems.forEach((item, idx) => {
+        const expected = item.dataset.answer;
+        const selected = item.querySelector(`input[name="q${idx + 1}"]:checked`);
+        const feedback = item.querySelector(".quiz-feedback");
+        const explanation = feedback.dataset.explanation;
+
+        if (!selected) {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.innerHTML = `<strong>No answer selected.</strong> ${explanation}`;
+        } else if (selected.value === expected) {
+          score += 1;
+          feedback.className = "quiz-feedback correct";
+          feedback.innerHTML = `<strong>Correct!</strong> ${explanation}`;
+        } else {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.innerHTML = `<strong>Not quite.</strong> ${explanation}`;
+        }
+      });
+
+      scoreBanner.style.display = "inline-block";
+      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      document.getElementById("quiz-form").reset();
+      quizItems.forEach((item) => {
+        const feedback = item.querySelector(".quiz-feedback");
+        feedback.className = "quiz-feedback";
+        feedback.textContent = "";
+      });
+      scoreBanner.style.display = "none";
+      scoreBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>

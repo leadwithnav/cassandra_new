@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 15: Cassandra Backups &amp; Recovery — Snapshots, Incremental Backups &amp; Scheduling with Cassandra Medusa</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --primary: #0f62fe;
+      --primary-dark: #0043ce;
+      --primary-soft: #edf5ff;
+      --teal: #0d9488;
+      --teal-soft: #f0fdfa;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --success: #15803d;
+      --success-bg: #f0fdf4;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.65;
+      font-size: 15.5px;
+    }
+
+    .page-wrapper {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin: 0 0 12px;
+    }
+
+    .toc-list { list-style: none; padding: 0; margin: 0 0 20px; }
+    .toc-list li { margin-bottom: 4px; }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 7px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.88rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-list a:hover { background: var(--primary-soft); color: var(--primary); }
+
+    .progress-box { border-top: 1px solid var(--border); padding-top: 16px; }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--teal));
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .hud-stat {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      text-align: center;
+    }
+
+    .hud-stat .num {
+      display: block;
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: var(--primary);
+      line-height: 1.2;
+    }
+
+    .hud-stat .lbl {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .sidebar-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .sidebar-actions .btn { width: 100%; font-size: 0.8rem; padding: 7px 10px; }
+
+    /* Main Content */
+    .content { min-width: 0; }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #0f766e 48%, #2563eb 100%);
+      color: #ffffff;
+      border-radius: var(--radius);
+      padding: 32px 34px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 { margin: 0 0 12px; font-size: 1.82rem; line-height: 1.25; font-weight: 750; }
+    .hero-sub { margin: 0 0 14px; color: #f1f5f9; font-size: 0.96rem; max-width: 78ch; }
+
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 5px 12px;
+      border-radius: 999px;
+      color: #f8fafc;
+    }
+
+    /* Section Cards */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    section.card h2 {
+      margin: 0 0 14px;
+      font-size: 1.32rem;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 8px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.86rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .time-tag {
+      margin-left: auto;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--teal);
+      background: var(--teal-soft);
+      border: 1px solid #99f6e4;
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+
+    h3 { margin: 22px 0 10px; font-size: 1.06rem; color: #0f172a; }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 14px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.87em;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* Step Checkbox Headers */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 22px 0 10px;
+      padding: 8px 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .step-header input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .step-header h3 { margin: 0; font-size: 1rem; }
+    .step-header label { cursor: pointer; }
+
+    /* Code Blocks */
+    .code-block {
+      position: relative;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 10px;
+      margin: 10px 0 16px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: #1e293b;
+      font-size: 0.76rem;
+      color: #94a3b8;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.09);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 0.76rem;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .copy-btn.copied { background: #15803d; border-color: #15803d; color: #ffffff; }
+
+    .code-block pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      line-height: 1.55;
+    }
+
+    .code-block pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 14px 0 18px;
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+      font-size: 0.93rem;
+    }
+
+    .callout-title { font-weight: 700; display: block; margin-bottom: 4px; color: #0f172a; }
+    .callout.tip { background: var(--teal-soft); border-left-color: var(--teal); }
+    .callout.note { background: var(--amber-soft); border-left-color: #d97706; }
+    .callout.warn { background: var(--error-bg); border-left-color: var(--error); }
+
+    /* Interactive Backup Architecture Studio */
+    .bk-studio {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 13px;
+      padding: 20px 22px;
+      margin: 16px 0;
+      border: 1px solid #1e293b;
+    }
+
+    .bk-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 16px;
+    }
+
+    .bk-tab {
+      text-align: left;
+      background: #1e293b;
+      border: 1.5px solid #334155;
+      border-top: 4px solid #475569;
+      border-radius: 9px;
+      padding: 10px 11px;
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .bk-tab:hover { border-color: #5eead4; transform: translateY(-2px); }
+    .bk-tab.active { border-color: #14b8a6; border-top-color: #14b8a6; background: rgba(20, 184, 166, 0.16); color: #ffffff; }
+
+    .bk-tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      color: #5eead4;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .bk-title { font-size: 0.8rem; font-weight: 700; color: #ffffff; line-height: 1.25; }
+
+    .bk-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .bk-panel {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .bk-lbl {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      font-weight: 800;
+      color: #94a3b8;
+    }
+
+    .fs-box {
+      border: 1.5px solid #3b82f6;
+      background: rgba(15, 98, 254, 0.08);
+      border-radius: 9px;
+      overflow: hidden;
+    }
+
+    .fs-box.teal { border-color: #14b8a6; background: rgba(20, 184, 166, 0.09); }
+    .fs-box.purple { border-color: #a78bfa; background: rgba(124, 58, 237, 0.1); }
+
+    .fs-head {
+      padding: 6px 11px;
+      background: rgba(255, 255, 255, 0.07);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .fs-rows {
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .fs-row {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 5px 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .fs-row .a { color: #7dd3fc; font-weight: 700; }
+    .fs-row .b { color: #5eead4; text-align: right; }
+
+    .bk-code {
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      line-height: 1.5;
+      color: #7dd3fc;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+
+    .bk-note {
+      font-size: 0.83rem;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(20, 184, 166, 0.14);
+      border: 1px solid #115e59;
+      color: #ccfbf1;
+      line-height: 1.48;
+    }
+
+    .bk-note code { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+
+    /* Interactive Backup Strategy Drill */
+    .dr-widget {
+      background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin: 18px 0;
+    }
+
+    .dr-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .dr-title { font-weight: 800; color: #0f172a; font-size: 0.96rem; }
+
+    .dr-score {
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .dr-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .dr-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+
+    .dr-card.ok { border-color: #22c55e; background: #f0fdf4; }
+    .dr-card.bad { border-color: #ef4444; background: #fef2f2; }
+
+    .dr-q { font-size: 0.87rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; }
+    .dr-opts { display: flex; flex-wrap: wrap; gap: 7px; }
+
+    .dr-btn {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .dr-btn:hover { border-color: var(--primary); color: var(--primary); }
+    .dr-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    .dr-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+
+    .dr-why {
+      display: none;
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: #334155;
+      padding-top: 7px;
+      border-top: 1px dashed #cbd5e1;
+    }
+
+    .dr-card.ok .dr-why, .dr-card.bad .dr-why { display: block; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 12px 0 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    thead th { background: var(--surface-subtle); font-weight: 700; color: #0f172a; border-bottom: 2px solid var(--border); }
+
+    /* Gamified Challenge Cards */
+    .challenge-card {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 14px 0 20px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .challenge-card.solved {
+      border-color: #22c55e;
+      background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08);
+    }
+
+    .challenge-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .challenge-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .challenge-badge { background: #dcfce7; color: var(--success); }
+
+    .xp-pill {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--amber);
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .xp-pill { background: #16a34a; color: #ffffff; border-color: #16a34a; }
+    .challenge-q { font-weight: 650; color: #0f172a; margin: 0 0 12px; font-size: 0.94rem; }
+
+    .reason-chips { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+
+    .reason-chip {
+      text-align: left;
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reason-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .reason-chip.selected { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; color: #0f172a; }
+
+    .challenge-feedback {
+      display: none;
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .challenge-feedback.ok { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .challenge-feedback.bad { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+
+    /* Mastery Board */
+    .discovery-board {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 18px 0 6px;
+      border: 1px solid #1e293b;
+    }
+
+    .discovery-board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .discovery-board-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; }
+    .discovery-board-sub { font-size: 0.78rem; color: #94a3b8; }
+
+    .discovery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .disc-tile {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 11px 10px;
+      text-align: center;
+      transition: all 0.25s ease;
+    }
+
+    .disc-tile .cl-name { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; }
+    .disc-tile .cl-state { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #334155; color: #94a3b8; }
+    .disc-tile.unlocked { background: rgba(22, 163, 74, 0.16); border-color: #22c55e; }
+    .disc-tile.unlocked .cl-name { color: #ffffff; }
+    .disc-tile.unlocked .cl-state { background: #16a34a; color: #ffffff; }
+
+    /* Buttons */
+    .btn { border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
+    .btn-sm { padding: 7px 14px; font-size: 0.83rem; border-radius: 7px; }
+    .btn-primary { background: var(--primary); color: #ffffff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #e2e8f0; }
+
+    /* Knowledge Check */
+    .quiz-item { border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; background: #fcfdff; }
+    .quiz-question { font-weight: 700; margin-bottom: 12px; color: #0f172a; }
+    .quiz-options { display: flex; flex-direction: column; gap: 8px; }
+    .quiz-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.92rem;
+    }
+    .quiz-option:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .quiz-option input[type="radio"] { margin-top: 3px; accent-color: var(--primary); }
+    .quiz-feedback { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 7px; font-size: 0.9rem; }
+    .quiz-feedback.correct { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .quiz-feedback.incorrect { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+    .quiz-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+    .score-banner { display: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; font-size: 0.92rem; background: var(--teal-soft); color: #0f766e; border: 1px solid #99f6e4; }
+
+    footer { text-align: center; font-size: 0.84rem; color: var(--text-muted); margin-top: 24px; }
+
+    @media (max-width: 960px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 16px 14px 48px; }
+      .sidebar { position: static; }
+      .bk-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .bk-body { grid-template-columns: 1fr; }
+      .hero { padding: 24px 22px; }
+      section.card { padding: 22px 18px; }
+    }
+
+    @media (max-width: 680px) {
+      .bk-tabs { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .sidebar, .copy-btn, .quiz-actions, .bk-tabs { display: none !important; }
+      .page-wrapper { display: block; padding: 0; }
+      section.card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sidebar -->
+    <aside class="sidebar" aria-label="Lab navigation">
+      <p class="sidebar-title">Lab 15 Contents</p>
+      <ul class="toc-list">
+        <li><a href="#objectives">1. Learning Objectives</a></li>
+        <li><a href="#backup-studio">2. Interactive Backup Studio</a></li>
+        <li><a href="#activity-1">A1. Snapshots &amp; Live Import</a></li>
+        <li><a href="#activity-2">A2. Incremental Backups</a></li>
+        <li><a href="#activity-3">A3. Cassandra Medusa Setup</a></li>
+        <li><a href="#activity-4">A4. Scheduling Medusa + DR Drill</a></li>
+        <li><a href="#cleanup">A5. Cleanup</a></li>
+        <li><a href="#summary">3. Backup Strategy Matrix</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+      </ul>
+
+      <div class="progress-box">
+        <div class="progress-label">
+          <span>Lab Progress</span>
+          <span id="progress-text">0 / 11 steps</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <div class="progress-label" style="margin-top: 12px;">
+          <span>Challenges Solved</span>
+          <span id="obs-progress-text">0 / 4</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="obs-progress-bar"></div>
+        </div>
+
+        <div class="hud-grid">
+          <div class="hud-stat">
+            <span class="num" id="xp-total">0 XP</span>
+            <span class="lbl">Lab Score</span>
+          </div>
+          <div class="hud-stat">
+            <span class="num" id="streak-count">0</span>
+            <span class="lbl">Streak</span>
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
+        <h1>Lab 15: Cassandra Backups &amp; Recovery &mdash; Snapshots, Incremental Backups &amp; Automated Scheduling with Cassandra Medusa</h1>
+        <p class="hero-sub">
+          Build an end-to-end disaster-recovery strategy on <code>TrainingCluster</code>: take instant hard-link snapshots with TTL, recover a truncated table live via <code>nodetool import</code>, capture delta SSTables with incremental backups, and automate deduplicated backups + retention purges using <strong>Cassandra Medusa</strong> and <code>cron</code> (plus Kubernetes <code>MedusaBackupSchedule</code>).
+        </p>
+        <div class="meta-pills">
+          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, Cassandra Medusa</span>
+          <span class="pill"><strong>Duration:</strong> 35 minutes</span>
+          <span class="pill"><strong>Difficulty:</strong> Intermediate &ndash; Advanced</span>
+        </div>
+      </header>
+
+      <!-- 1. Learning Objectives -->
+      <section class="card" id="objectives">
+        <h2><span class="badge-num">1</span> Learning Objectives</h2>
+        <p>By the end of this lab, you will be able to:</p>
+        <ul>
+          <li>Take point-in-time <strong>Snapshots</strong> (with Cassandra 5.0 <code>--ttl</code> expiration), inspect hard-linked SSTables + <code>schema.cql</code> + <code>manifest.json</code>, and restore a truncated table live using <code>nodetool import</code>.</li>
+          <li>Enable <strong>Incremental Backups</strong> online (<code>nodetool enablebackup</code>), verify flushed delta SSTables inside <code>backups/</code>, and prevent disk exhaustion by archiving &amp; pruning deltas.</li>
+          <li>Install, configure (<code>labs/Lab15/medusa.ini</code>), and execute <strong>Cassandra Medusa</strong> <code>full</code> and <code>differential</code> backups with automatic retention cleanup (<code>medusa purge</code>).</li>
+          <li>Automate recurring Medusa backups using <strong><code>cron</code></strong> (<code>labs/Lab15/run-medusa-backup.sh</code>) and understand cloud-native scheduling via <strong>K8ssandra <code>MedusaBackupSchedule</code></strong>.</li>
+        </ul>
+      </section>
+
+      <!-- 2. Interactive Backup & Recovery Architecture Studio -->
+      <section class="card" id="backup-studio">
+        <h2><span class="badge-num">2</span> Interactive Backup &amp; Medusa Architecture Studio <span class="time-tag">~3 min</span></h2>
+        <p>
+          Replication protects against node hardware failures, <strong>NOT</strong> accidental <code>DROP TABLE</code>, <code>TRUNCATE</code>, or bad application writes! Click each tab below to inspect how snapshots, incremental backups, live restores, and <strong>Cassandra Medusa</strong> work under the hood.
+        </p>
+
+        <div class="bk-studio" id="backup-visualizer">
+          <div class="bk-tabs" role="tablist" aria-label="Backup Mechanisms">
+            <button type="button" class="bk-tab active" data-tab="snap">
+              <span class="bk-tag">1 &bull; BASELINE</span>
+              <div class="bk-title">Snapshots (Hard Links)</div>
+            </button>
+            <button type="button" class="bk-tab" data-tab="incr">
+              <span class="bk-tag">2 &bull; DELTAS</span>
+              <div class="bk-title">Incremental Backups</div>
+            </button>
+            <button type="button" class="bk-tab" data-tab="restore">
+              <span class="bk-tag">3 &bull; RECOVERY</span>
+              <div class="bk-title">Live Restore (import)</div>
+            </button>
+            <button type="button" class="bk-tab" data-tab="medusa">
+              <span class="bk-tag">4 &bull; AUTOMATION</span>
+              <div class="bk-title">Medusa + Scheduling</div>
+            </button>
+          </div>
+
+          <div class="bk-body">
+            <div class="bk-panel">
+              <span class="bk-lbl">On-Disk / Storage Layout</span>
+              <div id="bk-visual"></div>
+            </div>
+            <div class="bk-panel">
+              <span class="bk-lbl">Key Command &amp; Engineering Note</span>
+              <pre class="bk-code" id="bk-code"></pre>
+              <div class="bk-note" id="bk-note"></div>
+            </div>
+          </div>
+        </div>
+
+        <p>Ensure your 3-node <code>TrainingCluster</code> is running before starting Activity 1:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker compose -f cluster/docker-compose.yaml up -d
+docker exec cassandra1 nodetool status</code></pre>
+        </div>
+      </section>
+
+      <!-- Activity 1: Snapshots & Live Disaster Recovery -->
+      <section class="card" id="activity-1">
+        <h2><span class="badge-num">A1</span> Activity 1: Snapshots (with TTL) &amp; Live Restore via nodetool import <span class="time-tag">~8 min</span></h2>
+        <p>
+          A Cassandra <strong>snapshot</strong> flushes Memtables and creates instant POSIX <strong>hard links</strong> to every active SSTable in <code>snapshots/&lt;tag&gt;/</code> &mdash; taking milliseconds and zero initial extra disk space! Let's take a TTL-protected snapshot, simulate an accidental <code>TRUNCATE</code>, and restore the data live with zero downtime!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-1" />
+          <h3><label for="step-1-1">Step 1: Create lab15_backups.invoices, insert 4 rows, and flush SSTables</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 cqlsh -e "
+CREATE KEYSPACE IF NOT EXISTS lab15_backups
+WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
+
+CREATE TABLE IF NOT EXISTS lab15_backups.invoices (
+  invoice_id text PRIMARY KEY,
+  customer text,
+  amount decimal,
+  status text
+);
+
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-201', 'Bharat Pumps', 45000.00, 'PAID');
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-202', 'Mehta Agro',   18200.00, 'PAID');
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-203', 'Surya Solar',  92000.00, 'OPEN');
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-204', 'Kaveri Mills', 27400.00, 'PAID');
+"
+docker exec cassandra1 nodetool flush lab15_backups invoices</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-2" />
+          <h3><label for="step-1-2">Step 2: Create a tagged snapshot with 7-day TTL and inspect hard-linked SSTables</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># Take snapshot with automatic 7-day TTL (Cassandra 4.1+ / 5.0 feature!)
+docker exec cassandra1 nodetool snapshot -t base_backup --ttl 7d lab15_backups
+
+# Inspect snapshot sizes &amp; TTL metadata
+docker exec cassandra1 nodetool listsnapshots
+
+# View schema.cql, manifest.json, and hard-linked SSTables (compare inode numbers!)
+docker exec cassandra1 sh -c "ls -li /var/lib/cassandra/data/lab15_backups/invoices-*/snapshots/base_backup/"</code></pre>
+        </div>
+        <p>
+          Look at <code>listsnapshots</code>: <strong>True size</strong> is <code>0 bytes</code> right after creation because the snapshot shares the exact same disk inodes (hard links) as the live SSTables! It only consumes real extra space once compaction replaces those SSTables.
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-3" />
+          <h3><label for="step-1-3">Step 3: Simulate accidental TRUNCATE and restore live using nodetool import</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># 1. Stage snapshot SSTables into a restore folder (simulating download from off-node S3/NFS)
+docker exec cassandra1 sh -c "mkdir -p /tmp/restore_invoices && cp /var/lib/cassandra/data/lab15_backups/invoices-*/snapshots/base_backup/*-big-* /tmp/restore_invoices/"
+
+# 2. DISASTER! Someone accidentally truncates the table!
+docker exec cassandra1 cqlsh -e "TRUNCATE lab15_backups.invoices; SELECT * FROM lab15_backups.invoices;"
+
+# 3. LIVE RESTORE without restarting Cassandra!
+docker exec cassandra1 nodetool import lab15_backups invoices /tmp/restore_invoices
+
+# 4. Verify all 4 invoices are back online!
+docker exec cassandra1 cqlsh -e "SELECT * FROM lab15_backups.invoices;"</code></pre>
+        </div>
+
+        <div class="callout tip">
+          <span class="callout-title">Note on Multi-Node Restore (<code>nodetool import</code> vs. <code>sstableloader</code>)</span>
+          In a multi-node cluster, each node's snapshot only holds the token ranges owned by that node. Restore every node's snapshot via <code>nodetool import</code> on its matching node (same topology) &mdash; OR stream snapshots into a cluster with a <em>different</em> topology/node count using <code>sstableloader</code> (or <code>medusa restore-cluster</code>)! Also notice <code>auto_snapshot: true</code> in <code>cassandra.yaml</code> automatically took a safety snapshot right before <code>TRUNCATE</code>.
+        </div>
+
+        <div class="challenge-card" data-key="c1" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #1 &mdash; Snapshot Hard Links &amp; True Disk Usage</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why does <code>nodetool listsnapshots</code> show <code>True size: 0 bytes</code> immediately after taking a snapshot, yet forgotten snapshots can still fill a node's disk weeks later?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Snapshots start as POSIX hard links sharing the live SSTables' disk blocks; as compaction rewrites and deletes the live SSTables, the snapshot hard links keep the old SSTables pinned on disk until cleared or expired by TTL.</button>
+            <button type="button" class="reason-chip" data-reason="b">Because snapshots keep copying rows in the background every 5 minutes.</button>
+            <button type="button" class="reason-chip" data-reason="c">Because Cassandra compresses snapshots to 0 bytes permanently.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Always clear obsolete snapshots with nodetool clearsnapshot (or set --ttl / auto_snapshot_ttl in Cassandra 5.0) once offloaded to durable object storage."></div>
+        </div>
+      </section>
+
+      <!-- Activity 2: Incremental Backups -->
+      <section class="card" id="activity-2">
+        <h2><span class="badge-num">A2</span> Activity 2: Enable &amp; Verify Incremental Backups Live <span class="time-tag">~6 min</span></h2>
+        <p>
+          Taking a full snapshot once per night leaves up to a 24-hour Recovery Point Objective (RPO). Turning on <strong>Incremental Backups</strong> automatically hard-links every newly flushed SSTable into each table's <code>backups/</code> directory so you can ship deltas continuously between snapshots!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-1" />
+          <h3><label for="step-2-1">Step 1: Check statusbackup and enable incremental backups live with zero restart</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 nodetool statusbackup
+docker exec cassandra1 nodetool enablebackup
+docker exec cassandra1 nodetool statusbackup</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-2" />
+          <h3><label for="step-2-2">Step 2: Write 2 new invoices, flush, and inspect the automatic delta SSTables in backups/</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 cqlsh -e "
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-205', 'Deccan Infra', 61500.00, 'OPEN');
+INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-206', 'Apex Works',   33900.00, 'PAID');
+"
+docker exec cassandra1 nodetool flush lab15_backups invoices
+
+# Look! Newly flushed SSTables were automatically hard-linked into backups/!
+docker exec cassandra1 sh -c "ls -lh /var/lib/cassandra/data/lab15_backups/invoices-*/backups/"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-3" />
+          <h3><label for="step-2-3">Step 3: Disable incremental backups and prune lab backups/ + snapshot cleanly</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 nodetool disablebackup
+docker exec cassandra1 sh -c "rm -f /var/lib/cassandra/data/lab15_backups/invoices-*/backups/*"
+docker exec cassandra1 nodetool clearsnapshot -t base_backup -- lab15_backups</code></pre>
+        </div>
+
+        <div class="callout warn">
+          <span class="callout-title">Critical Warning: Cassandra NEVER Auto-Deletes <code>backups/</code>!</span>
+          Unlike TTL snapshots, files hard-linked into <code>backups/</code> stay on disk <strong>forever</strong> until an external script or backup tool ships them off-node and deletes them. Enabling <code>incremental_backups: true</code> without automated pruning is one of the #1 causes of full-disk outages in Cassandra!
+        </div>
+
+        <div class="challenge-card" data-key="c2" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #2 &mdash; Managing Incremental Backups Safely</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">To restore a table to 2:00 PM after taking a nightly snapshot at 2:00 AM with incremental backups enabled, what must you restore, and why is automated pruning of <code>backups/</code> mandatory?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Restore only the latest file from <code>backups/</code>; Cassandra auto-purges old files in <code>backups/</code> every hour.</button>
+            <button type="button" class="reason-chip" data-reason="b">Restore the 2:00 AM base snapshot <strong>plus</strong> all subsequent incremental SSTables from <code>backups/</code> up to 2:00 PM; Cassandra never auto-deletes <code>backups/</code>, so failing to archive &amp; remove them will fill the disk.</button>
+            <button type="button" class="reason-chip" data-reason="c">Incremental backups replace the need for snapshots completely.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Incremental SSTables only contain deltas flushed since the last snapshot, so recovery requires base snapshot + deltas—and an automated job must ship and prune backups/ continuously."></div>
+        </div>
+      </section>
+
+      <!-- Activity 3: Install, Configure & Run Cassandra Medusa -->
+      <section class="card" id="activity-3">
+        <h2><span class="badge-num">A3</span> Activity 3: Configure &amp; Run Cassandra Medusa (Full &amp; Differential Backups) <span class="time-tag">~10 min</span></h2>
+        <p>
+          Hand-rolled snapshot scripts are brittle across multi-node clusters. <strong>Cassandra Medusa</strong> (open-source by The Last Pickle / DataStax) solves this by automating: snapshot creation &rarr; deduplicated upload (to S3, GCS, Azure, or local/NFS) &rarr; capturing <code>schema.cql</code> + <code>tokenmap.json</code> + manifests &rarr; local snapshot cleanup &rarr; retention enforcement (<code>medusa purge</code>)!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-1" />
+          <h3><label for="step-3-1">Step 1: Copy Lab 15's medusa.ini &amp; cron script into cassandra1 and install cassandra-medusa + cron</label></h3>
+        </div>
+        <p>
+          We already prepared <code>labs/Lab15/medusa.ini</code> (using <code>storage_provider = local</code> at <code>/var/lib/medusa-backups</code> with retention <code>max_backup_age = 7</code> and <code>max_backup_count = 5</code>) and <code>labs/Lab15/run-medusa-backup.sh</code> for you!
+        </p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># 1. Prepare directories and copy config &amp; scheduling wrapper into cassandra1
+docker exec cassandra1 mkdir -p /etc/medusa /var/lib/medusa-backups
+docker cp labs/Lab15/medusa.ini cassandra1:/etc/medusa/medusa.ini
+docker cp labs/Lab15/run-medusa-backup.sh cassandra1:/usr/local/bin/run-medusa-backup.sh
+
+# 2. Install cron + cassandra-medusa inside an isolated Python venv (~45 seconds)
+docker exec cassandra1 bash -c "apt-get update -qq &amp;&amp; apt-get install -y -qq python3-venv cron &amp;&amp; python3 -m venv /opt/medusa-venv &amp;&amp; /opt/medusa-venv/bin/pip install -q cassandra-medusa &amp;&amp; ln -sf /opt/medusa-venv/bin/medusa /usr/local/bin/medusa &amp;&amp; sed -i 's/\r$//' /usr/local/bin/run-medusa-backup.sh &amp;&amp; chmod +x /usr/local/bin/run-medusa-backup.sh"
+
+# 3. Verify Medusa CLI &amp; config
+docker exec cassandra1 medusa --version</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-2" />
+          <h3><label for="step-3-2">Step 2: Run a Full Medusa backup, write new data, then run a Differential backup &amp; inspect metadata</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># 1. Run a FULL Medusa backup
+docker exec cassandra1 medusa backup --backup-name=lab15-full-01 --mode=full
+
+# 2. Write a brand-new invoice after the full backup
+docker exec cassandra1 cqlsh -e "INSERT INTO lab15_backups.invoices (invoice_id, customer, amount, status) VALUES ('INV-207', 'Vindhya Logistics', 51000.00, 'OPEN');"
+
+# 3. Run a DIFFERENTIAL Medusa backup (uploads ONLY newly changed SSTables!)
+docker exec cassandra1 medusa backup --backup-name=lab15-diff-02 --mode=differential
+
+# 4. List backups, check status, and inspect Medusa's stored schema/manifest/tokenmap!
+docker exec cassandra1 medusa list-backups
+docker exec cassandra1 medusa status --backup-name=lab15-diff-02
+docker exec cassandra1 sh -c "ls -la /var/lib/medusa-backups/training_cluster/lab15/cassandra1/lab15-diff-02/meta/"</code></pre>
+        </div>
+        <p>
+          Look inside <code>meta/</code>: Medusa automatically captured <strong><code>schema.cql</code></strong>, <strong><code>tokenmap.json</code></strong>, and <strong><code>manifest.json</code></strong> alongside your SSTables &mdash; and cleaned up the temporary local Cassandra snapshot automatically when the upload succeeded!
+        </p>
+
+        <div class="challenge-card" data-key="c3" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #3 &mdash; Medusa Differential Backups &amp; Metadata</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why is Medusa's <code>--mode=differential</code> dramatically cheaper and faster than running <code>--mode=full</code> every day, and why does Medusa save <code>tokenmap.json</code> &amp; <code>schema.cql</code>?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Differential mode skips backing up keyspaces with more than 1,000 rows.</button>
+            <button type="button" class="reason-chip" data-reason="b">Differential mode disables SSTable compression during upload.</button>
+            <button type="button" class="reason-chip" data-reason="c">Differential mode deduplicates unchanged SSTables (uploading only newly flushed/compacted files and referencing prior files in the manifest), while <code>schema.cql</code> + <code>tokenmap.json</code> allow exact cluster &amp; topology-aware restores.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Differential backups track every SSTable in manifest.json so unchanged files are never re-uploaded—and storing schema + tokenmap lets Medusa restore cleanly onto either the same or a brand-new cluster!"></div>
+        </div>
+      </section>
+
+      <!-- Activity 4: Schedule Backups with Medusa + Cron (and K8ssandra) -->
+      <section class="card" id="activity-4">
+        <h2><span class="badge-num">A4</span> Activity 4: Schedule Automated Medusa Backups with Cron (and K8ssandra) + DR Drill <span class="time-tag">~7 min</span></h2>
+        <p>
+          Medusa executes node/cluster backups on demand and pairs with an external scheduler &mdash; <strong><code>cron</code> / systemd timers</strong> on VMs &amp; Docker, or the <strong><code>MedusaBackupSchedule</code> CRD</strong> in Kubernetes (K8ssandra). Let's schedule our wrapper script <code>labs/Lab15/run-medusa-backup.sh</code> (which runs a timestamped <code>medusa backup --mode=differential</code> + <code>medusa purge</code>) live via <code>cron</code>!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-1" />
+          <h3><label for="step-4-1">Step 1: Test run-medusa-backup.sh manually, then activate a live 2-minute cron schedule</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># 1. Smoke-test the wrapper script once
+docker exec cassandra1 /usr/local/bin/run-medusa-backup.sh
+docker exec cassandra1 tail -n 15 /var/log/medusa-cron.log
+
+# 2. Start cron and schedule every 2 minutes for live lab observation
+#    (In production, use e.g. '0 2 * * *' for nightly 02:00 UTC backups!)
+docker exec cassandra1 bash -c "service cron start &amp;&amp; echo '*/2 * * * * /usr/local/bin/run-medusa-backup.sh' | crontab - &amp;&amp; crontab -l"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-2" />
+          <h3><label for="step-4-2">Step 2: Wait ~2 minutes, verify the cron-scheduled backup succeeded, then pause cron</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># After ~2 minutes, verify a new 'sched-YYYYMMDD-HHMMSS' backup fired automatically!
+docker exec cassandra1 medusa list-backups
+docker exec cassandra1 tail -n 20 /var/log/medusa-cron.log
+
+# Stop lab cron schedule so it doesn't keep writing backups after class
+docker exec cassandra1 bash -c "crontab -r &amp;&amp; service cron stop"</code></pre>
+        </div>
+
+        <div class="callout tip">
+          <span class="callout-title">Production Kubernetes Bonus: Scheduling Medusa Declaratively in K8ssandra</span>
+          On Kubernetes with K8ssandra Operator, you don't manage OS <code>cron</code> manually &mdash; you apply a native <code>MedusaBackupSchedule</code> resource:
+          <pre style="margin:8px 0 0; background:#0f172a; color:#7dd3fc; padding:10px 12px; border-radius:7px; font-size:0.78rem; overflow-x:auto;">apiVersion: medusa.k8ssandra.io/v1alpha1
+kind: MedusaBackupSchedule
+metadata:
+  name: nightly-differential-backup
+spec:
+  backupSpec:
+    cassandraDatacenter: dc1
+    backupType: differential
+  cronSchedule: "0 2 * * *"   # Daily at 02:00 UTC</pre>
+        </div>
+
+        <!-- Interactive Backup & DR Strategy Drill -->
+        <div class="dr-widget" id="backup-drill">
+          <div class="dr-head">
+            <span class="dr-title">Interactive DR Architect Drill: Pick the Right Backup &amp; Recovery Mechanism!</span>
+            <span class="dr-score" id="dr-score">0 / 6 solved</span>
+          </div>
+          <div class="dr-list" id="dr-list"></div>
+        </div>
+
+        <div class="challenge-card" data-key="c4" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #4 &mdash; Why Local-Only Backups Are NOT True DR</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">In this lab we used <code>storage_provider = local</code> inside <code>cassandra1</code> for convenience. Why must production Medusa deployments always point to <strong>off-node object storage</strong> (AWS S3, GCS, Azure Blob) or an independent shared NFS?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">If the node's local disk/AZ fails or is terminated, local-only snapshots and backups are destroyed alongside the live data &mdash; plus cluster-wide restores require every node's backup accessible in one central repository.</button>
+            <button type="button" class="reason-chip" data-reason="b">Because Medusa refuses to run <code>medusa list-backups</code> on local filesystems.</button>
+            <button type="button" class="reason-chip" data-reason="c">Because S3 automatically repairs tombstones without <code>nodetool repair</code>.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Durable off-node object storage (S3/GCS/Azure Blob, ideally cross-region replicated) protects against total host/AZ loss and gives Medusa a unified store for medusa restore-cluster."></div>
+        </div>
+
+        <!-- Backup & Medusa Mastery Board -->
+        <div class="discovery-board" aria-live="polite">
+          <div class="discovery-board-head">
+            <span class="discovery-board-title">Backups &amp; Medusa Scheduling Mastery Board</span>
+            <span class="discovery-board-sub">Unlock all 4 milestones across Activities 1&ndash;4</span>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. Snapshots &amp; Import</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Incremental Deltas</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. Medusa Diff/Full</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. Scheduled &amp; Off-Node</div><span class="cl-state">Locked ?</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 5: Cleanup -->
+      <section class="card" id="cleanup">
+        <h2><span class="badge-num">A5</span> Activity 5: Clean Up Lab Resources <span class="time-tag">~1 min</span></h2>
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-5-1" />
+          <h3><label for="step-5-1">Step 1: Drop lab15_backups keyspace and clean up temporary backup &amp; log files</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab15_backups;"
+docker exec cassandra1 bash -c "rm -rf /var/lib/medusa-backups /tmp/restore_invoices /var/log/medusa-cron.log"</code></pre>
+        </div>
+      </section>
+
+      <!-- 3. Backup Strategy Comparison Matrix -->
+      <section class="card" id="summary">
+        <h2><span class="badge-num">3</span> Quick Reference: Cassandra Backup &amp; Scheduling Strategies</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mechanism</th>
+                <th>How It Works</th>
+                <th>Strengths</th>
+                <th>Operational Watch-Out</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Snapshots</strong><br /><code>nodetool snapshot</code></td>
+                <td>Flushes Memtables + hard-links SSTables into <code>snapshots/&lt;tag&gt;/</code></td>
+                <td>Instant, zero initial disk, supports <code>--ttl</code> in 5.0</td>
+                <td>Local-only until shipped off-node; pins old SSTables after compaction</td>
+              </tr>
+              <tr>
+                <td><strong>Incremental Backups</strong><br /><code>nodetool enablebackup</code></td>
+                <td>Auto hard-links every flushed SSTable into <code>backups/</code></td>
+                <td>Low RPO between full snapshots</td>
+                <td><strong>Never auto-pruned</strong>; must be shipped &amp; deleted externally</td>
+              </tr>
+              <tr>
+                <td><strong>Live Restore</strong><br /><code>nodetool import</code></td>
+                <td>Loads SSTable files directly into a live table</td>
+                <td>Zero node restart required</td>
+                <td>Requires matching cluster topology (use <code>sstableloader</code> if topology changed)</td>
+              </tr>
+              <tr>
+                <td><strong>Cassandra Medusa</strong><br /><code>medusa backup / purge</code></td>
+                <td>Automates snapshot, deduplicated off-node upload, schema/tokenmap &amp; retention</td>
+                <td>Differential uploads, S3/GCS/Azure support, cluster-wide restores</td>
+                <td>Schedule via <code>cron</code> / systemd on VMs or <code>MedusaBackupSchedule</code> on K8s</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Knowledge Check (5 Questions) -->
+      <section class="card" id="knowledge-check">
+        <h2><span class="badge-num">4</span> Knowledge Check</h2>
+        <p>Verify your mastery of Cassandra Snapshots, Incremental Backups, and Medusa Scheduling with these 5 questions.</p>
+
+        <form id="quiz-form">
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">1. Why is multi-DC replication (<code>RF=3</code>) NOT a substitute for Cassandra backups?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q1" value="a" /> Because Cassandra only replicates data once per day.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="b" /> Because accidental <code>DROP TABLE</code>, <code>TRUNCATE</code>, or buggy application deletes replicate instantly to every replica across all datacenters.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="c" /> Because replication does not work with <code>NetworkTopologyStrategy</code>.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Replication gives high availability against hardware failures, whereas point-in-time off-node backups protect against human errors, bad deploys, and ransomware."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">2. Which command restores SSTable files directly into a live, running Cassandra 5.0 table without restarting the node?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q2" value="a" /> <code>nodetool import &lt;keyspace&gt; &lt;table&gt; &lt;directory&gt;</code></label>
+              <label class="quiz-option"><input type="radio" name="q2" value="b" /> <code>nodetool drain</code></label>
+              <label class="quiz-option"><input type="radio" name="q2" value="c" /> <code>nodetool cleanup</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="nodetool import ingests SSTables straight into a live table online (with zero restart); use sstableloader when streaming across different token topologies."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">3. Which command enables incremental backups online without restarting Cassandra, and where are the delta SSTables placed?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q3" value="a" /> <code>nodetool snapshot --incremental</code> &rarr; inside <code>/tmp</code></label>
+              <label class="quiz-option"><input type="radio" name="q3" value="b" /> <code>nodetool repair --backup</code> &rarr; inside <code>commitlog/</code></label>
+              <label class="quiz-option"><input type="radio" name="q3" value="c" /> <code>nodetool enablebackup</code> &rarr; hard-linked into each table's <code>backups/</code> subdirectory on every flush</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="nodetool enablebackup activates incremental_backups at runtime (to persist across restarts, also set incremental_backups: true in cassandra.yaml) and hard-links flushed SSTables into backups/."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">4. In Cassandra Medusa, how are recurring backups scheduled and old backups expired?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> Medusa only supports one manual backup per week and never deletes old backups.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> Schedule <code>medusa backup --mode=differential</code> via <code>cron</code> (or K8ssandra <code>MedusaBackupSchedule</code>) and enforce <code>max_backup_age</code> / <code>max_backup_count</code> with <code>medusa purge</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> Add a <code>CRON</code> clause inside CQL <code>CREATE KEYSPACE</code>.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Medusa pairs with OS cron / systemd timers (or Kubernetes MedusaBackupSchedule) for automated scheduling, and uses medusa purge to honor retention limits configured in medusa.ini."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">5. What is the advantage of setting <code>--ttl 7d</code> on <code>nodetool snapshot</code> (or <code>auto_snapshot_ttl</code> in <code>cassandra.yaml</code>)?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q5" value="a" /> Cassandra automatically expires and clears the local snapshot after 7 days, preventing forgotten snapshots from filling disk after compaction.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="b" /> It automatically deletes live rows from the table after 7 days.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="c" /> It uploads the snapshot to AWS S3 every 7 days.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Snapshot TTL prevents forgotten snapshots from pinning compacted SSTables indefinitely and causing disk-full incidents."></div>
+          </div>
+
+          <div class="quiz-actions">
+            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
+            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
+            <span class="score-banner" id="quiz-score"></span>
+          </div>
+        </form>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 15: Backups, Incremental Deltas &amp; Cassandra Medusa Scheduling
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // Copy-to-clipboard for code blocks
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1600);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1600);
+        }
+      });
+    });
+
+    // Step progress tracker
+    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
+    const progressBar = document.getElementById("progress-bar");
+    const progressText = document.getElementById("progress-text");
+
+    function updateProgress() {
+      const done = stepChecks.filter((cb) => cb.checked).length;
+      const total = stepChecks.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      progressBar.style.width = pct + "%";
+      progressText.textContent = `${done} / ${total} steps`;
+    }
+
+    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
+    updateProgress();
+
+    // Interactive Backup Studio
+    const bkTabsData = {
+      snap: {
+        visual: `
+          <div class="fs-box">
+            <div class="fs-head">/var/lib/cassandra/data/lab15_backups/invoices-*/</div>
+            <div class="fs-rows">
+              <div class="fs-row"><span class="a">nb-1-big-Data.db (inode #4021)</span><span class="b">Live SSTable</span></div>
+              <div class="fs-row"><span class="a">snapshots/base_backup/nb-1-big-Data.db</span><span class="b">Hard Link (inode #4021 = 0B extra!)</span></div>
+              <div class="fs-row"><span class="a">snapshots/base_backup/schema.cql</span><span class="b">Table DDL</span></div>
+              <div class="fs-row"><span class="a">snapshots/base_backup/manifest.json</span><span class="b">SSTable list + TTL</span></div>
+            </div>
+          </div>
+        `,
+        code: "nodetool snapshot -t base_backup --ttl 7d lab15_backups\nnodetool listsnapshots",
+        note: "<strong>Fast &amp; Safe:</strong> Flushes Memtables then creates POSIX hard links instantly. Remember: snapshots stay on local disk until copied off-node (S3/GCS/NFS) and pin old SSTables after compaction!"
+      },
+      incr: {
+        visual: `
+          <div class="fs-box teal">
+            <div class="fs-head">Base Snapshot (02:00) + Incremental Flush Deltas</div>
+            <div class="fs-rows">
+              <div class="fs-row"><span class="a">snapshots/base_backup/nb-1-*</span><span class="b">02:00 AM Baseline</span></div>
+              <div class="fs-row"><span class="a">backups/nb-2-big-Data.db</span><span class="b">06:00 AM Flush Delta</span></div>
+              <div class="fs-row"><span class="a">backups/nb-3-big-Data.db</span><span class="b">10:00 AM Flush Delta</span></div>
+            </div>
+          </div>
+        `,
+        code: "nodetool enablebackup      # Zero-restart runtime toggle\nnodetool statusbackup      # -> running\nnodetool disablebackup",
+        note: "<strong>Low RPO, High Discipline:</strong> Every flush hard-links new SSTables into <code>backups/</code>. Cassandra <strong>never auto-deletes</strong> <code>backups/</code> — ship &amp; prune them automatically!"
+      },
+      restore: {
+        visual: `
+          <div class="fs-box">
+            <div class="fs-head">Zero-Downtime Live Restore Pipeline</div>
+            <div class="fs-rows">
+              <div class="fs-row"><span class="a">1. Stage SSTables</span><span class="b">/tmp/restore_invoices/*-big-*</span></div>
+              <div class="fs-row"><span class="a">2. nodetool import</span><span class="b">Streams into live table (no restart!)</span></div>
+              <div class="fs-row"><span class="a">3. Different topology?</span><span class="b">Use sstableloader or medusa restore-cluster</span></div>
+            </div>
+          </div>
+        `,
+        code: "nodetool import lab15_backups invoices /tmp/restore_invoices",
+        note: "<strong>Online Recovery:</strong> <code>nodetool import</code> validates SSTables, drops out-of-range keys if needed, and loads data live without restarting Cassandra!"
+      },
+      medusa: {
+        visual: `
+          <div class="fs-box purple">
+            <div class="fs-head">Medusa Repository (/var/lib/medusa-backups or S3/GCS)</div>
+            <div class="fs-rows">
+              <div class="fs-row"><span class="a">data/lab15_backups/invoices/nb-1-*</span><span class="b">Deduplicated SSTable Pool</span></div>
+              <div class="fs-row"><span class="a">sched-20261202/meta/schema.cql</span><span class="b">Full Cluster Schema</span></div>
+              <div class="fs-row"><span class="a">sched-20261202/meta/tokenmap.json</span><span class="b">Exact Ring Tokens</span></div>
+              <div class="fs-row"><span class="a">cron / K8ssandra Schedule</span><span class="b">backup --mode=differential + purge</span></div>
+            </div>
+          </div>
+        `,
+        code: "# Cron (VMs/Docker): 0 2 * * * /usr/local/bin/run-medusa-backup.sh\nmedusa backup --backup-name=sched-$(date +%Y%m%d) --mode=differential\nmedusa purge     # Enforces max_backup_age & max_backup_count",
+        note: "<strong>Production Standard:</strong> Automates snapshots, differential deduplication, off-node uploads, local snapshot cleanup, and retention purging on a schedule!"
+      }
+    };
+
+    const bkTabs = Array.from(document.querySelectorAll(".bk-tab[data-tab]"));
+    const bkVisEl = document.getElementById("bk-visual");
+    const bkCodeEl = document.getElementById("bk-code");
+    const bkNoteEl = document.getElementById("bk-note");
+
+    function renderBkTab(key) {
+      const d = bkTabsData[key];
+      bkVisEl.innerHTML = d.visual;
+      bkCodeEl.textContent = d.code;
+      bkNoteEl.innerHTML = d.note;
+    }
+
+    bkTabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        bkTabs.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderBkTab(btn.dataset.tab);
+      });
+    });
+
+    renderBkTab("snap");
+
+    // Interactive DR Architect Drill
+    const drCases = [
+      {
+        q: "1. You need automated nightly deduplicated backups to AWS S3 with 14-day retention across a 12-node VM cluster.",
+        ans: "medusa_cron",
+        why: "Configure Medusa with storage_provider = s3, max_backup_age = 14, and schedule medusa backup --mode=differential + medusa purge via cron!"
+      },
+      {
+        q: "2. A developer accidentally ran <code>TRUNCATE</code> on a table 5 minutes ago and you already have today's snapshot SSTables staged on the node.",
+        ans: "import",
+        why: "Use nodetool import <ks> <table> <dir> to load the snapshot SSTables directly into the live table without restarting Cassandra!"
+      },
+      {
+        q: "3. You want a quick pre-migration local safety snapshot that automatically cleans itself up after 3 days if forgotten.",
+        ans: "snap_ttl",
+        why: "Run nodetool snapshot -t pre_mig --ttl 3d <ks> so Cassandra 5.0 auto-expires the snapshot after 3 days."
+      },
+      {
+        q: "4. You need to restore a backup taken from a 6-node production cluster into a smaller 3-node staging cluster (different token layout!).",
+        ans: "loader",
+        why: "Because token ownership differs between 6 nodes and 3 nodes, use sstableloader (or medusa restore-cluster) to stream rows to their new token owners."
+      },
+      {
+        q: "5. A team runs Cassandra on Kubernetes (K8ssandra) and wants declarative GitOps nightly backups without managing Linux crontabs.",
+        ans: "k8s",
+        why: "Deploy a MedusaBackupSchedule CRD in K8ssandra with cronSchedule: '0 2 * * *' and backupType: differential!"
+      },
+      {
+        q: "6. A node's disk hit 95% full weeks after someone ran <code>nodetool enablebackup</code> without configuring an off-node archiver.",
+        ans: "prune",
+        why: "Cassandra never auto-deletes incremental backups! Archive and prune each table's backups/ folder (or switch to scheduled Medusa differential backups)."
+      }
+    ];
+
+    const drListEl = document.getElementById("dr-list");
+    const drScoreEl = document.getElementById("dr-score");
+    const drSolved = new Set();
+
+    drListEl.innerHTML = drCases
+      .map((c, idx) => `
+        <div class="dr-card" id="drc-${idx}">
+          <div class="dr-q">${c.q}</div>
+          <div class="dr-opts">
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="snap_ttl">Snapshot + --ttl</button>
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="import">nodetool import</button>
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="loader">sstableloader / Medusa Restore</button>
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="medusa_cron">Medusa (S3) + Cron + Purge</button>
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="k8s">K8ssandra MedusaBackupSchedule</button>
+            <button type="button" class="dr-btn" data-idx="${idx}" data-val="prune">Archive &amp; Prune backups/</button>
+          </div>
+          <div class="dr-why" id="drw-${idx}"></div>
+        </div>
+      `)
+      .join("");
+
+    drListEl.querySelectorAll(".dr-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx);
+        const val = btn.dataset.val;
+        const card = document.getElementById(`drc-${idx}`);
+        const why = document.getElementById(`drw-${idx}`);
+        const ok = val === drCases[idx].ans;
+
+        card.querySelectorAll(".dr-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
+        card.classList.remove("ok", "bad");
+
+        if (ok) {
+          btn.classList.add("hit-ok");
+          card.classList.add("ok");
+          why.textContent = "Spot on! " + drCases[idx].why;
+          drSolved.add(idx);
+        } else {
+          btn.classList.add("hit-bad");
+          card.classList.add("bad");
+          why.textContent = "Not quite \u2014 " + drCases[idx].why;
+          drSolved.delete(idx);
+        }
+        drScoreEl.textContent = `${drSolved.size} / ${drCases.length} solved`;
+      });
+    });
+
+    // Gamified Student Challenges + Mastery Board
+    const STORAGE_KEY = "cassandra_lab15_backups_medusa_v1";
+    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
+    const obsProgressBar = document.getElementById("obs-progress-bar");
+    const obsProgressText = document.getElementById("obs-progress-text");
+    const xpTotalEl = document.getElementById("xp-total");
+    const streakEl = document.getElementById("streak-count");
+    const resetLabBtn = document.getElementById("reset-lab-btn");
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
+      } catch {
+        return { solved: {}, streak: 0 };
+      }
+    }
+
+    function saveState(st) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const labState = loadState();
+    if (!labState.solved) labState.solved = {};
+
+    function unlockTile(key) {
+      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
+      if (!tile) return;
+      tile.classList.add("unlocked");
+      tile.querySelector(".cl-state").textContent = "Mastered";
+    }
+
+    function updateHud() {
+      const solvedCount = challengeCards.filter((c) => labState.solved[c.dataset.key]).length;
+      const total = challengeCards.length;
+      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
+      obsProgressBar.style.width = pct + "%";
+      obsProgressText.textContent = `${solvedCount} / ${total}`;
+      xpTotalEl.textContent = `${solvedCount * 10} XP`;
+      streakEl.textContent = `${labState.streak || 0}`;
+    }
+
+    challengeCards.forEach((card) => {
+      const key = card.dataset.key;
+      const expected = card.dataset.reason;
+      const chips = Array.from(card.querySelectorAll(".reason-chip"));
+      const verifyBtn = card.querySelector(".verify-btn");
+      const feedback = card.querySelector(".challenge-feedback");
+      const xpPill = card.querySelector(".xp-pill");
+      let chosen = null;
+
+      chips.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          chips.forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          chosen = btn.dataset.reason;
+        });
+      });
+
+      function markSolved() {
+        card.classList.add("solved");
+        xpPill.textContent = "Solved +10 XP";
+        verifyBtn.textContent = "Unlocked";
+        feedback.className = "challenge-feedback ok";
+        feedback.textContent = "Correct! " + feedback.dataset.explanation;
+        unlockTile(key);
+      }
+
+      if (labState.solved[key]) {
+        chosen = expected;
+        const matchChip = chips.find((b) => b.dataset.reason === expected);
+        if (matchChip) matchChip.classList.add("selected");
+        markSolved();
+      }
+
+      verifyBtn.addEventListener("click", () => {
+        if (!chosen) {
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Select an option above first, then click Verify & Unlock.";
+          return;
+        }
+        if (chosen === expected) {
+          if (!labState.solved[key]) {
+            labState.solved[key] = true;
+            labState.streak = (labState.streak || 0) + 1;
+            saveState(labState);
+          }
+          markSolved();
+          updateHud();
+        } else {
+          labState.streak = 0;
+          saveState(labState);
+          updateHud();
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Not quite \u2014 review the Interactive Backup Studio or your Medusa output and try again!";
+        }
+      });
+    });
+
+    resetLabBtn.addEventListener("click", () => {
+      if (!confirm("Reset all Lab 15 challenges and XP?")) return;
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      location.reload();
+    });
+
+    updateHud();
+
+    // Knowledge Check Quiz
+    const checkBtn = document.getElementById("check-quiz-btn");
+    const resetBtn = document.getElementById("reset-quiz-btn");
+    const scoreBanner = document.getElementById("quiz-score");
+    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
+
+    checkBtn.addEventListener("click", () => {
+      let score = 0;
+      quizItems.forEach((item) => {
+        const expected = item.dataset.answer;
+        const selected = item.querySelector("input[type='radio']:checked");
+        const feedback = item.querySelector(".quiz-feedback");
+        const explanation = feedback.dataset.explanation;
+
+        if (!selected) {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Please select an answer before checking.";
+          return;
+        }
+
+        if (selected.value === expected) {
+          score += 1;
+          feedback.className = "quiz-feedback correct";
+          feedback.textContent = "Correct! " + explanation;
+        } else {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Not quite. " + explanation;
+        }
+      });
+
+      scoreBanner.style.display = "inline-block";
+      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      document.getElementById("quiz-form").reset();
+      quizItems.forEach((item) => {
+        const feedback = item.querySelector(".quiz-feedback");
+        feedback.className = "quiz-feedback";
+        feedback.textContent = "";
+      });
+      scoreBanner.style.display = "none";
+      scoreBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>

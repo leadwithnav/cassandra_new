@@ -1,0 +1,1510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 2: Gossip, Snitches, Partitioners, and Virtual Nodes (vnodes)</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #dde4ee;
+      --text: #1e293b;
+      --text-muted: #526277;
+      --primary: #0f62fe;
+      --primary-dark: #0043ce;
+      --primary-soft: #edf4ff;
+      --teal: #0d9488;
+      --teal-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #f59e0b;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --code-header: #1e293b;
+      --success: #15803d;
+      --success-bg: #f0fdf4;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --radius: 10px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    /* Layout */
+    .page-wrapper {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      max-width: 1280px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 28px 24px 64px;
+    }
+
+    /* Sidebar TOC */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin: 0 0 12px;
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .toc-list li {
+      margin: 4px 0;
+    }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 6px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-list a:hover {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .progress-box {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--surface-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--teal));
+      transition: width 0.25s ease;
+    }
+
+    /* Main Content */
+    .content {
+      min-width: 0;
+    }
+
+    /* Hero Banner */
+    .hero {
+      background: linear-gradient(135deg, #0b2545 0%, #1d3557 52%, #0d9488 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 32px 36px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 25px rgba(11, 37, 69, 0.16);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 {
+      margin: 0 0 16px;
+      font-size: 1.92rem;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.86rem;
+    }
+
+    .pill strong {
+      font-weight: 600;
+      opacity: 0.9;
+    }
+
+    /* Sections */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 20px;
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 1.4rem;
+      color: #0f172a;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--surface-subtle);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 7px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 1.08rem;
+      color: #0f172a;
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    ul, ol {
+      margin: 0 0 16px;
+      padding-left: 22px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--surface-subtle);
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+    }
+
+    a {
+      color: var(--primary);
+    }
+
+    /* Step Checkbox */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 24px 0 10px;
+    }
+
+    .step-header h3 {
+      margin: 0;
+    }
+
+    .step-check {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--teal);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Concept Cards */
+    .concept-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin: 14px 0 18px;
+    }
+
+    .concept-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .concept-card .tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .concept-card h4 {
+      margin: 0 0 6px;
+      font-size: 0.98rem;
+      color: #0f172a;
+    }
+
+    .concept-card p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 14px 0 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-subtle);
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    tbody tr:hover {
+      background: #f8fafc;
+    }
+
+    /* Code Blocks */
+    .code-block {
+      margin: 12px 0 18px;
+      border-radius: 9px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      background: var(--code-bg);
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: var(--code-header);
+      color: #94a3b8;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 5px;
+      padding: 3px 10px;
+      font-size: 0.76rem;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .copy-btn.copied {
+      background: #15803d;
+      border-color: #16a34a;
+      color: #ffffff;
+    }
+
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      color: var(--code-text);
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      line-height: 1.55;
+    }
+
+    pre code {
+      background: none;
+      color: inherit;
+      padding: 0;
+      border: none;
+      font-size: inherit;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin: 16px 0;
+      border-left: 4px solid;
+      font-size: 0.94rem;
+    }
+
+    .callout-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .callout.note {
+      background: var(--primary-soft);
+      border-left-color: var(--primary);
+      color: #1e3a5f;
+    }
+
+    .callout.instructor {
+      background: var(--amber-soft);
+      border-left-color: var(--amber-border);
+      color: #78350f;
+    }
+
+    .callout.warn {
+      background: #fef2f2;
+      border-left-color: #dc2626;
+      color: #7f1d1d;
+    }
+
+    /* Diagrams */
+    .diagram-box {
+      background: #fafcff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      margin: 16px 0;
+      text-align: center;
+      overflow-x: auto;
+    }
+
+    .diagram-caption {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    /* Summary Grid */
+    .takeaways {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .takeaway-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .takeaway-card strong {
+      display: block;
+      margin-bottom: 4px;
+      color: #0f172a;
+    }
+
+    /* Knowledge Check Quiz */
+    .quiz-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      background: #fcfdff;
+    }
+
+    .quiz-question {
+      font-weight: 700;
+      margin-bottom: 12px;
+      color: #0f172a;
+    }
+
+    .quiz-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .quiz-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.93rem;
+    }
+
+    .quiz-option:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .quiz-option input[type="radio"] {
+      margin-top: 3px;
+      accent-color: var(--primary);
+    }
+
+    .quiz-feedback {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 7px;
+      font-size: 0.9rem;
+    }
+
+    .quiz-feedback.correct {
+      display: block;
+      background: var(--success-bg);
+      border: 1px solid #bbf7d0;
+      color: var(--success);
+    }
+
+    .quiz-feedback.incorrect {
+      display: block;
+      background: var(--error-bg);
+      border: 1px solid #fecaca;
+      color: var(--error);
+    }
+
+    .quiz-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-secondary {
+      background: var(--surface-subtle);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: #e2e8f0;
+    }
+
+    .score-banner {
+      display: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      background: var(--teal-soft);
+      color: #0f766e;
+      border: 1px solid #99f6e4;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 24px;
+    }
+
+    /* Responsive */
+    @media (max-width: 920px) {
+      .page-wrapper {
+        grid-template-columns: 1fr;
+        padding: 16px 14px 48px;
+      }
+
+      .sidebar {
+        position: static;
+      }
+
+      .hero {
+        padding: 24px 22px;
+      }
+
+      section.card {
+        padding: 22px 18px;
+      }
+    }
+
+    /* Print */
+    @media print {
+      body {
+        background: #ffffff;
+      }
+
+      .sidebar, .copy-btn, .quiz-actions {
+        display: none !important;
+      }
+
+      .page-wrapper {
+        display: block;
+        padding: 0;
+      }
+
+      section.card {
+        box-shadow: none;
+        break-inside: avoid;
+      }
+
+      .quiz-feedback {
+        display: block !important;
+        background: #f8fafc !important;
+        color: #1e293b !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" aria-label="Lab navigation">
+      <p class="sidebar-title">Lab Contents</p>
+      <ul class="toc-list">
+        <li><a href="#objectives">1. Learning Objectives</a></li>
+        <li><a href="#overview">2. Core Mechanisms Overview</a></li>
+        <li><a href="#activity-1">Activity 1: Gossip &amp; Failure Detection</a></li>
+        <li><a href="#activity-2">Activity 2: Snitches &amp; Topology</a></li>
+        <li><a href="#activity-3">Activity 3: Partitioners &amp; Hashing</a></li>
+        <li><a href="#activity-4">Activity 4: Virtual Nodes (vnodes)</a></li>
+        <li><a href="#cleanup">Activity 5: Cleanup</a></li>
+        <li><a href="#summary">3. Summary &amp; Takeaways</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+      </ul>
+
+      <div class="progress-box">
+        <div class="progress-label">
+          <span>Lab Progress</span>
+          <span id="progress-text">0 / 13 steps</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Lab Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
+        <h1>Lab 2: Gossip, Snitches, Partitioners, and Virtual Nodes (vnodes)</h1>
+        <div class="meta-pills">
+          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 3-Node Cluster</span>
+          <span class="pill"><strong>Duration:</strong> 30 minutes</span>
+          <span class="pill"><strong>Difficulty:</strong> Beginner &ndash; Intermediate</span>
+        </div>
+      </header>
+
+      <!-- 1. Learning Objectives -->
+      <section class="card" id="objectives">
+        <h2><span class="badge-num">1</span> Learning Objectives</h2>
+        <p>By the end of this lab, participants will be able to:</p>
+        <ul>
+          <li>Explain how the <strong>Gossip protocol</strong> disseminates cluster state and detects node failures using the Phi Accrual Failure Detector.</li>
+          <li>Inspect and explain how <strong>Snitches</strong> map nodes to datacenters and racks and optimize read routing.</li>
+          <li>Demonstrate how the <strong>Partitioner</strong> (<code>Murmur3Partitioner</code>) hashes partition keys into tokens to determine replica placement.</li>
+          <li>Analyze how <strong>Virtual Nodes (vnodes)</strong> divide the token ring to balance data and simplify cluster operations.</li>
+        </ul>
+      </section>
+
+      <!-- 2. Core Mechanisms Overview -->
+      <section class="card" id="overview">
+        <h2><span class="badge-num">2</span> How the Four Core Mechanisms Work Together</h2>
+        <p>
+          In Lab 1, you observed the Cassandra ring across <code>cassandra1</code> (<code>DC1/Rack1</code>),
+          <code>cassandra2</code> (<code>DC1/Rack2</code>), and <code>cassandra3</code> (<code>DC2/Rack1</code>).
+          In this lab, you will inspect the four foundational components that make that distributed ring work automatically:
+        </p>
+
+        <div class="concept-grid">
+          <div class="concept-card">
+            <span class="tag">Discovery</span>
+            <h4>Gossip Protocol</h4>
+            <p>Peer-to-peer state exchange running every second so every node learns who is alive, joining, or down.</p>
+          </div>
+          <div class="concept-card">
+            <span class="tag">Topology</span>
+            <h4>Snitch</h4>
+            <p>Maps node IPs to datacenters and racks for replica placement and monitors peer latency for read routing.</p>
+          </div>
+          <div class="concept-card">
+            <span class="tag">Hashing</span>
+            <h4>Partitioner</h4>
+            <p>Computes a deterministic 64-bit hash token from every row's partition key to locate its spot on the ring.</p>
+          </div>
+          <div class="concept-card">
+            <span class="tag">Balancing</span>
+            <h4>Virtual Nodes (vnodes)</h4>
+            <p>Assigns multiple smaller token ranges (<code>num_tokens: 16</code>) per node for even load distribution and faster streaming.</p>
+          </div>
+        </div>
+
+        <h3>Prerequisites</h3>
+        <p>Confirm all three nodes in <code>TrainingCluster</code> are running and healthy (<code>UN</code>):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker compose -f cluster/docker-compose.yaml up -d
+docker exec -it cassandra1 nodetool status</code></pre>
+        </div>
+      </section>
+
+      <!-- Activity 1: Gossip -->
+      <section class="card" id="activity-1">
+        <h2><span class="badge-num">A1</span> Activity 1: Explore Gossip &amp; Failure Detection</h2>
+        <p>
+          Every second, each Cassandra node selects up to three peers and exchanges state via a lightweight
+          <strong>three-way handshake</strong> (<code>SYN</code> &rarr; <code>ACK</code> &rarr; <code>ACK2</code>).
+          Each node maintains an <code>EndpointState</code> containing a <code>HeartBeatState</code> (<code>generation</code> + <code>version</code>)
+          and <code>ApplicationState</code> key-value pairs (status, load, DC, rack, schema, tokens).
+        </p>
+
+        <div class="diagram-box">
+          <svg viewBox="0 0 720 210" width="100%" style="max-width: 700px; height: auto;" role="img" aria-label="Gossip 3-way handshake diagram between cassandra1 and cassandra2">
+            <defs>
+              <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f62fe" />
+              </marker>
+              <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488" />
+              </marker>
+            </defs>
+
+            <!-- Node Boxes -->
+            <rect x="30" y="16" width="160" height="44" rx="8" fill="#0b2545" />
+            <text x="110" y="36" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">cassandra1</text>
+            <text x="110" y="51" text-anchor="middle" fill="#cbd5e1" font-size="10.5">Initiator (every 1s)</text>
+
+            <rect x="530" y="16" width="160" height="44" rx="8" fill="#0d9488" />
+            <text x="610" y="36" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">cassandra2</text>
+            <text x="610" y="51" text-anchor="middle" fill="#ccfbf1" font-size="10.5">Random Peer</text>
+
+            <!-- Lifelines -->
+            <line x1="110" y1="60" x2="110" y2="195" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="5 5" />
+            <line x1="610" y1="60" x2="610" y2="195" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="5 5" />
+
+            <!-- 1. SYN -->
+            <line x1="118" y1="92" x2="598" y2="92" stroke="#0f62fe" stroke-width="2.2" marker-end="url(#arrow-blue)" />
+            <rect x="210" y="72" width="300" height="22" rx="4" fill="#edf4ff" />
+            <text x="360" y="87" text-anchor="middle" fill="#1e3a8a" font-size="11.5" font-weight="700">1. GossipDigestSyn (digests: IP, generation, max version)</text>
+
+            <!-- 2. ACK -->
+            <line x1="602" y1="136" x2="122" y2="136" stroke="#0d9488" stroke-width="2.2" marker-end="url(#arrow-teal)" />
+            <rect x="195" y="116" width="330" height="22" rx="4" fill="#ecfdf5" />
+            <text x="360" y="131" text-anchor="middle" fill="#115e59" font-size="11.5" font-weight="700">2. GossipDigestAck (newer peer states + requests for older)</text>
+
+            <!-- 3. ACK2 -->
+            <line x1="118" y1="180" x2="598" y2="180" stroke="#0f62fe" stroke-width="2.2" marker-end="url(#arrow-blue)" />
+            <rect x="225" y="160" width="270" height="22" rx="4" fill="#edf4ff" />
+            <text x="360" y="175" text-anchor="middle" fill="#1e3a8a" font-size="11.5" font-weight="700">3. GossipDigestAck2 (requested state updates)</text>
+          </svg>
+          <div class="diagram-caption">Cassandra Gossip three-way handshake minimizes network bandwidth by sending only state deltas</div>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-1" />
+          <h3><label for="step-1-1">Step 1: Inspect live gossip metadata</label></h3>
+        </div>
+        <p>Run <code>nodetool gossipinfo</code> on <code>cassandra1</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool gossipinfo</code></pre>
+        </div>
+
+        <p>Expected output (abbreviated, illustrative):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>output</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>/172.20.0.2
+  generation:1733030112
+  heartbeat:412
+  STATUS:18:NORMAL,-8945123456789012345
+  LOAD:405:104857.0
+  SCHEMA:10:a1b2c3d4-...
+  DC:6:DC1
+  RACK:8:Rack1
+  RELEASE_VERSION:4:5.0.x
+  HOST_ID:2:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+  STATUS_WITH_PORT:17:NORMAL,-8945123456789012345
+  TOKENS:16:&lt;hidden&gt;</code></pre>
+        </div>
+
+        <p>Wait 5 seconds and run <code>nodetool gossipinfo</code> again. Notice what changes:</p>
+        <ul>
+          <li><strong><code>generation</code>:</strong> Unix timestamp recorded when the node booted; stays constant while the node stays up and increments whenever the node restarts.</li>
+          <li><strong><code>heartbeat</code>:</strong> Monotonically increasing counter incremented every second to prove liveness.</li>
+          <li><strong><code>ApplicationState</code> version numbers:</strong> Each state entry (like <code>LOAD:405:...</code>) carries a version number so peers only apply newer updates.</li>
+        </ul>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-2" />
+          <h3><label for="step-1-2">Step 2: Inspect the Phi Accrual Failure Detector</label></h3>
+        </div>
+        <p>Run <code>nodetool failuredetector</code> on <code>cassandra1</code> to inspect the current suspicion (<code>Phi</code>) score for each peer:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 nodetool failuredetector</code></pre>
+        </div>
+
+        <p>Expected output while all peers are healthy (illustrative):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>output</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>Endpoint       Phi
+/172.20.0.3    0.05
+/172.20.0.4    0.12</code></pre>
+        </div>
+        <p>
+          When peers are healthy and exchanging regular gossip heartbeats, their <code>Phi</code> values stay very low (well below the default <code>phi_convict_threshold</code> of <code>8.0</code>).
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-3" />
+          <h3><label for="step-1-3">Step 3: Observe gossip failure detection in action</label></h3>
+        </div>
+        <p>Stop <code>cassandra3</code> to simulate a node outage:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker stop cassandra3</code></pre>
+        </div>
+
+        <p>Wait about 15&ndash;20 seconds, then check how <code>cassandra1</code> perceives the cluster and the failure detector scores:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 nodetool failuredetector
+docker exec -it cassandra1 nodetool status
+docker exec -it cassandra1 nodetool gossipinfo</code></pre>
+        </div>
+        <p>
+          Observe that <code>cassandra3</code>'s <code>Phi</code> value climbs past the conviction threshold (<code>8.0</code>) in <code>nodetool failuredetector</code>,
+          its status changes from <code>UN</code> (Up/Normal) to <code>DN</code> (Down/Normal) in <code>nodetool status</code>,
+          and its <code>heartbeat</code> stops advancing in <code>nodetool gossipinfo</code>.
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-4" />
+          <h3><label for="step-1-4">Step 4: Restart the node and observe generation increment</label></h3>
+        </div>
+        <p>Bring <code>cassandra3</code> back online:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker start cassandra3</code></pre>
+        </div>
+        <p>Wait ~45 seconds, then verify <code>cassandra3</code> rejoins as <code>UN</code>, its <code>Phi</code> score drops back near <code>0</code>, and its <code>generation</code> value increments:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec cassandra1 nodetool failuredetector
+docker exec -it cassandra1 nodetool status
+docker exec -it cassandra1 nodetool gossipinfo</code></pre>
+        </div>
+
+        <div class="callout instructor">
+          <span class="callout-title">Instructor Explanation &mdash; Phi Accrual Failure Detector</span>
+          Cassandra does not rely on a rigid fixed heartbeat timeout. Instead, it uses the <strong>Phi Accrual Failure Detector</strong>, which tracks the historical arrival intervals of gossip heartbeats from each peer and computes a suspicion level (&Phi;). When &Phi; exceeds <code>phi_convict_threshold</code> (default <code>8</code> in <code>cassandra.yaml</code>), the peer is marked <code>DN</code>. This adapts gracefully to temporary network jitter or GC pauses.
+        </div>
+      </section>
+
+      <!-- Activity 2: Snitches -->
+      <section class="card" id="activity-2">
+        <h2><span class="badge-num">A2</span> Activity 2: Inspect Snitches &amp; Topology Mapping</h2>
+        <p>
+          A <strong>Snitch</strong> performs two critical jobs in Cassandra:
+        </p>
+        <ol>
+          <li><strong>Topology discovery:</strong> Tells Cassandra which <strong>Datacenter</strong> and <strong>Rack</strong> each node belongs to so replication strategies (<code>NetworkTopologyStrategy</code>) can spread replicas across racks and datacenters.</li>
+          <li><strong>Read routing optimization:</strong> Wrapped by the <strong>Dynamic Endpoint Snitch</strong> (enabled by default), Cassandra tracks per-node read latency and routes reads preferentially to the fastest healthy replicas.</li>
+        </ol>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-1" />
+          <h3><label for="step-2-1">Step 1: Verify the configured snitch</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool describecluster</code></pre>
+        </div>
+        <p>
+          Confirm that <code>Snitch</code> is <code>org.apache.cassandra.locator.GossipingPropertyFileSnitch</code> and
+          <code>DynamicEndPointSnitch: enabled</code>.
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-2" />
+          <h3><label for="step-2-2">Step 2: Inspect Rack and DC configuration inside a container</label></h3>
+        </div>
+        <p>
+          With <code>GossipingPropertyFileSnitch</code>, each node reads its own local datacenter and rack from
+          <code>$CASSANDRA_CONF/cassandra-rackdc.properties</code> and broadcasts them to peers over Gossip.
+        </p>
+
+        <p><strong>Enter the container first</strong> &mdash; this is the simplest approach for conducting multiple lab activities:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra3 bash</code></pre>
+        </div>
+
+        <p>Once inside the container, check the Cassandra configuration directory:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (inside container)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>echo $CASSANDRA_CONF</code></pre>
+        </div>
+
+        <p>Then list the configuration files and inspect <code>cassandra-rackdc.properties</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (inside container)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>ls -l $CASSANDRA_CONF
+cat $CASSANDRA_CONF/cassandra-rackdc.properties</code></pre>
+        </div>
+
+        <p>Expected DC and Rack entries for <code>cassandra3</code> (abbreviated):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>output</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>dc=DC2
+rack=Rack1</code></pre>
+        </div>
+
+        <p>Exit the container shell when finished:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (inside container)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>exit</code></pre>
+        </div>
+
+        <div class="callout note">
+          <span class="callout-title">Optional Comparison</span>
+          Repeat the same steps on <code>cassandra1</code> (<code>dc=DC1</code>, <code>rack=Rack1</code>) and <code>cassandra2</code> (<code>dc=DC1</code>, <code>rack=Rack2</code>) to verify how each container holds its own local topology properties.
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-3" />
+          <h3><label for="step-2-3">Step 3: Compare Cassandra snitch types</label></h3>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Snitch</th>
+                <th>How Topology Is Configured</th>
+                <th>Best Use Case</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>GossipingPropertyFileSnitch</code></td>
+                <td>Each node defines its own DC/rack in <code>cassandra-rackdc.properties</code> and shares it via Gossip.</td>
+                <td><strong>Recommended default</strong> for production on-premises, Docker, and Kubernetes clusters.</td>
+              </tr>
+              <tr>
+                <td><code>SimpleSnitch</code></td>
+                <td>Treats all nodes as <code>datacenter1</code> / <code>rack1</code>; ignores rack/DC topology.</td>
+                <td>Single-datacenter local testing only (not recommended for production).</td>
+              </tr>
+              <tr>
+                <td><code>Ec2Snitch</code> / <code>Ec2MultiRegionSnitch</code></td>
+                <td>Queries AWS EC2 metadata API (region = DC, availability zone = rack).</td>
+                <td>Clusters running on Amazon EC2 across availability zones or regions.</td>
+              </tr>
+              <tr>
+                <td><code>GoogleCloudSnitch</code></td>
+                <td>Queries GCP metadata API (region = DC, zone = rack).</td>
+                <td>Clusters deployed on Google Cloud Platform.</td>
+              </tr>
+              <tr>
+                <td><code>PropertyFileSnitch</code></td>
+                <td>Requires maintaining a static map of <em>every</em> node IP on <em>every</em> server.</td>
+                <td>Legacy; superseded by <code>GossipingPropertyFileSnitch</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout instructor">
+          <span class="callout-title">Instructor Explanation</span>
+          Notice how cleanly Gossip and Snitches work together: with <code>GossipingPropertyFileSnitch</code>, you never have to edit IP maps across every server when adding a node. Each node simply declares its own <code>dc</code> and <code>rack</code>, and Gossip propagates that topology cluster-wide.
+        </div>
+      </section>
+
+      <!-- Activity 3: Partitioners -->
+      <section class="card" id="activity-3">
+        <h2><span class="badge-num">A3</span> Activity 3: Explore Partitioners &amp; Consistent Hashing</h2>
+        <p>
+          A <strong>Partitioner</strong> is a hash function applied to the <strong>partition key</strong> of every row.
+          Cassandra 5.0 defaults to <code>Murmur3Partitioner</code>, which converts any partition key into a 64-bit signed integer token
+          between <code>-2<sup>63</sup></code> (<code>-9223372036854775808</code>) and <code>2<sup>63</sup> - 1</code> (<code>9223372036854775807</code>).
+        </p>
+
+        <div class="diagram-box">
+          <svg viewBox="0 0 740 130" width="100%" style="max-width: 720px; height: auto;" role="img" aria-label="Partition key hashing flow through Murmur3Partitioner to token ring and replica nodes">
+            <defs>
+              <marker id="arrow-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+              </marker>
+            </defs>
+
+            <rect x="14" y="30" width="145" height="68" rx="9" fill="#edf4ff" stroke="#0f62fe" stroke-width="1.8" />
+            <text x="86" y="57" text-anchor="middle" fill="#1e3a8a" font-size="12.5" font-weight="700">Partition Key</text>
+            <text x="86" y="77" text-anchor="middle" fill="#0f172a" font-size="11.5" font-family="monospace">user_id = 'alice'</text>
+
+            <line x1="159" y1="64" x2="196" y2="64" stroke="#475569" stroke-width="2" marker-end="url(#arrow-dark)" />
+
+            <rect x="200" y="30" width="165" height="68" rx="9" fill="#0b2545" />
+            <text x="282" y="57" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700">Murmur3Partitioner</text>
+            <text x="282" y="76" text-anchor="middle" fill="#cbd5e1" font-size="11">64-bit hash function</text>
+
+            <line x1="365" y1="64" x2="402" y2="64" stroke="#475569" stroke-width="2" marker-end="url(#arrow-dark)" />
+
+            <rect x="406" y="30" width="145" height="68" rx="9" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8" />
+            <text x="478" y="57" text-anchor="middle" fill="#5b21b6" font-size="12.5" font-weight="700">Signed Token</text>
+            <text x="478" y="77" text-anchor="middle" fill="#0f172a" font-size="11" font-family="monospace">token('alice')</text>
+
+            <line x1="551" y1="64" x2="588" y2="64" stroke="#475569" stroke-width="2" marker-end="url(#arrow-dark)" />
+
+            <rect x="592" y="30" width="134" height="68" rx="9" fill="#ecfdf5" stroke="#0d9488" stroke-width="1.8" />
+            <text x="659" y="55" text-anchor="middle" fill="#115e59" font-size="12" font-weight="700">Replica Nodes</text>
+            <text x="659" y="74" text-anchor="middle" fill="#334155" font-size="10.5">DC1 (RF=2)</text>
+            <text x="659" y="88" text-anchor="middle" fill="#334155" font-size="10.5">DC2 (RF=1)</text>
+          </svg>
+          <div class="diagram-caption">How a partition key is hashed by Murmur3Partitioner and mapped to replica nodes on the ring</div>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-1" />
+          <h3><label for="step-3-1">Step 1: Verify the active partitioner in CQL</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+
+        <p>Check the partitioner stored in <code>system.local</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>SELECT cluster_name, partitioner FROM system.local;</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-2" />
+          <h3><label for="step-3-2">Step 2: Create a sample keyspace &amp; table and inspect token() values</label></h3>
+        </div>
+        <p>
+          Inside <code>cqlsh</code>, create a keyspace using <code>NetworkTopologyStrategy</code> that places
+          <strong>2 replicas in DC1</strong> and <strong>1 replica in DC2</strong>, insert five sample rows, and query their computed Murmur3 tokens:
+        </p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CREATE KEYSPACE IF NOT EXISTS lab2_demo
+WITH replication = {
+  'class': 'NetworkTopologyStrategy',
+  'DC1': 2,
+  'DC2': 1
+};
+
+CREATE TABLE IF NOT EXISTS lab2_demo.users (
+  user_id text PRIMARY KEY,
+  name text,
+  city text
+);
+
+INSERT INTO lab2_demo.users (user_id, name, city) VALUES ('alice', 'Alice Chen', 'Seattle');
+INSERT INTO lab2_demo.users (user_id, name, city) VALUES ('bob', 'Bob Patel', 'Austin');
+INSERT INTO lab2_demo.users (user_id, name, city) VALUES ('charlie', 'Charlie Kim', 'Boston');
+INSERT INTO lab2_demo.users (user_id, name, city) VALUES ('diana', 'Diana Lopez', 'Denver');
+INSERT INTO lab2_demo.users (user_id, name, city) VALUES ('evan', 'Evan Brooks', 'Chicago');
+
+SELECT user_id, token(user_id) AS murmur3_token, name
+FROM lab2_demo.users;</code></pre>
+        </div>
+
+        <p>Observe the result carefully:</p>
+        <ul>
+          <li>Rows are returned <strong>ordered by <code>murmur3_token</code></strong> (from lowest negative integer to highest positive integer), <em>not</em> alphabetically by <code>user_id</code>.</li>
+          <li>Even sequentially named keys produce seemingly random tokens spread evenly across the 64-bit ring &mdash; preventing write hot spots.</li>
+        </ul>
+
+        <p>Exit <code>cqlsh</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>EXIT;</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-3" />
+          <h3><label for="step-3-3">Step 3: Trace exact replica endpoints for a partition key</label></h3>
+        </div>
+        <p>
+          Use <code>nodetool getendpoints</code> to see which exact nodes store the replicas for each partition key:
+        </p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool getendpoints lab2_demo users alice
+docker exec -it cassandra1 nodetool getendpoints lab2_demo users bob
+docker exec -it cassandra1 nodetool getendpoints lab2_demo users charlie</code></pre>
+        </div>
+        <p>
+          Notice how the <strong>order of replica IPs changes</strong> depending on which node owns the first token clockwise from <code>token(user_id)</code>!
+          Because our replication factor is <code>DC1: 2, DC2: 1</code> across a 3-node cluster, all 3 nodes hold a replica, with the primary owner varying per key.
+        </p>
+
+        <div class="callout warn">
+          <span class="callout-title">Important &mdash; Partitioner Is Immutable</span>
+          Once a Cassandra cluster is initialized, you <strong>cannot</strong> change the partitioner without exporting and reloading all data. Always keep the default <code>Murmur3Partitioner</code> for new clusters (avoid legacy <code>ByteOrderedPartitioner</code>, which causes severe data skew and hot spots).
+        </div>
+      </section>
+
+      <!-- Activity 4: Virtual Nodes (vnodes) -->
+      <section class="card" id="activity-4">
+        <h2><span class="badge-num">A4</span> Activity 4: Inspect Virtual Nodes (vnodes)</h2>
+        <p>
+          Historically, each Cassandra node owned a <strong>single contiguous token range</strong>. Managing token balance manually was error-prone,
+          and replacing a failed node required streaming from only a few neighbors.
+          With <strong>Virtual Nodes (vnodes)</strong>, each physical node owns <code>num_tokens</code> smaller, non-contiguous ranges scattered around the ring.
+        </p>
+
+        <div class="diagram-box">
+          <svg viewBox="0 0 740 240" width="100%" style="max-width: 720px; height: auto;" role="img" aria-label="Comparison between single-token ring and virtual nodes ring">
+            <!-- Left: Single Token -->
+            <text x="175" y="24" text-anchor="middle" fill="#0f172a" font-size="13.5" font-weight="700">Without vnodes (num_tokens = 1)</text>
+            <circle cx="175" cy="126" r="74" fill="none" stroke="#cbd5e1" stroke-width="12" />
+            <!-- 3 large arcs -->
+            <path d="M 175 52 A 74 74 0 0 1 239 163" fill="none" stroke="#0f62fe" stroke-width="12" />
+            <path d="M 239 163 A 74 74 0 0 1 111 163" fill="none" stroke="#7c3aed" stroke-width="12" />
+            <path d="M 111 163 A 74 74 0 0 1 175 52" fill="none" stroke="#0d9488" stroke-width="12" />
+            <text x="175" y="122" text-anchor="middle" fill="#0f172a" font-size="11.5" font-weight="700">3 Large Ranges</text>
+            <text x="175" y="139" text-anchor="middle" fill="#64748b" font-size="10.5">Manual rebalancing</text>
+            <text x="175" y="224" text-anchor="middle" fill="#526277" font-size="11">Adding/rebuilding streams from few peers</text>
+
+            <!-- Divider -->
+            <line x1="370" y1="20" x2="370" y2="225" stroke="#dde4ee" stroke-width="1.5" stroke-dasharray="4 4" />
+
+            <!-- Right: With Vnodes -->
+            <text x="555" y="24" text-anchor="middle" fill="#0f172a" font-size="13.5" font-weight="700">With vnodes (num_tokens = 16)</text>
+            <circle cx="555" cy="126" r="74" fill="none" stroke="#cbd5e1" stroke-width="12" />
+            <!-- Many interleaved colored segments via stroke-dasharray -->
+            <circle cx="555" cy="126" r="74" fill="none" stroke="#0f62fe" stroke-width="12" stroke-dasharray="19 39" stroke-dashoffset="0" />
+            <circle cx="555" cy="126" r="74" fill="none" stroke="#7c3aed" stroke-width="12" stroke-dasharray="19 39" stroke-dashoffset="-19.3" />
+            <circle cx="555" cy="126" r="74" fill="none" stroke="#0d9488" stroke-width="12" stroke-dasharray="19 39" stroke-dashoffset="-38.6" />
+            <text x="555" y="122" text-anchor="middle" fill="#0f172a" font-size="11.5" font-weight="700">48 Interleaved</text>
+            <text x="555" y="139" text-anchor="middle" fill="#64748b" font-size="10.5">Auto-allocated ranges</text>
+            <text x="555" y="224" text-anchor="middle" fill="#526277" font-size="11">Parallel streaming &amp; smoother load balance</text>
+          </svg>
+          <div class="diagram-caption">Single-token architecture vs. Virtual Nodes (vnodes) in Apache Cassandra 5.0</div>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-1" />
+          <h3><label for="step-4-1">Step 1: Check effective ownership for lab2_demo</label></h3>
+        </div>
+        <p>Run <code>nodetool status</code> scoped to <code>lab2_demo</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool status lab2_demo</code></pre>
+        </div>
+        <p>
+          Now the <code>Owns (effective)</code> column shows real percentages instead of <code>?</code>!
+          Because <code>DC1</code> has 2 nodes with <code>RF=2</code> and <code>DC2</code> has 1 node with <code>RF=1</code>, each node holds <code>100.0%</code> effective ownership for its datacenter's replicas.
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-2" />
+          <h3><label for="step-4-2">Step 2: Inspect token ranges and replica assignments</label></h3>
+        </div>
+        <p>Run <code>nodetool describering</code> for <code>lab2_demo</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool describering lab2_demo</code></pre>
+        </div>
+
+        <p>Expected output (abbreviated, illustrative):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>output</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>Schema Version:a1b2c3d4-...
+TokenRange:
+    TokenRange(start_token:-8945123456789012345, end_token:-7612345678901234567,
+      endpoints:[172.20.0.3, 172.20.0.2, 172.20.0.4],
+      endpoint_details:[
+        EndpointDetails(host:172.20.0.3, datacenter:DC1, rack:Rack2),
+        EndpointDetails(host:172.20.0.2, datacenter:DC1, rack:Rack1),
+        EndpointDetails(host:172.20.0.4, datacenter:DC2, rack:Rack1)
+      ])
+...</code></pre>
+        </div>
+        <p>
+          Count how many <code>TokenRange</code> entries appear: with 3 nodes &times; 16 vnodes each, the ring is partitioned into
+          <strong>48 distinct token ranges</strong>.
+        </p>
+
+        <div class="callout instructor">
+          <span class="callout-title">Instructor Explanation &mdash; Why num_tokens = 16 in Cassandra 5.0?</span>
+          Older Cassandra versions (3.x) defaulted to <code>num_tokens: 256</code>, which caused high metadata overhead and slower repairs in large clusters. Cassandra 4.x and 5.0 lowered the default to <strong><code>num_tokens: 16</code></strong> paired with the smart token allocation algorithm (<code>allocate_tokens_for_local_replication_factor: 3</code>), delivering balanced data distribution with dramatically lower operational overhead.
+        </div>
+      </section>
+
+      <!-- Activity 5: Cleanup -->
+      <section class="card" id="cleanup">
+        <h2><span class="badge-num">A5</span> Activity 5: Clean Up Lab Resources</h2>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-5-1" />
+          <h3><label for="step-5-1">Step 1: Drop the demo keyspace (optional)</label></h3>
+        </div>
+        <p>Remove the temporary <code>lab2_demo</code> keyspace to leave the cluster clean for future labs:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab2_demo;"</code></pre>
+        </div>
+      </section>
+
+      <!-- 3. Summary -->
+      <section class="card" id="summary">
+        <h2><span class="badge-num">3</span> Summary &amp; Key Takeaways</h2>
+        <div class="takeaways">
+          <div class="takeaway-card">
+            <strong>Gossip &amp; Phi Accrual</strong>
+            Nodes exchange state every second via a <code>SYN &rarr; ACK &rarr; ACK2</code> handshake and detect failures adaptively using the Phi Accrual Failure Detector.
+          </div>
+          <div class="takeaway-card">
+            <strong>Snitches</strong>
+            <code>GossipingPropertyFileSnitch</code> reads each node's local DC/rack from <code>cassandra-rackdc.properties</code>, while <code>DynamicEndpointSnitch</code> routes reads to the fastest replicas.
+          </div>
+          <div class="takeaway-card">
+            <strong>Partitioners</strong>
+            <code>Murmur3Partitioner</code> hashes partition keys into 64-bit signed integers for even distribution; the partitioner cannot be changed without reloading data.
+          </div>
+          <div class="takeaway-card">
+            <strong>Virtual Nodes (vnodes)</strong>
+            Using <code>num_tokens: 16</code> with smart token allocation balances load, removes manual token math, and speeds up node bootstrapping and rebuilds.
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Knowledge Check (5 Questions) -->
+      <section class="card" id="knowledge-check">
+        <h2><span class="badge-num">4</span> Knowledge Check</h2>
+        <p>Test your understanding of Gossip, Snitches, Partitioners, and Virtual Nodes by answering these 5 questions.</p>
+
+        <form id="quiz-form">
+          <!-- Question 1 -->
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">1. How does Cassandra's Gossip protocol detect when a peer node has gone down?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q1" value="a" /> A central coordinator pings every node once per minute and evicts any node that misses a single ping.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="b" /> Each node tracks heartbeat arrival intervals and uses the Phi Accrual Failure Detector to mark a peer down when suspicion (&Phi;) exceeds <code>phi_convict_threshold</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="c" /> Seed nodes broadcast a global lock whenever a container stops.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="d" /> The partitioner automatically removes unresponsive nodes from <code>cassandra.yaml</code>.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Cassandra uses the adaptive Phi Accrual Failure Detector rather than a fixed binary timeout. When a peer's computed suspicion score exceeds phi_convict_threshold (default 8), it is marked DN."></div>
+          </div>
+
+          <!-- Question 2 -->
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">2. What happens to a node's <code>generation</code> value in <code>nodetool gossipinfo</code> when that node restarts?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q2" value="a" /> It increases to a new boot timestamp so peers recognize the node restarted and accept its fresh heartbeat versions.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="b" /> It resets to <code>0</code> until all SSTables finish compacting.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="c" /> It stays permanently frozen for the lifetime of the cluster.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="d" /> It decreases by 1 each time the node rejoins the ring.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="The generation number is a Unix timestamp set when a Cassandra node starts. Incrementing it on restart allows peers to distinguish new state from stale pre-restart state."></div>
+          </div>
+
+          <!-- Question 3 -->
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">3. Why is <code>GossipingPropertyFileSnitch</code> recommended over <code>PropertyFileSnitch</code> for on-premises and Docker deployments?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q3" value="a" /> It eliminates the need for partition keys.</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="b" /> It automatically increases replication factor when a rack fails.</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="c" /> Each node only declares its own local datacenter and rack in <code>cassandra-rackdc.properties</code>, and Gossip shares that topology automatically.</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="d" /> It disables the Dynamic Endpoint Snitch to save CPU.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="With GossipingPropertyFileSnitch, each node configures only its own dc and rack in cassandra-rackdc.properties and propagates that information via Gossip, avoiding error-prone static IP topology files on every node."></div>
+          </div>
+
+          <!-- Question 4 -->
+          <div class="quiz-item" data-answer="d">
+            <div class="quiz-question">4. When running <code>SELECT user_id, token(user_id) FROM lab2_demo.users;</code> with <code>Murmur3Partitioner</code>, in what order are the partitions returned?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> Alphabetical order by <code>user_id</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> Insertion timestamp order (oldest first).</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> Reverse alphabetical order by datacenter name.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="d" /> Ascending order of the 64-bit signed Murmur3 hash token produced by <code>token(user_id)</code>.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Murmur3Partitioner hashes each partition key into a 64-bit signed integer between -2^63 and 2^63 - 1. Unfiltered scans traverse the ring in ascending token order, not key alphabetical order."></div>
+          </div>
+
+          <!-- Question 5 -->
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">5. Why does Apache Cassandra 5.0 default to <code>num_tokens: 16</code> (instead of <code>1</code> or the legacy <code>256</code>)?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q5" value="a" /> Because Cassandra 5.0 supports a maximum of 16 nodes per cluster.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="b" /> It combines balanced data distribution and faster parallel streaming with much lower repair and metadata overhead than 256 vnodes.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="c" /> Because <code>Murmur3Partitioner</code> can only generate 16 unique tokens per node.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="d" /> To force all replicas of a partition onto the same rack.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Setting num_tokens: 16 alongside smart token allocation (allocate_tokens_for_local_replication_factor) achieves even load distribution and parallel streaming while avoiding the repair and ring metadata overhead of 256 vnodes."></div>
+          </div>
+
+          <div class="quiz-actions">
+            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
+            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
+            <span class="score-banner" id="score-banner" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 2: Gossip, Snitches, Partitioners, and Virtual Nodes (vnodes)
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // Copy-to-clipboard for code blocks
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1600);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1600);
+        }
+      });
+    });
+
+    // Step progress tracker
+    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
+    const progressBar = document.getElementById("progress-bar");
+    const progressText = document.getElementById("progress-text");
+
+    function updateProgress() {
+      const done = stepChecks.filter((cb) => cb.checked).length;
+      const total = stepChecks.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      progressBar.style.width = pct + "%";
+      progressText.textContent = `${done} / ${total} steps`;
+    }
+
+    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
+    updateProgress();
+
+    // Knowledge Check evaluation
+    const checkBtn = document.getElementById("check-quiz-btn");
+    const resetBtn = document.getElementById("reset-quiz-btn");
+    const scoreBanner = document.getElementById("score-banner");
+    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
+
+    checkBtn.addEventListener("click", () => {
+      let score = 0;
+      quizItems.forEach((item, idx) => {
+        const expected = item.dataset.answer;
+        const selected = item.querySelector(`input[name="q${idx + 1}"]:checked`);
+        const feedback = item.querySelector(".quiz-feedback");
+        const explanation = feedback.dataset.explanation;
+
+        if (!selected) {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.innerHTML = `<strong>No answer selected.</strong> ${explanation}`;
+        } else if (selected.value === expected) {
+          score += 1;
+          feedback.className = "quiz-feedback correct";
+          feedback.innerHTML = `<strong>Correct!</strong> ${explanation}`;
+        } else {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.innerHTML = `<strong>Not quite.</strong> ${explanation}`;
+        }
+      });
+
+      scoreBanner.style.display = "inline-block";
+      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      document.getElementById("quiz-form").reset();
+      quizItems.forEach((item) => {
+        const feedback = item.querySelector(".quiz-feedback");
+        feedback.className = "quiz-feedback";
+        feedback.textContent = "";
+      });
+      scoreBanner.style.display = "none";
+      scoreBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,1819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 8: Node Operations, Log Analysis &amp; Virtual Table Introspection (system_views)</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --primary: #0f62fe;
+      --primary-dark: #0043ce;
+      --primary-soft: #edf5ff;
+      --teal: #0d9488;
+      --teal-soft: #f0fdfa;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --success: #15803d;
+      --success-bg: #f0fdf4;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.65;
+      font-size: 15.5px;
+    }
+
+    .page-wrapper {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: grid;
+      grid-template-columns: 265px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin: 0 0 12px;
+    }
+
+    .toc-list { list-style: none; padding: 0; margin: 0 0 20px; }
+    .toc-list li { margin-bottom: 4px; }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 7px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-list a:hover { background: var(--primary-soft); color: var(--primary); }
+
+    .progress-box { border-top: 1px solid var(--border); padding-top: 16px; }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--teal));
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .hud-stat {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      text-align: center;
+    }
+
+    .hud-stat .num {
+      display: block;
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: var(--primary);
+      line-height: 1.2;
+    }
+
+    .hud-stat .lbl {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .sidebar-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .sidebar-actions .btn { width: 100%; font-size: 0.8rem; padding: 7px 10px; }
+
+    /* Main Content */
+    .content { min-width: 0; }
+
+    .hero {
+      background: linear-gradient(135deg, #0b1f44 0%, #0f4c81 55%, #0d9488 100%);
+      color: #ffffff;
+      border-radius: var(--radius);
+      padding: 32px 34px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 { margin: 0 0 12px; font-size: 1.85rem; line-height: 1.25; font-weight: 750; }
+
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 5px 12px;
+      border-radius: 999px;
+      color: #f8fafc;
+    }
+
+    /* Section Cards */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    section.card h2 {
+      margin: 0 0 14px;
+      font-size: 1.32rem;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 8px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.86rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .time-tag {
+      margin-left: auto;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--teal);
+      background: var(--teal-soft);
+      border: 1px solid #99f6e4;
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+
+    h3 { margin: 22px 0 10px; font-size: 1.06rem; color: #0f172a; }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 14px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* Step Checkbox Headers */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 22px 0 10px;
+      padding: 8px 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .step-header input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .step-header h3 { margin: 0; font-size: 1rem; }
+    .step-header label { cursor: pointer; }
+
+    /* Code Blocks */
+    .code-block {
+      position: relative;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 10px;
+      margin: 10px 0 16px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: #1e293b;
+      font-size: 0.76rem;
+      color: #94a3b8;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.09);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 0.76rem;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .copy-btn.copied { background: #15803d; border-color: #15803d; color: #ffffff; }
+
+    .code-block pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.87rem;
+      line-height: 1.55;
+    }
+
+    .code-block pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 14px 0 18px;
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+      font-size: 0.93rem;
+    }
+
+    .callout-title { font-weight: 700; display: block; margin-bottom: 4px; color: #0f172a; }
+    .callout.tip { background: var(--teal-soft); border-left-color: var(--teal); }
+    .callout.note { background: var(--amber-soft); border-left-color: #d97706; }
+
+    /* Interactive Node Lifecycle & Live Log Ops Console */
+    .ops-console {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 13px;
+      padding: 20px 22px;
+      margin: 16px 0;
+      border: 1px solid #1e293b;
+    }
+
+    .ops-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .ops-btn {
+      border: 1.5px solid #334155;
+      background: #1e293b;
+      color: #cbd5e1;
+      border-radius: 9px;
+      padding: 8px 13px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .ops-btn:hover { border-color: #60a5fa; color: #ffffff; }
+    .ops-btn.active { background: var(--primary); border-color: #60a5fa; color: #ffffff; }
+    .ops-btn.warn.active { background: #d97706; border-color: #fbbf24; color: #ffffff; }
+    .ops-btn.danger.active { background: #dc2626; border-color: #f87171; color: #ffffff; }
+    .ops-btn.ok.active { background: #16a34a; border-color: #4ade80; color: #ffffff; }
+
+    .ops-grid {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .ops-status-panel {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .status-code-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #1e293b;
+      border: 1.5px solid #334155;
+      border-radius: 9px;
+      padding: 10px 14px;
+    }
+
+    .status-code-box.st-un { border-color: #22c55e; background: rgba(22, 163, 74, 0.15); }
+    .status-code-box.st-drain { border-color: #f59e0b; background: rgba(245, 158, 11, 0.15); }
+    .status-code-box.st-dn { border-color: #ef4444; background: rgba(239, 68, 68, 0.15); }
+    .status-code-box.st-uj { border-color: #38bdf8; background: rgba(56, 189, 248, 0.15); }
+
+    .st-letters {
+      font-family: var(--font-mono);
+      font-size: 1.55rem;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.08em;
+    }
+
+    .st-meaning {
+      text-align: right;
+      font-size: 0.75rem;
+      color: #cbd5e1;
+      line-height: 1.35;
+    }
+
+    .st-meaning strong { display: block; color: #ffffff; font-size: 0.82rem; }
+
+    .subsys-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .subsys-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      padding: 6px 9px;
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 7px;
+      margin: 0;
+    }
+
+    .subsys-lbl { color: #94a3b8; font-weight: 600; }
+    .subsys-val { font-family: var(--font-mono); font-weight: 700; font-size: 0.75rem; }
+    .subsys-val.v-ok { color: #4ade80; }
+    .subsys-val.v-warn { color: #fbbf24; }
+    .subsys-val.v-err { color: #f87171; }
+    .subsys-val.v-info { color: #38bdf8; }
+
+    /* Log Viewer Panel */
+    .log-panel {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .log-panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid #1e293b;
+      padding-bottom: 8px;
+    }
+
+    .log-file-title {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #5eead4;
+    }
+
+    .log-filters {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .log-flt-btn {
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #94a3b8;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .log-flt-btn.active { background: #38bdf8; border-color: #38bdf8; color: #082f49; }
+
+    .log-stream {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      line-height: 1.55;
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 10px 12px;
+      min-height: 175px;
+      overflow-x: auto;
+    }
+
+    .log-line { margin-bottom: 5px; white-space: pre-wrap; word-break: break-word; }
+    .log-lvl-INFO { color: #4ade80; font-weight: 700; }
+    .log-lvl-WARN { color: #fbbf24; font-weight: 700; }
+    .log-lvl-ERROR { color: #f87171; font-weight: 700; }
+    .log-lvl-DEBUG { color: #a78bfa; font-weight: 700; }
+    .log-ts { color: #64748b; }
+    .log-cls { color: #38bdf8; }
+    .log-msg { color: #e2e8f0; }
+
+    .ops-takeaway {
+      background: #111c33;
+      border: 1px solid #263554;
+      border-left: 4px solid #38bdf8;
+      border-radius: 8px;
+      padding: 10px 13px;
+      font-size: 0.84rem;
+      color: #e2e8f0;
+      line-height: 1.45;
+    }
+
+    .ops-takeaway strong { color: #5eead4; }
+
+    /* Interactive system_views Symptom Mapper */
+    .sv-mapper {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin: 16px 0;
+      border: 1px solid #1e293b;
+    }
+
+    .sv-mapper-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: #ffffff;
+      margin: 0 0 4px;
+    }
+
+    .sv-mapper-sub {
+      font-size: 0.79rem;
+      color: #94a3b8;
+      margin: 0 0 12px;
+    }
+
+    .sv-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+
+    .sv-pill {
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #cbd5e1;
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 0.79rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .sv-pill:hover { border-color: #5eead4; color: #ffffff; }
+    .sv-pill.active { background: #0d9488; border-color: #2dd4bf; color: #ffffff; }
+
+    .sv-result {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 9px;
+      padding: 14px 16px;
+    }
+
+    .sv-result-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .sv-tbl-name {
+      font-family: var(--font-mono);
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: #5eead4;
+    }
+
+    .sv-equiv {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      background: #1e293b;
+      color: #93c5fd;
+      border: 1px solid #334155;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .sv-cql {
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 7px;
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: #7dd3fc;
+      margin: 8px 0 10px;
+      white-space: pre-wrap;
+    }
+
+    .sv-cols {
+      font-size: 0.83rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 12px 0 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    thead th { background: var(--surface-subtle); font-weight: 700; color: #0f172a; border-bottom: 2px solid var(--border); }
+
+    /* Gamified Challenge Cards */
+    .challenge-card {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 14px 0 20px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .challenge-card.solved {
+      border-color: #22c55e;
+      background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08);
+    }
+
+    .challenge-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .challenge-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .challenge-badge { background: #dcfce7; color: var(--success); }
+
+    .xp-pill {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--amber);
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .xp-pill { background: #16a34a; color: #ffffff; border-color: #16a34a; }
+    .challenge-q { font-weight: 650; color: #0f172a; margin: 0 0 12px; font-size: 0.94rem; }
+
+    .reason-chips { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+
+    .reason-chip {
+      text-align: left;
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reason-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .reason-chip.selected { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; color: #0f172a; }
+
+    .challenge-feedback {
+      display: none;
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .challenge-feedback.ok { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .challenge-feedback.bad { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+
+    /* Mastery Board */
+    .discovery-board {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 18px 0 6px;
+      border: 1px solid #1e293b;
+    }
+
+    .discovery-board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .discovery-board-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; }
+    .discovery-board-sub { font-size: 0.78rem; color: #94a3b8; }
+
+    .discovery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .disc-tile {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 11px 10px;
+      text-align: center;
+      transition: all 0.25s ease;
+    }
+
+    .disc-tile .cl-name { font-family: var(--font-mono); font-size: 0.8rem; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; }
+    .disc-tile .cl-state { display: inline-block; font-size: 0.73rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #334155; color: #94a3b8; }
+    .disc-tile.unlocked { background: rgba(22, 163, 74, 0.16); border-color: #22c55e; }
+    .disc-tile.unlocked .cl-name { color: #ffffff; }
+    .disc-tile.unlocked .cl-state { background: #16a34a; color: #ffffff; }
+
+    /* Buttons */
+    .btn { border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
+    .btn-sm { padding: 7px 14px; font-size: 0.83rem; border-radius: 7px; }
+    .btn-primary { background: var(--primary); color: #ffffff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #e2e8f0; }
+
+    /* Knowledge Check */
+    .quiz-item { border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; background: #fcfdff; }
+    .quiz-question { font-weight: 700; margin-bottom: 12px; color: #0f172a; }
+    .quiz-options { display: flex; flex-direction: column; gap: 8px; }
+    .quiz-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.92rem;
+    }
+    .quiz-option:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .quiz-option input[type="radio"] { margin-top: 3px; accent-color: var(--primary); }
+    .quiz-feedback { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 7px; font-size: 0.9rem; }
+    .quiz-feedback.correct { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .quiz-feedback.incorrect { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+    .quiz-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+    .score-banner { display: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; font-size: 0.92rem; background: var(--teal-soft); color: #0f766e; border: 1px solid #99f6e4; }
+
+    footer { text-align: center; font-size: 0.84rem; color: var(--text-muted); margin-top: 24px; }
+
+    @media (max-width: 960px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 16px 14px 48px; }
+      .sidebar { position: static; }
+      .ops-grid { grid-template-columns: 1fr; }
+      .hero { padding: 24px 22px; }
+      section.card { padding: 22px 18px; }
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .sidebar, .copy-btn, .quiz-actions, .ops-actions, .log-filters, .sv-pills { display: none !important; }
+      .page-wrapper { display: block; padding: 0; }
+      section.card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sidebar -->
+    <aside class="sidebar" aria-label="Lab navigation">
+      <p class="sidebar-title">Lab 8 Contents</p>
+      <ul class="toc-list">
+        <li><a href="#objectives">1. Learning Objectives</a></li>
+        <li><a href="#ops-console">2. Node Ops &amp; Log Console</a></li>
+        <li><a href="#activity-1">Activity 1: Drain, Stop &amp; Status</a></li>
+        <li><a href="#activity-2">Activity 2: Reading Logs</a></li>
+        <li><a href="#activity-3">Activity 3: system_views Tables</a></li>
+        <li><a href="#cleanup">Activity 4: Health Verification</a></li>
+        <li><a href="#summary">3. Ops &amp; Views Cheat Sheet</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+      </ul>
+
+      <div class="progress-box">
+        <div class="progress-label">
+          <span>Lab Progress</span>
+          <span id="progress-text">0 / 11 steps</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <div class="progress-label" style="margin-top: 12px;">
+          <span>Challenges Solved</span>
+          <span id="obs-progress-text">0 / 4</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="obs-progress-bar"></div>
+        </div>
+
+        <div class="hud-grid">
+          <div class="hud-stat">
+            <span class="num" id="xp-total">0 XP</span>
+            <span class="lbl">Lab Score</span>
+          </div>
+          <div class="hud-stat">
+            <span class="num" id="streak-count">0</span>
+            <span class="lbl">Streak</span>
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
+        <h1>Lab 8: Node Operations, Log Analysis &amp; Virtual Table Introspection (<code>system_views</code>)</h1>
+        <div class="meta-pills">
+          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 3-Node Cluster</span>
+          <span class="pill"><strong>Duration:</strong> 20&ndash;25 minutes</span>
+          <span class="pill"><strong>Difficulty:</strong> Intermediate</span>
+        </div>
+      </header>
+
+      <!-- 1. Learning Objectives -->
+      <section class="card" id="objectives">
+        <h2><span class="badge-num">1</span> Learning Objectives</h2>
+        <p>By the end of this lab, participants will be able to:</p>
+        <ul>
+          <li>Safely stop and restart a Cassandra node using <code>nodetool drain</code> before shutdown and verify health with <code>nodetool status</code>, <code>info</code>, and <code>tpstats</code>.</li>
+          <li>Navigate <code>/var/log/cassandra</code> to inspect <code>system.log</code> and <code>debug.log</code>, and dynamically adjust logging verbosity at runtime with <code>nodetool setlogginglevel</code>.</li>
+          <li>Discover and query Cassandra's in-memory <strong>Virtual Tables</strong> inside the <code>system_views</code> keyspace to inspect connected clients, thread pools, caches, disk usage, and active tasks using standard CQL.</li>
+        </ul>
+      </section>
+
+      <!-- 2. Interactive Node Lifecycle & Live Log Console -->
+      <section class="card" id="ops-console">
+        <h2><span class="badge-num">2</span> Interactive Node Lifecycle &amp; Live Log Console <span class="time-tag">~3 min</span></h2>
+        <p>
+          Click any operational action below to see how <code>cassandra3</code>'s 2-letter <code>nodetool status</code> code, internal subsystems (Gossip, Native Transport, Memtables, Commit Log replay), and <code>system.log</code> / <code>debug.log</code> stream react in real time.
+        </p>
+
+        <div class="ops-console" id="node-ops-console">
+          <div class="ops-actions" role="tablist" aria-label="Node lifecycle actions">
+            <button type="button" class="ops-btn ok active" data-state="running">&#x25CF; Running Normal (UN)</button>
+            <button type="button" class="ops-btn warn" data-state="drain">1. nodetool drain</button>
+            <button type="button" class="ops-btn danger" data-state="stopped">2. docker stop (DN)</button>
+            <button type="button" class="ops-btn" data-state="starting">3. docker start (Boot)</button>
+            <button type="button" class="ops-btn danger" data-state="crash">&#x26A1; Unclean Crash (SIGKILL)</button>
+          </div>
+
+          <div class="ops-grid">
+            <div class="ops-status-panel">
+              <div class="status-code-box st-un" id="st-box">
+                <span class="st-letters" id="st-letters">UN</span>
+                <div class="st-meaning">
+                  <strong id="st-title">Up / Normal</strong>
+                  <span id="st-sub">Serving reads &amp; writes</span>
+                </div>
+              </div>
+
+              <ul class="subsys-list" id="subsys-list"></ul>
+            </div>
+
+            <div class="log-panel">
+              <div class="log-panel-head">
+                <span class="log-file-title" id="log-file-title">/var/log/cassandra/system.log &amp; debug.log</span>
+                <div class="log-filters" role="group" aria-label="Filter log level">
+                  <button type="button" class="log-flt-btn active" data-lvl="ALL">ALL</button>
+                  <button type="button" class="log-flt-btn" data-lvl="INFO">INFO</button>
+                  <button type="button" class="log-flt-btn" data-lvl="WARN">WARN</button>
+                  <button type="button" class="log-flt-btn" data-lvl="DEBUG">DEBUG</button>
+                </div>
+              </div>
+              <div class="log-stream" id="log-stream" aria-live="polite"></div>
+              <div class="ops-takeaway" id="ops-takeaway"></div>
+            </div>
+          </div>
+        </div>
+
+        <p>Ensure all 3 nodes in <code>TrainingCluster</code> are running before starting Activity 1:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker compose -f cluster/docker-compose.yaml up -d
+docker exec -it cassandra1 nodetool status</code></pre>
+        </div>
+      </section>
+
+      <!-- Activity 1: Graceful Drain, Stop, Start & Status -->
+      <section class="card" id="activity-1">
+        <h2><span class="badge-num">A1</span> Activity 1: Graceful Drain, Stop, Start &amp; Health Checks <span class="time-tag">~6 min</span></h2>
+        <p>
+          In production, you should <strong>never</strong> abruptly stop a Cassandra node during planned maintenance. Running <code>nodetool drain</code> first stops client traffic, flushes all Memtables to SSTables, and shuts down Gossip cleanly so the node boots back up quickly without replaying massive Commit Logs.
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-1" />
+          <h3><label for="step-1-1">Step 1: Check baseline node health with nodetool status and nodetool info</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool status
+docker exec -it cassandra3 nodetool info</code></pre>
+        </div>
+        <p>Notice <code>Gossip active : true</code>, <code>Native Transport active: true</code>, <code>Uptime (seconds)</code>, and <code>Heap Memory (MB)</code> on <code>cassandra3</code>.</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-2" />
+          <h3><label for="step-1-2">Step 2: Gracefully drain and stop cassandra3</label></h3>
+        </div>
+        <p>First drain <code>cassandra3</code>, inspect its status via <code>nodetool info</code>, then stop the container:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra3 nodetool drain
+docker exec -it cassandra3 nodetool info | grep -E "Gossip active|Native Transport"
+docker stop cassandra3</code></pre>
+        </div>
+        <p>Now check cluster status from <code>cassandra1</code> (wait ~15 seconds if <code>cassandra3</code> hasn't flipped to <code>DN</code> yet):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool status</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-3" />
+          <h3><label for="step-1-3">Step 3: Restart cassandra3 and watch startup progress</label></h3>
+        </div>
+        <p>Start <code>cassandra3</code> and follow the last few startup lines, then confirm all 3 nodes return to <code>UN</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker start cassandra3
+docker logs --tail 25 cassandra3</code></pre>
+        </div>
+        <p>Wait ~40 seconds and verify all 3 nodes report <code>UN</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool status</code></pre>
+        </div>
+
+        <div class="challenge-card" data-key="c1" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #1 &mdash; Why Drain Before Stopping?</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why is running <code>nodetool drain</code> before <code>docker stop</code> / <code>systemctl stop cassandra</code> a production best practice?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">It permanently removes the node from the token ring and deletes all SSTables.</button>
+            <button type="button" class="reason-chip" data-reason="b">It stops accepting new writes, flushes all Memtables to SSTables, and shuts down Gossip/CQL cleanly so restart avoids lengthy Commit Log replay.</button>
+            <button type="button" class="reason-chip" data-reason="c">It disables Hinted Handoff across the entire cluster permanently.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="nodetool drain gracefully stops traffic and flushes every Memtable to immutable SSTables before shutdown, minimizing downtime and Commit Log replay on startup."></div>
+        </div>
+      </section>
+
+      <!-- Activity 2: Reading system.log & debug.log -->
+      <section class="card" id="activity-2">
+        <h2><span class="badge-num">A2</span> Activity 2: Reading <code>system.log</code>, <code>debug.log</code> &amp; Live Log Levels <span class="time-tag">~6 min</span></h2>
+        <p>
+          Cassandra writes two primary log files inside <code>/var/log/cassandra/</code> (configured by <code>$CASSANDRA_CONF/logback.xml</code>):
+        </p>
+        <ul>
+          <li><code>system.log</code> (<code>INFO</code>, <code>WARN</code>, <code>ERROR</code>): Essential operational events &mdash; startup, Gossip state changes (<code>now DOWN</code> / <code>now UP</code>), hints delivery, GC pauses, and errors.</li>
+          <li><code>debug.log</code> (<code>DEBUG</code> + everything in <code>system.log</code>): Deep internal trace of Memtable flushes, Compaction decisions, SSTable opens, and messaging details.</li>
+        </ul>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-1" />
+          <h3><label for="step-2-1">Step 1: Explore /var/log/cassandra inside cassandra1 and find cassandra3's DOWN/UP events</label></h3>
+        </div>
+        <p>Open a bash shell inside <code>cassandra1</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 bash</code></pre>
+        </div>
+        <p>List the log directory and search <code>system.log</code> for Gossip events showing <code>cassandra3</code> leaving and rejoining during Activity 1:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (inside cassandra1)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>cd /var/log/cassandra
+ls -lh
+grep -E "now DOWN|now UP|Gossiper|Hints" system.log | tail -n 15</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-2" />
+          <h3><label for="step-2-2">Step 2: Compare system.log with debug.log and exit cassandra1</label></h3>
+        </div>
+        <p>Still inside <code>/var/log/cassandra</code> on <code>cassandra1</code>, inspect recent <code>DEBUG</code> lines in <code>debug.log</code> (such as flush, compaction, and status details) and exit:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (inside cassandra1)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>grep "DEBUG" debug.log | tail -n 15
+exit</code></pre>
+        </div>
+        <p>Notice the rich anatomy of every Cassandra log line: <code>LEVEL [Thread-Name] Timestamp Class.java:Line - Message</code>.</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-3" />
+          <h3><label for="step-2-3">Step 3: Dynamically adjust logging levels at runtime (zero restart!)</label></h3>
+        </div>
+        <p>Need extra visibility into Gossip or Compaction while troubleshooting a live issue? Use <code>nodetool getlogginglevels</code> and <code>nodetool setlogginglevel</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool getlogginglevels
+docker exec -it cassandra1 nodetool setlogginglevel org.apache.cassandra.gms DEBUG
+docker exec -it cassandra1 nodetool getlogginglevels | grep gms</code></pre>
+        </div>
+        <p>Reset the logger back to its default inherited level so logs stay clean:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool setlogginglevel org.apache.cassandra.gms</code></pre>
+        </div>
+
+        <div class="challenge-card" data-key="c2" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #2 &mdash; system.log vs. debug.log</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">You are investigating why a node briefly dropped out of the ring 10 minutes ago, and you also want to see low-level Memtable flush timings. Where should you look?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Check <code>system.log</code> first for high-level Gossip <code>now DOWN</code> / <code>WARN</code> / <code>ERROR</code> events, then inspect <code>debug.log</code> for fine-grained Memtable flush and compaction details.</button>
+            <button type="button" class="reason-chip" data-reason="b">Only check <code>nb-1-big-Filter.db</code> because Cassandra does not write log files.</button>
+            <button type="button" class="reason-chip" data-reason="c">Restart the node first, because <code>nodetool setlogginglevel</code> cannot change log verbosity at runtime.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Start triage in system.log for clean INFO/WARN/ERROR milestones (Gossip, GC, Hints, Exceptions), then drill into debug.log (or use live nodetool setlogginglevel) for deep subsystem traces."></div>
+        </div>
+      </section>
+
+      <!-- Activity 3: Virtual Tables for Introspection (system_views) -->
+      <section class="card" id="activity-3">
+        <h2><span class="badge-num">A3</span> Activity 3: Virtual Tables for Introspection (<code>system_views</code>) <span class="time-tag">~7 min</span></h2>
+        <p>
+          Cassandra's <strong>Virtual Tables</strong> (inside the <code>system_views</code> keyspace) let you query live node metrics, active client sessions, thread pools, cache hit rates, disk usage, and running tasks using plain <strong>CQL <code>SELECT</code></strong> statements! Virtual tables are <em>local to the node you connect to</em>, stored purely in memory (never written to SSTables), and never replicated.
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-1" />
+          <h3><label for="step-3-1">Step 1: Open an interactive cqlsh session on cassandra1</label></h3>
+        </div>
+        <p>Connect to <code>cassandra1</code> with <code>cqlsh</code> &mdash; keep this session open so you can run queries from the diagnostic mapper and Steps 2&ndash;4 below:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+
+        <!-- Interactive Symptom -> Virtual Table Mapper -->
+        <div class="sv-mapper" id="sv-mapper">
+          <p class="sv-mapper-title">Interactive Ops Diagnostic Mapper: Pick a Production Question</p>
+          <p class="sv-mapper-sub">Click any live incident question to see the exact <code>system_views</code> virtual table, CQL query, and <code>nodetool</code> equivalent (try any of them in your open <code>cqlsh</code> session!):</p>
+          <div class="sv-pills" id="sv-pills"></div>
+          <div class="sv-result" id="sv-result" aria-live="polite">
+            <div class="sv-result-head">
+              <span class="sv-tbl-name" id="svr-table"></span>
+              <span class="sv-equiv" id="svr-equiv"></span>
+            </div>
+            <pre class="sv-cql" id="svr-cql"></pre>
+            <div class="sv-cols" id="svr-cols"></div>
+          </div>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-2" />
+          <h3><label for="step-3-2">Step 2: List all available virtual tables in system_views</label></h3>
+        </div>
+        <p>Inside your open <code>cqlsh</code> session, list every virtual table exposed by Cassandra 5.0 (virtual table metadata lives in <code>system_virtual_schema.tables</code>):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>SELECT table_name
+FROM system_virtual_schema.tables
+WHERE keyspace_name = 'system_views';</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-3" />
+          <h3><label for="step-3-3">Step 3: Inspect live connected clients, thread pools, and caches via CQL</label></h3>
+        </div>
+        <p>Query three of the most useful operational virtual tables:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>SELECT address, port, driver_name, driver_version, ssl_enabled
+FROM system_views.clients;
+
+SELECT name, active_tasks, pending_tasks, completed_tasks, blocked_tasks
+FROM system_views.thread_pools;
+
+SELECT name, hit_ratio, request_count, size_bytes, capacity_bytes
+FROM system_views.caches;</code></pre>
+        </div>
+        <p>You can see your own live <code>cqlsh</code> connection inside <code>system_views.clients</code>, every internal stage (<code>ReadStage</code>, <code>MutationStage</code>, <code>CompactionExecutor</code>) in <code>system_views.thread_pools</code>, and your Key/Row/Chunk cache hit ratios in <code>system_views.caches</code>!</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-4" />
+          <h3><label for="step-3-4">Step 4: Inspect disk usage, active SSTable tasks, internode networking, and exit cqlsh</label></h3>
+        </div>
+        <p>Query storage and internode communication metrics, then exit <code>cqlsh</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>SELECT keyspace_name, table_name, mebibytes
+FROM system_views.disk_usage
+LIMIT 15;
+
+SELECT * FROM system_views.sstable_tasks;
+
+SELECT address, dc, rack, active_connections, sent_messages, error_messages
+FROM system_views.internode_outbound;
+
+EXIT;</code></pre>
+        </div>
+
+        <div class="callout tip">
+          <span class="callout-title">Key Rule About Virtual Tables: Node-Local &amp; Read-Only</span>
+          Every <code>system_views.*</code> table reflects <strong>only the single node</strong> executing your query (not cluster-wide aggregates). They do not accept <code>INSERT</code>/<code>DELETE</code> (except specific writable virtual tables in <code>system_views.settings</code> where supported in newer tooling), and they never trigger disk compaction or replication traffic.
+        </div>
+
+        <div class="challenge-card" data-key="c3" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #3 &mdash; Virtual Table Scope</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">When you run <code>SELECT * FROM system_views.clients;</code> while connected to <code>cassandra1</code>, whose client connections are returned?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">All clients connected to every node across DC1 and DC2 combined.</button>
+            <button type="button" class="reason-chip" data-reason="b">Historical clients from the past 10 days stored in SSTables.</button>
+            <button type="button" class="reason-chip" data-reason="c">Only the live clients currently connected to <code>cassandra1</code> (virtual tables are local and in-memory).</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Virtual tables in system_views are strictly node-local, read directly from JVM memory, and never replicated across the cluster."></div>
+        </div>
+
+        <div class="challenge-card" data-key="c4" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #4 &mdash; Choosing the Right Virtual Table</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Application latency spikes and you suspect Cassandra's internal read/write stages are queuing up (equivalent to <code>nodetool tpstats</code>). Which virtual table should you query?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a"><code>system_views.disk_usage</code></button>
+            <button type="button" class="reason-chip" data-reason="b"><code>system_views.thread_pools</code></button>
+            <button type="button" class="reason-chip" data-reason="c"><code>system_views.clients</code></button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="system_views.thread_pools exposes active_tasks, pending_tasks, completed_tasks, and blocked_tasks for every internal stage—the CQL equivalent of nodetool tpstats."></div>
+        </div>
+
+        <!-- Ops Mastery Board -->
+        <div class="discovery-board" aria-live="polite">
+          <div class="discovery-board-head">
+            <span class="discovery-board-title">Node Ops &amp; Introspection Mastery Board</span>
+            <span class="discovery-board-sub">Unlock all 4 milestones across Activities 1&ndash;3</span>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. Drain &amp; Status</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Log Analysis</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. system_views</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. Live Diagnostics</div><span class="cl-state">Locked ?</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 4: Final Cluster Health Verification -->
+      <section class="card" id="cleanup">
+        <h2><span class="badge-num">A4</span> Activity 4: Final Cluster Health Check <span class="time-tag">~1 min</span></h2>
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-1" />
+          <h3><label for="step-4-1">Step 1: Verify all 3 nodes are UN and no pending thread-pool backlogs exist</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool status
+docker exec -it cassandra1 nodetool tpstats | head -n 15</code></pre>
+        </div>
+      </section>
+
+      <!-- 3. Ops & Virtual Tables Cheat Sheet -->
+      <section class="card" id="summary">
+        <h2><span class="badge-num">3</span> Quick Reference: Node Ops, Logs &amp; <code>system_views</code></h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Task</th>
+                <th>CLI / Log Command</th>
+                <th><code>system_views</code> Virtual Table</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Graceful Shutdown</strong></td>
+                <td><code>nodetool drain</code> &rarr; <code>docker stop</code></td>
+                <td>&mdash; (lifecycle action)</td>
+              </tr>
+              <tr>
+                <td><strong>Cluster &amp; Node Status</strong></td>
+                <td><code>nodetool status</code> / <code>nodetool info</code></td>
+                <td><code>system_views.internode_outbound</code> / <code>internode_inbound</code></td>
+              </tr>
+              <tr>
+                <td><strong>Thread Pool Queues</strong></td>
+                <td><code>nodetool tpstats</code></td>
+                <td><code>system_views.thread_pools</code></td>
+              </tr>
+              <tr>
+                <td><strong>Cache Hit Ratios</strong></td>
+                <td><code>nodetool info</code></td>
+                <td><code>system_views.caches</code></td>
+              </tr>
+              <tr>
+                <td><strong>Connected Clients</strong></td>
+                <td><code>nodetool clientstats</code></td>
+                <td><code>system_views.clients</code></td>
+              </tr>
+              <tr>
+                <td><strong>Disk Usage &amp; Compaction</strong></td>
+                <td><code>nodetool tablestats</code> / <code>compactionstats</code></td>
+                <td><code>system_views.disk_usage</code> / <code>system_views.sstable_tasks</code></td>
+              </tr>
+              <tr>
+                <td><strong>Active Configuration</strong></td>
+                <td><code>$CASSANDRA_CONF/cassandra.yaml</code></td>
+                <td><code>system_views.settings</code></td>
+              </tr>
+              <tr>
+                <td><strong>Logs &amp; Verbosity</strong></td>
+                <td><code>/var/log/cassandra/system.log</code>, <code>debug.log</code>, <code>nodetool setlogginglevel</code></td>
+                <td>&mdash; (filesystem / Logback)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Knowledge Check (5 Questions) -->
+      <section class="card" id="knowledge-check">
+        <h2><span class="badge-num">4</span> Knowledge Check</h2>
+        <p>Test your mastery of node operations, logs, and <code>system_views</code> virtual tables with these 5 questions.</p>
+
+        <form id="quiz-form">
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">1. In <code>nodetool status</code>, what does the 2-letter code <code>DN</code> mean?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q1" value="a" /> Draining / New</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="b" /> Down / Normal (the node is still a member of the ring, currently unreachable)</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="c" /> Decommissioned / Not-used</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="The first letter is Up (U) or Down (D); the second letter is Normal (N), Joining (J), Leaving (L), or Moving (M). DN means Down / Normal."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">2. What is the correct sequence for planned maintenance on a Cassandra node?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q2" value="a" /> Delete <code>/var/lib/cassandra/commitlog</code> &rarr; kill process</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="b" /> Run <code>nodetool decommission</code> &rarr; stop container</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="c" /> Run <code>nodetool drain</code> &rarr; stop Cassandra &rarr; perform maintenance &rarr; start Cassandra</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="nodetool drain flushes Memtables and cleanly shuts down Gossip/client traffic without removing the node from the ring (unlike decommission)."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">3. Which command changes the logging level of a Cassandra Java package live without restarting the node?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q3" value="a" /> <code>nodetool setlogginglevel &lt;class/package&gt; &lt;level&gt;</code></label>
+              <label class="quiz-option"><input type="radio" name="q3" value="b" /> <code>nodetool flushlogs</code></label>
+              <label class="quiz-option"><input type="radio" name="q3" value="c" /> <code>cqlsh --debug-all</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="nodetool setlogginglevel dynamically updates Logback logger levels in the running JVM; omitting the level resets it to default."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">4. Which system schema table lists all virtual tables inside <code>system_views</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> <code>system_schema.tables</code></label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> <code>system_virtual_schema.tables</code></label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> <code>system.peers_v2</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Virtual keyspaces and tables are cataloged under system_virtual_schema.keyspaces and system_virtual_schema.tables, separate from replicated user tables."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">5. Which statement accurately describes <code>system_views</code> virtual tables?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q5" value="a" /> They are replicated with <code>NetworkTopologyStrategy</code> across all data centers.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="b" /> They write SSTables to <code>/var/lib/cassandra/data/system_views</code> every 10 seconds.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="c" /> They are in-memory, node-local CQL views backed directly by live JVM metrics and internals.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Virtual tables have no on-disk SSTables and no replication—they expose live local node state directly via CQL."></div>
+          </div>
+
+          <div class="quiz-actions">
+            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
+            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
+            <span class="score-banner" id="quiz-score"></span>
+          </div>
+        </form>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 8: Node Operations, Log Analysis &amp; Virtual Tables
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // Copy-to-clipboard for code blocks
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1600);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1600);
+        }
+      });
+    });
+
+    // Step progress tracker
+    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
+    const progressBar = document.getElementById("progress-bar");
+    const progressText = document.getElementById("progress-text");
+
+    function updateProgress() {
+      const done = stepChecks.filter((cb) => cb.checked).length;
+      const total = stepChecks.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      progressBar.style.width = pct + "%";
+      progressText.textContent = `${done} / ${total} steps`;
+    }
+
+    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
+    updateProgress();
+
+    // Interactive Node Lifecycle & Live Log Ops Console
+    const opsStates = {
+      running: {
+        cls: "st-un",
+        letters: "UN",
+        title: "Up / Normal",
+        sub: "Healthy ring member",
+        subsys: [
+          ["Gossip Active", "true", "v-ok"],
+          ["Native Transport :9042", "true (listening)", "v-ok"],
+          ["Memtables", "Active (in RAM)", "v-info"],
+          ["Commit Log Replay", "Not needed", "v-ok"]
+        ],
+        takeaway: "<strong>Healthy Baseline (UN):</strong> Gossip heartbeats flow every second, port <code>9042</code> serves CQL clients, and <code>system.log</code> stays quiet at <code>INFO</code> while <code>debug.log</code> captures background flush/compaction detail.",
+        logs: [
+          { lvl: "INFO", ts: "17:40:01,112", cls: "Server.java:162", msg: "Starting listening for CQL clients on /0.0.0.0:9042 (unencrypted)..." },
+          { lvl: "INFO", ts: "17:40:01,405", cls: "CassandraDaemon.java:782", msg: "Startup complete" },
+          { lvl: "DEBUG", ts: "17:41:12,008", cls: "CompactionTask.java:244", msg: "Compacted 4 sstables to [/var/lib/cassandra/data/.../nb-2-big-Data.db] (12.4 KiB)" },
+          { lvl: "DEBUG", ts: "17:41:45,331", cls: "Memtable.java:519", msg: "Completed flushing Memtable (0.04 MiB) to SSTable nb-3-big" }
+        ]
+      },
+      drain: {
+        cls: "st-drain",
+        letters: "UN*",
+        title: "Drained (Pre-Stop)",
+        sub: "Traffic halted, Memtables flushed",
+        subsys: [
+          ["Gossip Active", "false (stopped)", "v-warn"],
+          ["Native Transport :9042", "false (stopped)", "v-warn"],
+          ["Memtables", "Flushed to SSTables!", "v-ok"],
+          ["Commit Log Replay", "0 ms on next boot!", "v-ok"]
+        ],
+        takeaway: "<strong>Graceful Drain (<code>nodetool drain</code>):</strong> Client transport &amp; Gossip stop immediately, all dirty Memtables flush cleanly to SSTables, and Commit Log segments are cleared. Now <code>docker stop</code> is 100% safe and restart is fast!",
+        logs: [
+          { lvl: "INFO", ts: "17:45:02,014", cls: "StorageService.java:1810", msg: "DRAINING: starting drain process" },
+          { lvl: "INFO", ts: "17:45:02,089", cls: "Server.java:198", msg: "Stop listening for CQL clients" },
+          { lvl: "INFO", ts: "17:45:02,211", cls: "Gossiper.java:2291", msg: "Announcing shutdown" },
+          { lvl: "DEBUG", ts: "17:45:02,490", cls: "ColumnFamilyStore.java:1142", msg: "Enqueuing flush of all dirty memtables before drain completes" },
+          { lvl: "INFO", ts: "17:45:03,104", cls: "StorageService.java:1855", msg: "DRAINED" }
+        ]
+      },
+      stopped: {
+        cls: "st-dn",
+        letters: "DN",
+        title: "Down / Normal",
+        sub: "Peer sees node offline",
+        subsys: [
+          ["Gossip Active", "offline (process stopped)", "v-err"],
+          ["Native Transport :9042", "closed", "v-err"],
+          ["Peer Action (cassandra1)", "Buffering Hints (< 3h)", "v-warn"],
+          ["Token Ownership", "Still retained in ring", "v-info"]
+        ],
+        takeaway: "<strong>Stopped Node (DN on peers):</strong> On <code>cassandra1</code>'s <code>system.log</code>, Gossip marks <code>cassandra3</code> as <code>now DOWN</code> within seconds. Other nodes keep routing DC1 traffic and buffer Hints for <code>cassandra3</code>.",
+        logs: [
+          { lvl: "INFO", ts: "17:45:14,612", cls: "Gossiper.java:1498", msg: "InetAddress /172.18.0.4:7000 is now DOWN" },
+          { lvl: "WARN", ts: "17:45:22,109", cls: "HintsDispatchExecutor.java:212", msg: "Paused hints dispatch to unreachable peer /172.18.0.4:7000" },
+          { lvl: "DEBUG", ts: "17:45:25,004", cls: "FailureDetector.java:301", msg: "Phi conviction threshold reached for /172.18.0.4:7000 (phi=9.2 > 8.0)" }
+        ]
+      },
+      starting: {
+        cls: "st-uj",
+        letters: "UN",
+        title: "Starting -> UN",
+        sub: "Fast clean boot & hint replay",
+        subsys: [
+          ["Gossip Active", "rejoining -> true", "v-info"],
+          ["Native Transport :9042", "opening after replay", "v-info"],
+          ["Commit Log Replay", "Minimal (was drained!)", "v-ok"],
+          ["Hints Delivery", "Replaying from cassandra1", "v-ok"]
+        ],
+        takeaway: "<strong>Clean Restart (<code>docker start</code>):</strong> Because we ran <code>nodetool drain</code> first, Commit Log replay finishes almost instantaneously, Gossip announces <code>now UP</code>, and <code>cassandra1</code> drains buffered hints automatically.",
+        logs: [
+          { lvl: "INFO", ts: "17:47:04,102", cls: "CommitLogReplayer.java:141", msg: "No commitlog files found; skipping replay" },
+          { lvl: "INFO", ts: "17:47:18,450", cls: "Gossiper.java:1476", msg: "InetAddress /172.18.0.4:7000 is now UP" },
+          { lvl: "INFO", ts: "17:47:20,912", cls: "HintsDispatchExecutor.java:289", msg: "Finished hinted handoff of file for /172.18.0.4:7000" },
+          { lvl: "DEBUG", ts: "17:47:21,040", cls: "Server.java:162", msg: "CQL native transport ready on 0.0.0.0:9042" }
+        ]
+      },
+      crash: {
+        cls: "st-dn",
+        letters: "DN",
+        title: "Unclean Crash",
+        sub: "Killed without drain!",
+        subsys: [
+          ["Gossip Active", "timeout via Phi (~10s)", "v-err"],
+          ["Native Transport :9042", "dropped mid-flight", "v-err"],
+          ["Memtables", "Lost from RAM!", "v-err"],
+          ["Commit Log Replay", "REQUIRED on next boot!", "v-warn"]
+        ],
+        takeaway: "<strong>Unclean Crash (SIGKILL / Power Loss):</strong> Unflushed Memtables are lost from RAM, so on restart Cassandra MUST scan and replay every dirty Commit Log segment from disk before opening port <code>9042</code> (slowing recovery).",
+        logs: [
+          { lvl: "WARN", ts: "17:50:09,881", cls: "FailureDetector.java:310", msg: "Peer /172.18.0.4:7000 stopped heartbeating abruptly (no shutdown announcement)" },
+          { lvl: "INFO", ts: "17:50:19,904", cls: "Gossiper.java:1498", msg: "InetAddress /172.18.0.4:7000 is now DOWN" },
+          { lvl: "WARN", ts: "17:51:04,210", cls: "CommitLogReplayer.java:168", msg: "Replaying 14 dirty CommitLog segments (448 MiB) after unclean shutdown..." },
+          { lvl: "DEBUG", ts: "17:51:22,775", cls: "CommitLogReplayer.java:255", msg: "Log replay complete, 184,920 replayed mutations" }
+        ]
+      }
+    };
+
+    const opsBtns = Array.from(document.querySelectorAll(".ops-btn[data-state]"));
+    const fltBtns = Array.from(document.querySelectorAll(".log-flt-btn[data-lvl]"));
+    const stBoxEl = document.getElementById("st-box");
+    const stLettersEl = document.getElementById("st-letters");
+    const stTitleEl = document.getElementById("st-title");
+    const stSubEl = document.getElementById("st-sub");
+    const subsysEl = document.getElementById("subsys-list");
+    const logStreamEl = document.getElementById("log-stream");
+    const takeawayEl = document.getElementById("ops-takeaway");
+
+    let activeOpsState = "running";
+    let activeLogLvl = "ALL";
+
+    function renderOpsConsole() {
+      const cfg = opsStates[activeOpsState];
+      stBoxEl.className = `status-code-box ${cfg.cls}`;
+      stLettersEl.textContent = cfg.letters;
+      stTitleEl.textContent = cfg.title;
+      stSubEl.textContent = cfg.sub;
+
+      subsysEl.innerHTML = cfg.subsys
+        .map(([lbl, val, cls]) => `<li><span class="subsys-lbl">${lbl}</span><span class="subsys-val ${cls}">${val}</span></li>`)
+        .join("");
+
+      const visibleLogs = cfg.logs.filter((l) => activeLogLvl === "ALL" || l.lvl === activeLogLvl);
+      if (!visibleLogs.length) {
+        logStreamEl.innerHTML = `<div class="log-line"><span class="log-ts">No ${activeLogLvl} entries in this lifecycle stage. Switch filter to ALL.</span></div>`;
+      } else {
+        logStreamEl.innerHTML = visibleLogs
+          .map((l) => `<div class="log-line"><span class="log-lvl-${l.lvl}">${l.lvl.padEnd(5, " ")}</span> <span class="log-ts">${l.ts}</span> <span class="log-cls">${l.cls}</span> - <span class="log-msg">${l.msg}</span></div>`)
+          .join("");
+      }
+
+      takeawayEl.innerHTML = cfg.takeaway;
+    }
+
+    opsBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        opsBtns.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeOpsState = btn.dataset.state;
+        renderOpsConsole();
+      });
+    });
+
+    fltBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        fltBtns.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeLogLvl = btn.dataset.lvl;
+        renderOpsConsole();
+      });
+    });
+
+    renderOpsConsole();
+
+    // Interactive system_views Symptom Mapper
+    const svMap = [
+      {
+        label: "Who is connected?",
+        table: "system_views.clients",
+        equiv: "nodetool clientstats",
+        cql: "SELECT address, port, driver_name, driver_version, ssl_enabled\nFROM system_views.clients;",
+        cols: "Shows every active CQL driver/cqlsh connection to this node, including client IP, driver version (great for finding outdated drivers!), protocol version, and TLS status."
+      },
+      {
+        label: "Are thread pools backing up?",
+        table: "system_views.thread_pools",
+        equiv: "nodetool tpstats",
+        cql: "SELECT name, active_tasks, pending_tasks, blocked_tasks\nFROM system_views.thread_pools;",
+        cols: "Watch pending_tasks and blocked_tasks on ReadStage, MutationStage, and CompactionExecutor. Rising pending/blocked counts signal CPU, disk, or GC saturation."
+      },
+      {
+        label: "Are caches hitting?",
+        table: "system_views.caches",
+        equiv: "nodetool info",
+        cql: "SELECT name, hit_ratio, request_count, size_bytes, capacity_bytes\nFROM system_views.caches;",
+        cols: "Displays live hit_ratio and memory utilization for chunks, keys, rows, and counter caches without parsing JMX or nodetool output."
+      },
+      {
+        label: "Which tables use most disk?",
+        table: "system_views.disk_usage",
+        equiv: "nodetool tablestats",
+        cql: "SELECT keyspace_name, table_name, mebibytes\nFROM system_views.disk_usage LIMIT 15;",
+        cols: "Reports live local SSTable space consumption in MiB per table on the queried node—ideal for quick capacity triage."
+      },
+      {
+        label: "Active compactions?",
+        table: "system_views.sstable_tasks",
+        equiv: "nodetool compactionstats",
+        cql: "SELECT keyspace_name, table_name, kind, progress, total, unit\nFROM system_views.sstable_tasks;",
+        cols: "Lists in-flight compaction, validation, or scrubbing jobs with live byte progress and completion totals."
+      },
+      {
+        label: "Live YAML config?",
+        table: "system_views.settings",
+        equiv: "cassandra.yaml (effective)",
+        cql: "SELECT name, value FROM system_views.settings\nWHERE name IN ('compaction_throughput', 'storage_compatibility_mode');",
+        cols: "Exposes every effective cassandra.yaml parameter currently active in memory—including defaults and live nodetool updates."
+      }
+    ];
+
+    const svPillsEl = document.getElementById("sv-pills");
+    const svrTable = document.getElementById("svr-table");
+    const svrEquiv = document.getElementById("svr-equiv");
+    const svrCql = document.getElementById("svr-cql");
+    const svrCols = document.getElementById("svr-cols");
+
+    function showSvItem(idx) {
+      const item = svMap[idx];
+      svrTable.textContent = item.table;
+      svrEquiv.textContent = `Replaces: ${item.equiv}`;
+      svrCql.textContent = item.cql;
+      svrCols.textContent = item.cols;
+      svPillsEl.querySelectorAll(".sv-pill").forEach((b, i) => b.classList.toggle("active", i === idx));
+    }
+
+    svPillsEl.innerHTML = svMap
+      .map((item, idx) => `<button type="button" class="sv-pill ${idx === 0 ? "active" : ""}" data-idx="${idx}">${item.label}</button>`)
+      .join("");
+
+    svPillsEl.querySelectorAll(".sv-pill").forEach((btn) => {
+      btn.addEventListener("click", () => showSvItem(Number(btn.dataset.idx)));
+    });
+    showSvItem(0);
+
+    // Gamified Quick Challenges + Mastery Board
+    const STORAGE_KEY = "cassandra_lab8_challenges_v1";
+    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
+    const obsProgressBar = document.getElementById("obs-progress-bar");
+    const obsProgressText = document.getElementById("obs-progress-text");
+    const xpTotalEl = document.getElementById("xp-total");
+    const streakEl = document.getElementById("streak-count");
+    const resetLabBtn = document.getElementById("reset-lab-btn");
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
+      } catch {
+        return { solved: {}, streak: 0 };
+      }
+    }
+
+    function saveState(st) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch {
+        // Ignore
+      }
+    }
+
+    const labState = loadState();
+    if (!labState.solved) labState.solved = {};
+
+    function unlockTile(key) {
+      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
+      if (!tile) return;
+      tile.classList.add("unlocked");
+      tile.querySelector(".cl-state").textContent = "Mastered";
+    }
+
+    function updateHud() {
+      const solvedCount = challengeCards.filter((c) => labState.solved[c.dataset.key]).length;
+      const total = challengeCards.length;
+      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
+      obsProgressBar.style.width = pct + "%";
+      obsProgressText.textContent = `${solvedCount} / ${total}`;
+      xpTotalEl.textContent = `${solvedCount * 10} XP`;
+      streakEl.textContent = `${labState.streak || 0}`;
+    }
+
+    challengeCards.forEach((card) => {
+      const key = card.dataset.key;
+      const expected = card.dataset.reason;
+      const chips = Array.from(card.querySelectorAll(".reason-chip"));
+      const verifyBtn = card.querySelector(".verify-btn");
+      const feedback = card.querySelector(".challenge-feedback");
+      const xpPill = card.querySelector(".xp-pill");
+      let chosen = null;
+
+      chips.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          chips.forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          chosen = btn.dataset.reason;
+        });
+      });
+
+      function markSolved() {
+        card.classList.add("solved");
+        xpPill.textContent = "Solved +10 XP";
+        verifyBtn.textContent = "Unlocked";
+        feedback.className = "challenge-feedback ok";
+        feedback.textContent = "Correct! " + feedback.dataset.explanation;
+        unlockTile(key);
+      }
+
+      if (labState.solved[key]) {
+        chosen = expected;
+        const matchChip = chips.find((b) => b.dataset.reason === expected);
+        if (matchChip) matchChip.classList.add("selected");
+        markSolved();
+      }
+
+      verifyBtn.addEventListener("click", () => {
+        if (!chosen) {
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Select an option above first, then click Verify & Unlock.";
+          return;
+        }
+        if (chosen === expected) {
+          if (!labState.solved[key]) {
+            labState.solved[key] = true;
+            labState.streak = (labState.streak || 0) + 1;
+            saveState(labState);
+          }
+          markSolved();
+          updateHud();
+        } else {
+          labState.streak = 0;
+          saveState(labState);
+          updateHud();
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Not quite — review the live console or command output and try again!";
+        }
+      });
+    });
+
+    resetLabBtn.addEventListener("click", () => {
+      if (!confirm("Reset all Lab 8 challenges and XP?")) return;
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      location.reload();
+    });
+
+    updateHud();
+
+    // Knowledge Check Quiz
+    const checkBtn = document.getElementById("check-quiz-btn");
+    const resetBtn = document.getElementById("reset-quiz-btn");
+    const scoreBanner = document.getElementById("quiz-score");
+    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
+
+    checkBtn.addEventListener("click", () => {
+      let score = 0;
+      quizItems.forEach((item) => {
+        const expected = item.dataset.answer;
+        const selected = item.querySelector("input[type='radio']:checked");
+        const feedback = item.querySelector(".quiz-feedback");
+        const explanation = feedback.dataset.explanation;
+
+        if (!selected) {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Please select an answer before checking.";
+          return;
+        }
+
+        if (selected.value === expected) {
+          score += 1;
+          feedback.className = "quiz-feedback correct";
+          feedback.textContent = "Correct! " + explanation;
+        } else {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Not quite. " + explanation;
+        }
+      });
+
+      scoreBanner.style.display = "inline-block";
+      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      document.getElementById("quiz-form").reset();
+      quizItems.forEach((item) => {
+        const feedback = item.querySelector(".quiz-feedback");
+        feedback.className = "quiz-feedback";
+        feedback.textContent = "";
+      });
+      scoreBanner.style.display = "none";
+      scoreBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>

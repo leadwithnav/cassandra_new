@@ -1,0 +1,2781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 3: Replication Strategies &amp; Write/Read Consistency Levels</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #dde4ee;
+      --text: #1e293b;
+      --text-muted: #526277;
+      --primary: #0f62fe;
+      --primary-dark: #0043ce;
+      --primary-soft: #edf4ff;
+      --teal: #0d9488;
+      --teal-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #f59e0b;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --code-header: #1e293b;
+      --success: #15803d;
+      --success-bg: #f0fdf4;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --radius: 10px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    /* Layout */
+    .page-wrapper {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      max-width: 1280px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 28px 24px 64px;
+    }
+
+    /* Sidebar TOC */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin: 0 0 12px;
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .toc-list li {
+      margin: 4px 0;
+    }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 6px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-list a:hover {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .progress-box {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--surface-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--teal));
+      transition: width 0.25s ease;
+    }
+
+    /* Main Content */
+    .content {
+      min-width: 0;
+    }
+
+    /* Hero Banner */
+    .hero {
+      background: linear-gradient(135deg, #0b2545 0%, #1d3557 52%, #0d9488 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 32px 36px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 25px rgba(11, 37, 69, 0.16);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 {
+      margin: 0 0 16px;
+      font-size: 1.92rem;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.86rem;
+    }
+
+    .pill strong {
+      font-weight: 600;
+      opacity: 0.9;
+    }
+
+    /* Sections */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 20px;
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 1.4rem;
+      color: #0f172a;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--surface-subtle);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 7px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 1.08rem;
+      color: #0f172a;
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    ul, ol {
+      margin: 0 0 16px;
+      padding-left: 22px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--surface-subtle);
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+    }
+
+    a {
+      color: var(--primary);
+    }
+
+    /* Status Badges */
+    .status-ok {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--success-bg);
+      color: var(--success);
+      border: 1px solid #bbf7d0;
+    }
+
+    .status-fail {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--error-bg);
+      color: var(--error);
+      border: 1px solid #fecaca;
+    }
+
+    /* Step Checkbox */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 24px 0 10px;
+    }
+
+    .step-header h3 {
+      margin: 0;
+    }
+
+    .step-check {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--teal);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Formula Banner */
+    .formula-box {
+      background: linear-gradient(135deg, #edf4ff 0%, #ecfdf5 100%);
+      border: 1px solid #bfdbfe;
+      border-radius: 10px;
+      padding: 18px 22px;
+      margin: 16px 0;
+      text-align: center;
+    }
+
+    .formula-eq {
+      font-family: var(--font-mono);
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: #0b2545;
+      margin-bottom: 6px;
+    }
+
+    .formula-desc {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 14px 0 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.91rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-subtle);
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    tbody tr:hover {
+      background: #f8fafc;
+    }
+
+    /* Code Blocks */
+    .code-block {
+      margin: 12px 0 18px;
+      border-radius: 9px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      background: var(--code-bg);
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: var(--code-header);
+      color: #94a3b8;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 5px;
+      padding: 3px 10px;
+      font-size: 0.76rem;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .copy-btn.copied {
+      background: #15803d;
+      border-color: #16a34a;
+      color: #ffffff;
+    }
+
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      color: var(--code-text);
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      line-height: 1.55;
+    }
+
+    pre code {
+      background: none;
+      color: inherit;
+      padding: 0;
+      border: none;
+      font-size: inherit;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin: 16px 0;
+      border-left: 4px solid;
+      font-size: 0.94rem;
+    }
+
+    .callout-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .callout.note {
+      background: var(--primary-soft);
+      border-left-color: var(--primary);
+      color: #1e3a5f;
+    }
+
+    .callout.instructor {
+      background: var(--amber-soft);
+      border-left-color: var(--amber-border);
+      color: #78350f;
+    }
+
+    .callout.warn {
+      background: #fef2f2;
+      border-left-color: #dc2626;
+      color: #7f1d1d;
+    }
+
+    /* Diagrams */
+    .diagram-box {
+      background: #fafcff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      margin: 16px 0;
+      text-align: center;
+      overflow-x: auto;
+    }
+
+    .diagram-caption {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    /* Summary Grid */
+    .takeaways {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .takeaway-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .takeaway-card strong {
+      display: block;
+      margin-bottom: 4px;
+      color: #0f172a;
+    }
+
+    /* Knowledge Check Quiz */
+    .quiz-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      background: #fcfdff;
+    }
+
+    .quiz-question {
+      font-weight: 700;
+      margin-bottom: 12px;
+      color: #0f172a;
+    }
+
+    .quiz-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .quiz-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.93rem;
+    }
+
+    .quiz-option:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .quiz-option input[type="radio"] {
+      margin-top: 3px;
+      accent-color: var(--primary);
+    }
+
+    .quiz-feedback {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 7px;
+      font-size: 0.9rem;
+    }
+
+    .quiz-feedback.correct {
+      display: block;
+      background: var(--success-bg);
+      border: 1px solid #bbf7d0;
+      color: var(--success);
+    }
+
+    .quiz-feedback.incorrect {
+      display: block;
+      background: var(--error-bg);
+      border: 1px solid #fecaca;
+      color: var(--error);
+    }
+
+    .quiz-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-secondary {
+      background: var(--surface-subtle);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: #e2e8f0;
+    }
+
+    .score-banner {
+      display: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      background: var(--teal-soft);
+      color: #0f766e;
+      border: 1px solid #99f6e4;
+    }
+
+    /* Interactive Challenge Cards */
+    .challenge-card {
+      background: linear-gradient(180deg, #fafcff 0%, #f4f7fb 100%);
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 15px 18px;
+      margin: 10px 0 24px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .challenge-card.solved {
+      border-left-color: #16a34a;
+      background: linear-gradient(180deg, #f9fefb 0%, #f0fdf4 100%);
+    }
+
+    .challenge-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .challenge-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+    }
+
+    .challenge-card.solved .challenge-badge {
+      color: var(--success);
+    }
+
+    .xp-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: #dbeafe;
+      color: #1e40af;
+    }
+
+    .challenge-card.solved .xp-pill {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .node-status-strip {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .node-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.75rem;
+      font-family: var(--font-mono);
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text-muted);
+    }
+
+    .node-dot::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .node-dot.up::before {
+      background: #16a34a;
+    }
+
+    .node-dot.down {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #991b1b;
+    }
+
+    .node-dot.down::before {
+      background: #dc2626;
+    }
+
+    .challenge-row {
+      margin-bottom: 11px;
+    }
+
+    .challenge-label {
+      display: block;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 7px;
+    }
+
+    .outcome-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .outcome-btn {
+      flex: 1 1 140px;
+      max-width: 210px;
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .outcome-btn:hover {
+      border-color: var(--primary);
+      transform: translateY(-1px);
+    }
+
+    .outcome-btn.pass.selected {
+      background: var(--success-bg);
+      border-color: #16a34a;
+      color: var(--success);
+      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
+    }
+
+    .outcome-btn.fail.selected {
+      background: var(--error-bg);
+      border-color: #dc2626;
+      color: var(--error);
+      box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+    }
+
+    .reason-chips {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+    }
+
+    .reason-chip {
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--text);
+      font-size: 0.85rem;
+      line-height: 1.4;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reason-chip:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .reason-chip.selected {
+      border-color: var(--primary);
+      background: #dbeafe;
+      color: #1e3a8a;
+      font-weight: 600;
+    }
+
+    .challenge-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .btn-sm {
+      padding: 7px 14px;
+      font-size: 0.84rem;
+      border-radius: 7px;
+    }
+
+    .optional-note {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .optional-note summary {
+      cursor: pointer;
+      color: var(--primary);
+      font-weight: 600;
+      user-select: none;
+    }
+
+    .optional-note textarea {
+      width: 100%;
+      margin-top: 8px;
+      font-family: var(--font-sans);
+      font-size: 0.86rem;
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      resize: vertical;
+      min-height: 50px;
+    }
+
+    .challenge-feedback {
+      display: none;
+      margin-top: 11px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+
+    .challenge-feedback.correct {
+      display: block;
+      background: var(--success-bg);
+      border: 1px solid #bbf7d0;
+      color: var(--success);
+    }
+
+    .challenge-feedback.warn {
+      display: block;
+      background: var(--amber-soft);
+      border: 1px solid #fcd34d;
+      color: #92400e;
+    }
+
+    .challenge-feedback.incorrect {
+      display: block;
+      background: var(--error-bg);
+      border: 1px solid #fecaca;
+      color: var(--error);
+    }
+
+    /* Live Discovered Consistency Board */
+    .discovery-board {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 11px;
+      padding: 18px 20px;
+      margin: 22px 0 10px;
+    }
+
+    .discovery-board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .discovery-board-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .discovery-board-sub {
+      font-size: 0.78rem;
+      color: #94a3b8;
+    }
+
+    .discovery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+      gap: 9px;
+    }
+
+    .disc-tile {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 10px;
+      text-align: center;
+      transition: all 0.25s ease;
+    }
+
+    .disc-tile .cl-name {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 5px;
+    }
+
+    .disc-tile .cl-state {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #334155;
+      color: #94a3b8;
+    }
+
+    .disc-tile.unlocked-pass {
+      background: rgba(22, 163, 74, 0.16);
+      border-color: #22c55e;
+    }
+
+    .disc-tile.unlocked-pass .cl-name {
+      color: #ffffff;
+    }
+
+    .disc-tile.unlocked-pass .cl-state {
+      background: #16a34a;
+      color: #ffffff;
+    }
+
+    .disc-tile.unlocked-fail {
+      background: rgba(220, 38, 38, 0.16);
+      border-color: #ef4444;
+    }
+
+    .disc-tile.unlocked-fail .cl-name {
+      color: #ffffff;
+    }
+
+    .disc-tile.unlocked-fail .cl-state {
+      background: #dc2626;
+      color: #ffffff;
+    }
+
+    /* Interactive R + W > N Simulator */
+    .rw-simulator {
+      background: linear-gradient(135deg, #edf4ff 0%, #ecfdf5 100%);
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 20px 22px;
+      margin: 18px 0;
+    }
+
+    .rw-sim-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: #0b2545;
+      margin: 0 0 4px;
+    }
+
+    .rw-sim-sub {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin: 0 0 14px;
+    }
+
+    .rw-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .rw-group {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+
+    .rw-group-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .rw-btn-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .rw-btn {
+      flex: 1;
+      padding: 7px 8px;
+      border-radius: 6px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .rw-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .rw-result-panel {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 14px 16px;
+    }
+
+    .rw-nodes {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .rw-node {
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      font-size: 0.8rem;
+      font-family: var(--font-mono);
+      text-align: center;
+      min-width: 105px;
+    }
+
+    .rw-node .rw-tag {
+      display: block;
+      font-size: 0.7rem;
+      font-family: var(--font-sans);
+      font-weight: 700;
+      margin-top: 2px;
+      color: var(--text-muted);
+    }
+
+    .rw-node.write-only {
+      border-color: #0f62fe;
+      background: #edf4ff;
+    }
+
+    .rw-node.read-only {
+      border-color: #7c3aed;
+      background: #f5f3ff;
+    }
+
+    .rw-node.overlap {
+      border-color: #16a34a;
+      background: #f0fdf4;
+      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.18);
+    }
+
+    .rw-verdict {
+      text-align: right;
+    }
+
+    .rw-eq-live {
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .rw-verdict-pill {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .rw-verdict-pill.strong {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .rw-verdict-pill.eventual {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    /* Sidebar HUD */
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .hud-stat {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .hud-stat .num {
+      display: block;
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .hud-stat .lbl {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .sidebar-actions {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sidebar-actions .btn {
+      width: 100%;
+      font-size: 0.82rem;
+      padding: 8px 10px;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 24px;
+    }
+
+    /* Responsive */
+    @media (max-width: 920px) {
+      .page-wrapper {
+        grid-template-columns: 1fr;
+        padding: 16px 14px 48px;
+      }
+
+      .sidebar {
+        position: static;
+      }
+
+      .hero {
+        padding: 24px 22px;
+      }
+
+      section.card {
+        padding: 22px 18px;
+      }
+    }
+
+    /* Print */
+    @media print {
+      body {
+        background: #ffffff;
+      }
+
+      .sidebar, .copy-btn, .quiz-actions, .reflection-actions {
+        display: none !important;
+      }
+
+      .page-wrapper {
+        display: block;
+        padding: 0;
+      }
+
+      section.card {
+        box-shadow: none;
+        break-inside: avoid;
+      }
+
+      .quiz-feedback {
+        display: block !important;
+        background: #f8fafc !important;
+        color: #1e293b !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" aria-label="Lab navigation">
+      <p class="sidebar-title">Lab Contents</p>
+      <ul class="toc-list">
+        <li><a href="#objectives">1. Learning Objectives</a></li>
+        <li><a href="#setup">2. Cluster Setup</a></li>
+        <li><a href="#activity-1">Activity 1: SimpleStrategy</a></li>
+        <li><a href="#activity-2">Activity 2: NetworkTopologyStrategy</a></li>
+        <li><a href="#activity-3">Activity 3: Write Consistency Levels</a></li>
+        <li><a href="#activity-4">Activity 4: Read Consistency Levels</a></li>
+        <li><a href="#cleanup">Activity 5: Cleanup</a></li>
+        <li><a href="#summary">3. Summary &amp; Takeaways</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+      </ul>
+
+      <div class="progress-box">
+        <div class="progress-label">
+          <span>Lab Progress</span>
+          <span id="progress-text">0 / 21 steps</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <div class="progress-label" style="margin-top: 12px;">
+          <span>Challenges Solved</span>
+          <span id="obs-progress-text">0 / 13</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="obs-progress-bar"></div>
+        </div>
+
+        <div class="hud-grid">
+          <div class="hud-stat">
+            <span class="num" id="xp-total">0 XP</span>
+            <span class="lbl">Lab Score</span>
+          </div>
+          <div class="hud-stat">
+            <span class="num" id="streak-count">0</span>
+            <span class="lbl">Streak</span>
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-secondary" id="clear-notes-btn">Reset Challenges</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Lab Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
+        <h1>Lab 3: Replication Strategies &amp; Write / Read Consistency Levels</h1>
+        <div class="meta-pills">
+          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 2-DC / 3-Node Cluster</span>
+          <span class="pill"><strong>Duration:</strong> 35 minutes</span>
+          <span class="pill"><strong>Difficulty:</strong> Intermediate</span>
+        </div>
+      </header>
+
+      <!-- 1. Learning Objectives -->
+      <section class="card" id="objectives">
+        <h2><span class="badge-num">1</span> Learning Objectives</h2>
+        <p>By the end of this lab, participants will be able to:</p>
+        <ul>
+          <li>Configure and evaluate <strong><code>SimpleStrategy</code></strong> and recognize why it is unsuitable for multi-DC or production deployments.</li>
+          <li>Configure <strong><code>NetworkTopologyStrategy</code></strong> across <code>DC1</code> and <code>DC2</code> and verify rack-aware and DC-aware replica placement.</li>
+          <li>Test and compare Cassandra <strong>Write Consistency Levels</strong> (<code>ANY</code>, <code>ONE</code>, <code>LOCAL_ONE</code>, <code>QUORUM</code>, <code>LOCAL_QUORUM</code>, <code>EACH_QUORUM</code>, <code>ALL</code>) during normal operations and node outages.</li>
+          <li>Test and compare Cassandra <strong>Read Consistency Levels</strong> (<code>ONE</code>, <code>LOCAL_ONE</code>, <code>QUORUM</code>, <code>LOCAL_QUORUM</code>, <code>ALL</code>), inspect read tracing, and apply the strong consistency formula (<code>R + W &gt; N</code>).</li>
+        </ul>
+      </section>
+
+      <!-- 2. Cluster Setup -->
+      <section class="card" id="setup">
+        <h2><span class="badge-num">2</span> Lab Cluster Topology &amp; Prerequisites</h2>
+        <p>
+          This lab uses your three-node Apache Cassandra 5.0 cluster across two datacenters and two racks:
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Container</th>
+                <th>Datacenter</th>
+                <th>Rack</th>
+                <th>Role in Lab 3</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>cassandra1</code></td>
+                <td><code>DC1</code></td>
+                <td><code>Rack1</code></td>
+                <td>Coordinator &amp; local replica in <code>DC1</code></td>
+              </tr>
+              <tr>
+                <td><code>cassandra2</code></td>
+                <td><code>DC1</code></td>
+                <td><code>Rack2</code></td>
+                <td>Second rack replica in <code>DC1</code></td>
+              </tr>
+              <tr>
+                <td><code>cassandra3</code></td>
+                <td><code>DC2</code></td>
+                <td><code>Rack1</code></td>
+                <td>Remote datacenter replica in <code>DC2</code> (used for outage tests)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Verify all three containers are running and healthy (<code>UN</code>) before starting:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker compose -f cluster/docker-compose.yaml up -d
+docker exec -it cassandra1 nodetool status</code></pre>
+        </div>
+      </section>
+
+      <!-- Activity 1: SimpleStrategy -->
+      <section class="card" id="activity-1">
+        <h2><span class="badge-num">A1</span> Activity 1: Replication with SimpleStrategy</h2>
+        <p>
+          <strong><code>SimpleStrategy</code></strong> is the simplest replication strategy in Cassandra. It places the first replica on the node
+          that owns the partition's token and then walks <strong>clockwise around the ring</strong> to place remaining replicas &mdash;
+          completely ignoring datacenter and rack topology.
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-1" />
+          <h3><label for="step-1-1">Step 1: Create a SimpleStrategy keyspace and insert sample rows</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+
+        <p>Create <code>lab3_simple</code> with <code>replication_factor: 2</code> and insert three products:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CREATE KEYSPACE IF NOT EXISTS lab3_simple
+WITH replication = {
+  'class': 'SimpleStrategy',
+  'replication_factor': 2
+};
+
+CREATE TABLE IF NOT EXISTS lab3_simple.products (
+  product_id text PRIMARY KEY,
+  name text,
+  price decimal
+);
+
+INSERT INTO lab3_simple.products (product_id, name, price) VALUES ('p1', 'Keyboard', 79.99);
+INSERT INTO lab3_simple.products (product_id, name, price) VALUES ('p2', 'Monitor', 249.50);
+INSERT INTO lab3_simple.products (product_id, name, price) VALUES ('p3', 'Headset', 119.00);
+
+DESCRIBE KEYSPACE lab3_simple;
+EXIT;</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-2" />
+          <h3><label for="step-1-2">Step 2: Inspect token ownership and replica placement</label></h3>
+        </div>
+        <p>Run <code>nodetool status</code> and <code>nodetool getendpoints</code> to see where <code>SimpleStrategy</code> placed each partition:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool status lab3_simple
+docker exec -it cassandra1 nodetool getendpoints lab3_simple products p1
+docker exec -it cassandra1 nodetool getendpoints lab3_simple products p2
+docker exec -it cassandra1 nodetool getendpoints lab3_simple products p3</code></pre>
+        </div>
+
+        <p>What to observe:</p>
+        <ul>
+          <li>In <code>nodetool status lab3_simple</code>, each of the 3 nodes owns roughly <strong>~66.7%</strong> of the data across the global ring, regardless of whether it is in <code>DC1</code> or <code>DC2</code>.</li>
+          <li>In <code>nodetool getendpoints</code>, some keys have both replicas in <code>DC1</code> (leaving <code>DC2</code> with 0 copies), while others are split across <code>DC1</code> and <code>DC2</code>.</li>
+        </ul>
+
+        <div class="callout warn">
+          <span class="callout-title">Limitation of SimpleStrategy</span>
+          Because <code>SimpleStrategy</code> is blind to racks and datacenters, you cannot guarantee that a datacenter holds a complete copy of your data or that replicas live on separate racks. Use <code>SimpleStrategy</code> only for quick single-DC sandbox demos &mdash; <strong>never in production</strong>.
+        </div>
+      </section>
+
+      <!-- Activity 2: NetworkTopologyStrategy -->
+      <section class="card" id="activity-2">
+        <h2><span class="badge-num">A2</span> Activity 2: Replication with NetworkTopologyStrategy</h2>
+        <p>
+          <strong><code>NetworkTopologyStrategy</code></strong> is the production standard for both single-DC and multi-DC clusters.
+          You specify an explicit replication factor <strong>for each datacenter</strong>, and Cassandra uses your Snitch
+          (<code>GossipingPropertyFileSnitch</code>) to place replicas in <strong>distinct racks</strong> within each datacenter whenever possible.
+        </p>
+
+        <div class="diagram-box">
+          <svg viewBox="0 0 760 245" width="100%" style="max-width: 740px; height: auto;" role="img" aria-label="Comparison between SimpleStrategy and NetworkTopologyStrategy replica placement">
+            <!-- Left: SimpleStrategy -->
+            <rect x="16" y="14" width="340" height="218" rx="10" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.6" />
+            <text x="186" y="38" text-anchor="middle" fill="#991b1b" font-size="13" font-weight="700">SimpleStrategy (RF = 2)</text>
+            <text x="186" y="55" text-anchor="middle" fill="#7f1d1d" font-size="11">Ignores DC &amp; Rack boundaries</text>
+
+            <rect x="34" y="72" width="144" height="106" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="106" y="92" text-anchor="middle" fill="#334155" font-size="11.5" font-weight="700">DC1</text>
+            <text x="106" y="114" text-anchor="middle" fill="#0f172a" font-size="11">cassandra1 (Rack1)</text>
+            <text x="106" y="133" text-anchor="middle" fill="#0f172a" font-size="11">cassandra2 (Rack2)</text>
+            <rect x="52" y="146" width="108" height="22" rx="4" fill="#fee2e2" />
+            <text x="106" y="161" text-anchor="middle" fill="#991b1b" font-size="10.5" font-weight="700">Unpredictable split</text>
+
+            <rect x="194" y="72" width="144" height="106" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="266" y="92" text-anchor="middle" fill="#334155" font-size="11.5" font-weight="700">DC2</text>
+            <text x="266" y="118" text-anchor="middle" fill="#0f172a" font-size="11">cassandra3 (Rack1)</text>
+            <rect x="212" y="146" width="108" height="22" rx="4" fill="#fee2e2" />
+            <text x="266" y="161" text-anchor="middle" fill="#991b1b" font-size="10.5" font-weight="700">May get 0 copies!</text>
+
+            <text x="186" y="210" text-anchor="middle" fill="#7f1d1d" font-size="11">Walks ring clockwise without topology checks</text>
+
+            <!-- Right: NetworkTopologyStrategy -->
+            <rect x="384" y="14" width="360" height="218" rx="10" fill="#ecfdf5" stroke="#5eead4" stroke-width="1.6" />
+            <text x="564" y="38" text-anchor="middle" fill="#115e59" font-size="13" font-weight="700">NetworkTopologyStrategy (DC1: 2, DC2: 1)</text>
+            <text x="564" y="55" text-anchor="middle" fill="#0f766e" font-size="11">Explicit per-DC RF + Rack-Aware Placement</text>
+
+            <rect x="402" y="72" width="164" height="106" rx="8" fill="#ffffff" stroke="#0f62fe" stroke-width="1.6" />
+            <text x="484" y="92" text-anchor="middle" fill="#1e3a8a" font-size="11.5" font-weight="700">DC1 (RF = 2)</text>
+            <text x="484" y="114" text-anchor="middle" fill="#0f172a" font-size="11">cassandra1 (Rack1) &check;</text>
+            <text x="484" y="133" text-anchor="middle" fill="#0f172a" font-size="11">cassandra2 (Rack2) &check;</text>
+            <rect x="418" y="146" width="132" height="22" rx="4" fill="#dbeafe" />
+            <text x="484" y="161" text-anchor="middle" fill="#1e40af" font-size="10.5" font-weight="700">100% copy across racks</text>
+
+            <rect x="580" y="72" width="146" height="106" rx="8" fill="#ffffff" stroke="#0d9488" stroke-width="1.6" />
+            <text x="653" y="92" text-anchor="middle" fill="#115e59" font-size="11.5" font-weight="700">DC2 (RF = 1)</text>
+            <text x="653" y="118" text-anchor="middle" fill="#0f172a" font-size="11">cassandra3 (Rack1) &check;</text>
+            <rect x="596" y="146" width="114" height="22" rx="4" fill="#ccfbf1" />
+            <text x="653" y="161" text-anchor="middle" fill="#115e59" font-size="10.5" font-weight="700">100% local copy</text>
+
+            <text x="564" y="210" text-anchor="middle" fill="#115e59" font-size="11">Every partition guaranteed 2 copies in DC1 + 1 in DC2</text>
+          </svg>
+          <div class="diagram-caption">SimpleStrategy vs. NetworkTopologyStrategy on our 2-datacenter, 3-node cluster</div>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-1" />
+          <h3><label for="step-2-1">Step 1: Create a NetworkTopologyStrategy keyspace and insert rows in DC1</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code> (<code>DC1</code>):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+
+        <p>Create <code>lab3_network</code> with <code>DC1: 2</code> and <code>DC2: 1</code> (total replication factor <code>N = 3</code>) and insert initial rows:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CREATE KEYSPACE IF NOT EXISTS lab3_network
+WITH replication = {
+  'class': 'NetworkTopologyStrategy',
+  'DC1': 2,
+  'DC2': 1
+};
+
+CREATE TABLE IF NOT EXISTS lab3_network.orders (
+  order_id text PRIMARY KEY,
+  customer text,
+  status text
+);
+
+INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('ord-101', 'Alice', 'CONFIRMED');
+INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('ord-102', 'Bob', 'SHIPPED');
+INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('ord-103', 'Charlie', 'DELIVERED');
+
+DESCRIBE KEYSPACE lab3_network;
+EXIT;</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-2" />
+          <h3><label for="step-2-2">Step 2: Verify DC-aware and rack-aware placement</label></h3>
+        </div>
+        <p>Inspect effective ownership and exact replica endpoints for <code>lab3_network</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool status lab3_network
+docker exec -it cassandra1 nodetool getendpoints lab3_network orders ord-101
+docker exec -it cassandra1 nodetool getendpoints lab3_network orders ord-102</code></pre>
+        </div>
+
+        <p>Expected ownership (illustrative):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>output</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>Datacenter: DC1
+===============
+--  Address      Load       Tokens  Owns (effective)  Host ID                               Rack
+UN  172.20.0.2   ...        16      100.0%            xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx  Rack1
+UN  172.20.0.3   ...        16      100.0%            yyyyyyyy-yyyy-yyyy-yyyy-yyyyyyyyyyyy  Rack2
+
+Datacenter: DC2
+===============
+--  Address      Load       Tokens  Owns (effective)  Host ID                               Rack
+UN  172.20.0.4   ...        16      100.0%            zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz  Rack1</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-3" />
+          <h3><label for="step-2-3">Step 3: Verify automatic cross-DC replication from DC2</label></h3>
+        </div>
+        <p>Query the table from <code>cassandra3</code> (in <code>DC2</code>) to confirm the writes made in <code>DC1</code> replicated automatically:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra3 cqlsh -e "SELECT * FROM lab3_network.orders;"</code></pre>
+        </div>
+      </section>
+
+      <!-- Activity 3: Write Consistency Levels -->
+      <section class="card" id="activity-3">
+        <h2><span class="badge-num">A3</span> Activity 3: Write Consistency Levels</h2>
+        <p>
+          A <strong>Write Consistency Level (CL)</strong> defines how many replica nodes must acknowledge a write mutation
+          before the coordinator returns success to the client. Regardless of the chosen write CL, the coordinator always sends the write
+          to <strong>all</strong> replicas in the background; the CL only controls how many acknowledgments the client waits for.
+        </p>
+
+        <div class="diagram-box">
+          <svg viewBox="0 0 740 185" width="100%" style="max-width: 720px; height: auto;" role="img" aria-label="Write consistency level flow from client to coordinator to DC1 and DC2 replicas">
+            <defs>
+              <marker id="w-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f62fe" />
+              </marker>
+              <marker id="w-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488" />
+              </marker>
+            </defs>
+
+            <!-- Client -->
+            <rect x="16" y="64" width="128" height="56" rx="8" fill="#0b2545" />
+            <text x="80" y="88" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">Client Write</text>
+            <text x="80" y="106" text-anchor="middle" fill="#cbd5e1" font-size="10.5">CL = LOCAL_QUORUM</text>
+
+            <!-- Coordinator -->
+            <rect x="194" y="56" width="166" height="72" rx="9" fill="#edf4ff" stroke="#0f62fe" stroke-width="2" />
+            <text x="277" y="80" text-anchor="middle" fill="#1e3a8a" font-size="12.5" font-weight="700">Coordinator</text>
+            <text x="277" y="98" text-anchor="middle" fill="#0f172a" font-size="11">cassandra1 (DC1/Rack1)</text>
+            <text x="277" y="115" text-anchor="middle" fill="#0f62fe" font-size="10.5">Waits for required ACKs</text>
+
+            <!-- Replicas -->
+            <rect x="440" y="14" width="280" height="44" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" />
+            <text x="580" y="34" text-anchor="middle" fill="#14532d" font-size="11.5" font-weight="700">Replica 1: cassandra1 (DC1/Rack1) &rarr; ACK</text>
+            <text x="580" y="49" text-anchor="middle" fill="#15803d" font-size="10">Local write to CommitLog + Memtable</text>
+
+            <rect x="440" y="70" width="280" height="44" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" />
+            <text x="580" y="90" text-anchor="middle" fill="#14532d" font-size="11.5" font-weight="700">Replica 2: cassandra2 (DC1/Rack2) &rarr; ACK</text>
+            <text x="580" y="105" text-anchor="middle" fill="#15803d" font-size="10">LOCAL_QUORUM (2/2 in DC1) satisfied!</text>
+
+            <rect x="440" y="126" width="280" height="44" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.6" />
+            <text x="580" y="146" text-anchor="middle" fill="#78350f" font-size="11.5" font-weight="700">Replica 3: cassandra3 (DC2/Rack1)</text>
+            <text x="580" y="161" text-anchor="middle" fill="#b45309" font-size="10">Async forward (or Hint stored if DC2 is down)</text>
+
+            <!-- Lines -->
+            <line x1="144" y1="92" x2="190" y2="92" stroke="#0f62fe" stroke-width="2" marker-end="url(#w-blue)" />
+            <line x1="360" y1="74" x2="436" y2="38" stroke="#0f62fe" stroke-width="2" marker-end="url(#w-blue)" />
+            <line x1="360" y1="92" x2="436" y2="92" stroke="#0f62fe" stroke-width="2" marker-end="url(#w-blue)" />
+            <line x1="360" y1="110" x2="436" y2="146" stroke="#0d9488" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#w-teal)" />
+          </svg>
+          <div class="diagram-caption">How a coordinator enforces a Write Consistency Level across local and remote replicas</div>
+        </div>
+
+        <div class="callout note">
+          <span class="callout-title">How to Play &mdash; Predict, Run, Unlock!</span>
+          Stop <code>cassandra3</code> (<code>DC2</code>), then test each write consistency level below. For each step, click whether it will <strong>PASS</strong> or <strong>FAIL</strong> and pick the matching reason chip (takes 2 clicks!) to earn <strong>+10 XP</strong> and unlock your live <strong>Write Consistency Board</strong> at the end of Activity 3.
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-1" />
+          <h3><label for="step-3-1">Step 1: Stop cassandra3 (DC2) to simulate an outage and open cqlsh</label></h3>
+        </div>
+        <p>Stop <code>cassandra3</code>, wait 15&ndash;20 seconds until <code>nodetool status</code> reports it as <code>DN</code>, then open <code>cqlsh</code> on <code>cassandra1</code> (<code>DC1</code>):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker stop cassandra3
+docker exec -it cassandra1 nodetool status
+docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+
+        <!-- Step 2: Write ANY -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-2" />
+          <h3><label for="step-3-2">Step 2: Test Write with CONSISTENCY ANY</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY ANY;
+INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-any', 'User1', 'CL_ANY');</code></pre>
+        </div>
+        <div class="challenge-card" data-key="w-any" data-expected="pass" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Write ANY <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this write?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why:</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Needs only 1 replica ACK (or even a coordinator hint); 2 nodes are UP.</button>
+              <button type="button" class="reason-chip" data-reason="b">Requires at least 1 replica in every datacenter.</button>
+              <button type="button" class="reason-chip" data-reason="c">Writes skip DC1 whenever DC2 is unavailable.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="CONSISTENCY ANY (write-only) provides maximum availability: it succeeds if even a single replica ACKs or if the coordinator writes a hint on disk. Both DC1 replicas are UP and a hint is saved for cassandra3."></div>
+        </div>
+
+        <!-- Step 3: Write ONE -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-3" />
+          <h3><label for="step-3-3">Step 3: Test Write with CONSISTENCY ONE</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY ONE;
+INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-one', 'User2', 'CL_ONE');</code></pre>
+        </div>
+        <div class="challenge-card" data-key="w-one" data-expected="pass" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Write ONE <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this write?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why:</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Failed because DC2 only has 1 node and it is stopped.</button>
+              <button type="button" class="reason-chip" data-reason="b">Needs just 1 live replica ACK anywhere in the cluster; 2 replicas are UP.</button>
+              <button type="button" class="reason-chip" data-reason="c">Succeeded only because cassandra1 is the seed node.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="CONSISTENCY ONE requires only 1 live replica acknowledgment anywhere in the cluster (unlike ANY, a hint alone is not enough). With 2 replicas UP in DC1, ONE succeeds immediately."></div>
+        </div>
+
+        <!-- Step 4: Write LOCAL_ONE -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-4" />
+          <h3><label for="step-3-4">Step 4: Test Write with CONSISTENCY LOCAL_ONE</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY LOCAL_ONE;
+INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-lone', 'User3', 'CL_LOCAL_ONE');</code></pre>
+        </div>
+        <div class="challenge-card" data-key="w-lone" data-expected="pass" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Write LOCAL_ONE <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this write?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why:</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Failed because LOCAL_ONE checks 1 node per datacenter.</button>
+              <button type="button" class="reason-chip" data-reason="b">Succeeded because cassandra1 temporarily moved cassandra3 into DC1.</button>
+              <button type="button" class="reason-chip" data-reason="c">Needs 1 replica ACK inside the coordinator's local DC (DC1); 2 DC1 nodes are UP.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="LOCAL_ONE only waits for 1 replica in the coordinator's local datacenter (DC1), avoiding remote WAN round-trips and isolating DC1 writes from the DC2 outage."></div>
+        </div>
+
+        <!-- Step 5: Write QUORUM -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-5" />
+          <h3><label for="step-3-5">Step 5: Test Write with CONSISTENCY QUORUM</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY QUORUM;
+INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-quorum', 'User4', 'CL_QUORUM');</code></pre>
+        </div>
+        <div class="challenge-card" data-key="w-quorum" data-expected="pass" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Write QUORUM <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this write?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why (total RF = 3):</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Global QUORUM = &lfloor;3/2&rfloor; + 1 = 2 replicas; 2 replicas are UP in DC1.</button>
+              <button type="button" class="reason-chip" data-reason="b">Global QUORUM requires all 3 nodes to be online.</button>
+              <button type="button" class="reason-chip" data-reason="c">QUORUM ignores RF and always needs just 1 node.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="With total N = 3 (DC1: 2 + DC2: 1), global QUORUM requires floor(3/2) + 1 = 2 replicas across the cluster. Because cassandra1 and cassandra2 are both UP (2 >= 2), QUORUM succeeds."></div>
+        </div>
+
+        <!-- Step 6: Write LOCAL_QUORUM -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-6" />
+          <h3><label for="step-3-6">Step 6: Test Write with CONSISTENCY LOCAL_QUORUM</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY LOCAL_QUORUM;
+INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-lquorum', 'User5', 'CL_LOCAL_QUORUM');</code></pre>
+        </div>
+        <div class="challenge-card" data-key="w-lquorum" data-expected="pass" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Write LOCAL_QUORUM <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this write?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why (DC1 RF = 2):</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Failed because DC2 cannot form a local quorum.</button>
+              <button type="button" class="reason-chip" data-reason="b">Needs &lfloor;2/2&rfloor; + 1 = 2 replicas in DC1 only; both DC1 nodes are UP (+ hint for DC2).</button>
+              <button type="button" class="reason-chip" data-reason="c">Needs only 1 replica in DC1.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="LOCAL_QUORUM only enforces a majority inside the coordinator's local datacenter (floor(2/2) + 1 = 2 in DC1). Both DC1 nodes ACK and cassandra1 stores a hint for cassandra3."></div>
+        </div>
+
+        <!-- Step 7: Write EACH_QUORUM -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-7" />
+          <h3><label for="step-3-7">Step 7: Test Write with CONSISTENCY EACH_QUORUM</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY EACH_QUORUM;
+INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-equorum', 'User6', 'CL_EACH_QUORUM');</code></pre>
+        </div>
+        <div class="challenge-card" data-key="w-equorum" data-expected="fail" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Write EACH_QUORUM <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this write?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why:</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Passed because DC1 satisfied its quorum.</button>
+              <button type="button" class="reason-chip" data-reason="b">Failed because EACH_QUORUM is read-only.</button>
+              <button type="button" class="reason-chip" data-reason="c">Failed (Unavailable): needs quorum in EVERY DC (DC1=2 AND DC2=1), but DC2 has 0 UP.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="EACH_QUORUM (write-only) requires a quorum inside every datacenter: 2 in DC1 AND 1 in DC2. With cassandra3 down, DC2 has 0/1 replicas available so Cassandra rejects the write with Unavailable."></div>
+        </div>
+
+        <!-- Step 8: Write ALL -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-8" />
+          <h3><label for="step-3-8">Step 8: Test Write with CONSISTENCY ALL and exit cqlsh</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY ALL;
+INSERT INTO lab3_network.orders (order_id, customer, status) VALUES ('w-all', 'User7', 'CL_ALL');
+
+EXIT;</code></pre>
+        </div>
+        <div class="challenge-card" data-key="w-all" data-expected="fail" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Write ALL <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this write?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why:</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Failed (Unavailable): needs all N = 3 replicas to ACK, but only 2 are UP.</button>
+              <button type="button" class="reason-chip" data-reason="b">Passed because Hinted Handoff counts as the 3rd ACK for ALL.</button>
+              <button type="button" class="reason-chip" data-reason="c">Failed because ALL only works with SimpleStrategy.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="CONSISTENCY ALL demands ACKs from all N = 3 replicas across DC1 and DC2. Hints do not satisfy ALL, giving it maximum consistency but zero fault tolerance."></div>
+        </div>
+
+        <!-- Live Auto-Unlocking Write Consistency Board -->
+        <div class="discovery-board" aria-live="polite">
+          <div class="discovery-board-head">
+            <span class="discovery-board-title">Your Discovered Write Consistency Board (DC2 Outage: 2/3 Nodes UP)</span>
+            <span class="discovery-board-sub">Solve Steps 2&ndash;8 above to unlock every tile</span>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-tile" data-tile="w-any"><div class="cl-name">ANY</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="w-one"><div class="cl-name">ONE</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="w-lone"><div class="cl-name">LOCAL_ONE</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="w-quorum"><div class="cl-name">QUORUM</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="w-lquorum"><div class="cl-name">LOCAL_QUORUM</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="w-equorum"><div class="cl-name">EACH_QUORUM</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="w-all"><div class="cl-name">ALL</div><span class="cl-state">Locked ?</span></div>
+          </div>
+        </div>
+
+        <div class="callout note">
+          <span class="callout-title">Leave cassandra3 stopped for Activity 4 Steps 1&ndash;5</span>
+          Keep <code>cassandra3</code> stopped as you begin Activity 4 so you can unlock your <strong>Read Consistency Board</strong> under the same outage condition.
+        </div>
+      </section>
+
+      <!-- Activity 4: Read Consistency Levels -->
+      <section class="card" id="activity-4">
+        <h2><span class="badge-num">A4</span> Activity 4: Read Consistency Levels &amp; Tunable Consistency</h2>
+        <p>
+          A <strong>Read Consistency Level</strong> specifies how many replicas must respond before the coordinator returns the latest data to the client.
+          To save bandwidth, the coordinator sends a <strong>direct data request</strong> to the fastest replica (selected by <code>DynamicEndpointSnitch</code>)
+          and lightweight <strong>digest (hash) requests</strong> to the remaining replicas needed to satisfy the read CL.
+          If digests mismatch, the coordinator fetches full data from all queried replicas, merges using Last-Write-Wins timestamps, and triggers a synchronous <strong>Read Repair</strong>.
+        </p>
+
+        <!-- Interactive R + W > N Simulator -->
+        <div class="rw-simulator" id="rw-simulator">
+          <p class="rw-sim-title">Interactive Playground: Tunable Consistency (<code>R + W &gt; N</code>, where <code>N = 3</code>)</p>
+          <p class="rw-sim-sub">Click any Write CL and Read CL below to see whether the replica sets are guaranteed to overlap for Strong Consistency.</p>
+          <div class="rw-controls">
+            <div class="rw-group">
+              <div class="rw-group-label">Write Consistency (W)</div>
+              <div class="rw-btn-row" data-axis="w">
+                <button type="button" class="rw-btn" data-val="1">ONE (1)</button>
+                <button type="button" class="rw-btn active" data-val="2">QUORUM (2)</button>
+                <button type="button" class="rw-btn" data-val="3">ALL (3)</button>
+              </div>
+            </div>
+            <div class="rw-group">
+              <div class="rw-group-label">Read Consistency (R)</div>
+              <div class="rw-btn-row" data-axis="r">
+                <button type="button" class="rw-btn" data-val="1">ONE (1)</button>
+                <button type="button" class="rw-btn active" data-val="2">QUORUM (2)</button>
+                <button type="button" class="rw-btn" data-val="3">ALL (3)</button>
+              </div>
+            </div>
+          </div>
+          <div class="rw-result-panel">
+            <div class="rw-nodes" id="rw-nodes">
+              <div class="rw-node write-only">cassandra1<span class="rw-tag">Write</span></div>
+              <div class="rw-node overlap">cassandra2<span class="rw-tag">Write + Read (Overlap!)</span></div>
+              <div class="rw-node read-only">cassandra3<span class="rw-tag">Read</span></div>
+            </div>
+            <div class="rw-verdict">
+              <div class="rw-eq-live" id="rw-eq-live">W(2) + R(2) = 4 &gt; N(3)</div>
+              <span class="rw-verdict-pill strong" id="rw-verdict-pill">STRONG CONSISTENCY</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout note">
+          <span class="callout-title">Note &mdash; Write-Only Consistency Levels</span>
+          <code>ANY</code> and <code>EACH_QUORUM</code> are <strong>write-only</strong> consistency levels and cannot be used for <code>SELECT</code> reads in Cassandra.
+        </div>
+
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code> (<code>DC1</code>) while <code>cassandra3</code> (<code>DC2</code>) is still stopped:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+
+        <!-- Step 1: Read ONE -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-1" />
+          <h3><label for="step-4-1">Step 1: Test Read with CONSISTENCY ONE</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY ONE;
+SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';</code></pre>
+        </div>
+        <div class="challenge-card" data-key="r-one" data-expected="pass" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Read ONE <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this read?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why:</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Needs only the closest 1 replica to respond; 2 replicas are UP in DC1.</button>
+              <button type="button" class="reason-chip" data-reason="b">Always reads a digest from all 3 nodes first.</button>
+              <button type="button" class="reason-chip" data-reason="c">Fails whenever any replica in DC2 is unreachable.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="CONSISTENCY ONE only queries the fastest single replica. Because two replicas are UP in DC1, the read succeeds immediately with lowest latency."></div>
+        </div>
+
+        <!-- Step 2: Read LOCAL_ONE -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-2" />
+          <h3><label for="step-4-2">Step 2: Test Read with CONSISTENCY LOCAL_ONE</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY LOCAL_ONE;
+SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';</code></pre>
+        </div>
+        <div class="challenge-card" data-key="r-lone" data-expected="pass" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Read LOCAL_ONE <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this read?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why:</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Failed because LOCAL_ONE requires both datacenters to be online.</button>
+              <button type="button" class="reason-chip" data-reason="b">Needs 1 replica inside DC1 only; avoids cross-DC traffic completely.</button>
+              <button type="button" class="reason-chip" data-reason="c">Reads directly from the coordinator's hints folder.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="LOCAL_ONE guarantees the read stays strictly inside the local datacenter (DC1), succeeding as long as at least 1 local replica is UP."></div>
+        </div>
+
+        <!-- Step 3: Read QUORUM -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-3" />
+          <h3><label for="step-4-3">Step 3: Test Read with CONSISTENCY QUORUM</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY QUORUM;
+SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';</code></pre>
+        </div>
+        <div class="challenge-card" data-key="r-quorum" data-expected="pass" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Read QUORUM <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this read?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why (total RF = 3):</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Failed because QUORUM needs 3 responses.</button>
+              <button type="button" class="reason-chip" data-reason="b">Passed because QUORUM only checks 1 replica.</button>
+              <button type="button" class="reason-chip" data-reason="c">Needs &lfloor;3/2&rfloor; + 1 = 2 replicas (1 data read + 1 digest read); 2 nodes are UP.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="Global QUORUM requires 2 of 3 replicas: 1 full data read + 1 digest check. Both DC1 replicas are UP, so the read succeeds and guarantees strong consistency when paired with QUORUM writes."></div>
+        </div>
+
+        <!-- Step 4: Read LOCAL_QUORUM -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-4" />
+          <h3><label for="step-4-4">Step 4: Test Read with CONSISTENCY LOCAL_QUORUM</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY LOCAL_QUORUM;
+SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';</code></pre>
+        </div>
+        <div class="challenge-card" data-key="r-lquorum" data-expected="pass" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Read LOCAL_QUORUM <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this read?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why (DC1 RF = 2):</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Needs &lfloor;2/2&rfloor; + 1 = 2 replicas in DC1; both DC1 replicas are UP and isolated from DC2.</button>
+              <button type="button" class="reason-chip" data-reason="b">Failed because DC2 is down.</button>
+              <button type="button" class="reason-chip" data-reason="c">Needs only 1 replica in DC1.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="LOCAL_QUORUM requires a majority inside DC1 only (2 of 2 replicas). Both DC1 nodes are UP, keeping reads strongly consistent and completely insulated from the DC2 outage."></div>
+        </div>
+
+        <!-- Step 5: Read ALL (DC2 down) -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-5" />
+          <h3><label for="step-4-5">Step 5: Test Read with CONSISTENCY ALL and exit cqlsh</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY ALL;
+SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';
+
+EXIT;</code></pre>
+        </div>
+        <div class="challenge-card" data-key="r-all-down" data-expected="fail" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; Read ALL (DC2 Down) <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot down">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. What happened when you ran this read?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. Pick the reason why:</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Passed because DC1 had 2 matching copies.</button>
+              <button type="button" class="reason-chip" data-reason="b">Failed (Unavailable): ALL requires responses from all N = 3 replicas, but cassandra3 is DOWN.</button>
+              <button type="button" class="reason-chip" data-reason="c">Failed because w-lquorum was never persisted to disk.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="CONSISTENCY ALL demands responses from every replica (all 3 nodes across DC1 and DC2). Even a single stopped node causes ALL reads to fail with Unavailable."></div>
+        </div>
+
+        <!-- Step 6: Restart cassandra3 & Recovery -->
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-6" />
+          <h3><label for="step-4-6">Step 6: Restart cassandra3, verify Hinted Handoff, and re-test CONSISTENCY ALL</label></h3>
+        </div>
+        <p>Bring <code>cassandra3</code> back online and wait ~45 seconds until <code>nodetool status</code> shows all 3 nodes as <code>UN</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker start cassandra3
+docker exec -it cassandra1 nodetool status</code></pre>
+        </div>
+
+        <p>Now read <code>w-lquorum</code> directly from <code>cassandra3</code> (<code>DC2</code>) and re-run the <code>CONSISTENCY ALL</code> read from <code>cassandra1</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra3 cqlsh -e "CONSISTENCY LOCAL_ONE; SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';"
+docker exec -it cassandra1 cqlsh -e "CONSISTENCY ALL; SELECT * FROM lab3_network.orders WHERE order_id = 'w-lquorum';"</code></pre>
+        </div>
+        <div class="challenge-card" data-key="r-all-up" data-expected="pass" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Challenge &mdash; DC2 Recovery &amp; Read ALL <span class="xp-pill">+10 XP</span></span>
+            <div class="node-status-strip">
+              <span class="node-dot up">DC1: cassandra1</span>
+              <span class="node-dot up">DC1: cassandra2</span>
+              <span class="node-dot up">DC2: cassandra3</span>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">1. Did both reads succeed after cassandra3 rejoined as UN?</span>
+            <div class="outcome-buttons">
+              <button type="button" class="outcome-btn pass" data-outcome="pass">&#x2705; Passed</button>
+              <button type="button" class="outcome-btn fail" data-outcome="fail">&#x274C; Failed</button>
+            </div>
+          </div>
+          <div class="challenge-row">
+            <span class="challenge-label">2. How did cassandra3 get the w-lquorum row written while it was down?</span>
+            <div class="reason-chips">
+              <button type="button" class="reason-chip" data-reason="a">Docker Compose copied the volume automatically.</button>
+              <button type="button" class="reason-chip" data-reason="b">Gossip streamed the full table inside heartbeat packets.</button>
+              <button type="button" class="reason-chip" data-reason="c">Hinted Handoff: cassandra1 stored a hint while DC2 was down and replayed it on recovery.</button>
+            </div>
+          </div>
+          <div class="challenge-actions">
+            <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+            <details class="optional-note"><summary>+ Add optional note</summary><textarea placeholder="Optional personal note..."></textarea></details>
+          </div>
+          <div class="challenge-feedback" data-explanation="All 3 replicas are now UN so CONSISTENCY ALL succeeds. cassandra3 automatically received w-lquorum via Hinted Handoff (within max_hint_window = 3h)."></div>
+        </div>
+
+        <!-- Live Auto-Unlocking Read Consistency Board -->
+        <div class="discovery-board" aria-live="polite">
+          <div class="discovery-board-head">
+            <span class="discovery-board-title">Your Discovered Read Consistency Board</span>
+            <span class="discovery-board-sub">Solve Steps 1&ndash;6 above to unlock every tile</span>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-tile" data-tile="r-one"><div class="cl-name">ONE</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="r-lone"><div class="cl-name">LOCAL_ONE</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="r-quorum"><div class="cl-name">QUORUM</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="r-lquorum"><div class="cl-name">LOCAL_QUORUM</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="r-all-down"><div class="cl-name">ALL (DC2 Down)</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="r-all-up"><div class="cl-name">ALL (All UP)</div><span class="cl-state">Locked ?</span></div>
+          </div>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-7" />
+          <h3><label for="step-4-7">Step 7: Trace replica read coordination with TRACING ON</label></h3>
+        </div>
+        <p>
+          Enable query tracing in <code>cqlsh</code> and execute a read at <code>CONSISTENCY ALL</code> to inspect how the coordinator
+          executes a local single-partition read and sends digest <code>READ_REQ</code> messages to all peer replicas across <code>DC1</code> and <code>DC2</code>:
+        </p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>TRACING ON;
+
+CONSISTENCY ALL;
+SELECT * FROM lab3_network.orders WHERE order_id = 'ord-101';
+
+TRACING OFF;
+EXIT;</code></pre>
+        </div>
+
+        <div class="diagram-box">
+          <img src="images/cassandra_query_trace.jpg" alt="Cassandra Query Trace showing coordinator and replica execution timeline for SELECT * FROM lab3_network.orders WHERE order_id = 'ord-101'" style="width: 100%; max-width: 100%; height: auto; border-radius: 8px; display: block;" />
+          <div class="diagram-caption">Illustrative Cassandra query trace timeline showing coordinator parsing, local SSTable/memtable read, digest <code>READ_REQ</code> messages to peer replicas in <code>DC1</code> and <code>DC2</code>, and <code>READ_RSP</code> completion</div>
+        </div>
+
+        <p>Key events to observe in your trace output:</p>
+        <ul>
+          <li><strong>Coordinator local read:</strong> <code>cassandra1</code> parses/prepares the query, acquires SSTable references, merges memtable contents, and reads the local row.</li>
+          <li><strong>Digest requests to peers:</strong> The coordinator sends <code>READ_REQ</code> digest checks to peer replicas in <code>DC1</code> (<code>cassandra2</code>) and <code>DC2</code> (<code>cassandra3</code>).</li>
+          <li><strong>Replica execution &amp; responses:</strong> Each replica runs a single-partition read and returns a <code>READ_RSP</code> to the coordinator before <code>Request complete</code>.</li>
+        </ul>
+
+        <div class="callout instructor">
+          <span class="callout-title">Instructor Explanation &mdash; Choosing Consistency Levels in Production</span>
+          In multi-DC production clusters (typically RF = 3 per DC), the most common balanced combination is <strong><code>LOCAL_QUORUM</code> writes + <code>LOCAL_QUORUM</code> reads</strong>. It provides strong consistency within each datacenter (<code>2 + 2 &gt; 3</code>), survives a single node failure per DC, avoids cross-region latency, and keeps local traffic running if another datacenter goes offline.
+        </div>
+      </section>
+
+      <!-- Activity 5: Cleanup -->
+      <section class="card" id="cleanup">
+        <h2><span class="badge-num">A5</span> Activity 5: Clean Up Lab Resources</h2>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-5-1" />
+          <h3><label for="step-5-1">Step 1: Drop the Lab 3 demo keyspaces (optional)</label></h3>
+        </div>
+        <p>Remove the temporary keyspaces created during this lab:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab3_simple;"
+docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab3_network;"</code></pre>
+        </div>
+      </section>
+
+      <!-- 3. Summary -->
+      <section class="card" id="summary">
+        <h2><span class="badge-num">3</span> Summary &amp; Key Takeaways</h2>
+        <div class="takeaways">
+          <div class="takeaway-card">
+            <strong>SimpleStrategy</strong>
+            Walks the ring clockwise ignoring racks and datacenters; suitable only for single-DC demos.
+          </div>
+          <div class="takeaway-card">
+            <strong>NetworkTopologyStrategy</strong>
+            Sets explicit per-DC replication factors and spreads replicas across distinct racks; required for all production and multi-DC clusters.
+          </div>
+          <div class="takeaway-card">
+            <strong>Write Consistency Levels</strong>
+            Control how many replicas must ACK a write before returning to the client (<code>ANY</code> and <code>EACH_QUORUM</code> are write-only).
+          </div>
+          <div class="takeaway-card">
+            <strong>Read Consistency &amp; R + W &gt; N</strong>
+            Combine direct data reads with digest checks; choosing <code>R + W &gt; N</code> guarantees strong consistency across replicas.
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Knowledge Check (5 Questions) -->
+      <section class="card" id="knowledge-check">
+        <h2><span class="badge-num">4</span> Knowledge Check</h2>
+        <p>Test your understanding of replication strategies and write/read consistency levels with these 5 questions.</p>
+
+        <form id="quiz-form">
+          <!-- Question 1 -->
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">1. What is the key drawback of using <code>SimpleStrategy</code> in a multi-datacenter cluster?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q1" value="a" /> It forces every write to use <code>CONSISTENCY ALL</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="b" /> It ignores datacenter and rack topology, walking clockwise around the ring with no guarantee of per-DC or cross-rack replica placement.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="c" /> It only works with <code>ByteOrderedPartitioner</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="d" /> It disables Hinted Handoff when a node goes down.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="SimpleStrategy is not topology-aware: it walks clockwise around the ring ignoring racks and datacenters, so you cannot guarantee datacenter isolation or rack fault tolerance."></div>
+          </div>
+
+          <!-- Question 2 -->
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">2. In <code>lab3_network</code> (<code>NetworkTopologyStrategy</code> with <code>'DC1': 2, 'DC2': 1</code>), why does <code>nodetool status lab3_network</code> show <code>100.0%</code> effective ownership on all 3 nodes?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q2" value="a" /> Because <code>num_tokens</code> is set to <code>100</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="b" /> Because Cassandra duplicates every row 3 times inside <code>cassandra1</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="c" /> Because <code>DC1</code> has 2 nodes with RF=2 (both nodes store every partition) and <code>DC2</code> has 1 node with RF=1 (that node stores every partition).</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="d" /> Because <code>SimpleStrategy</code> overrides <code>NetworkTopologyStrategy</code>.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Effective ownership equals RF / number of nodes in that datacenter. In DC1, 2/2 = 100%; in DC2, 1/1 = 100%."></div>
+          </div>
+
+          <!-- Question 3 -->
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">3. Which pair of consistency levels can ONLY be used for <strong>writes</strong> (and not for <code>SELECT</code> reads)?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q3" value="a" /> <code>ANY</code> and <code>EACH_QUORUM</code></label>
+              <label class="quiz-option"><input type="radio" name="q3" value="b" /> <code>LOCAL_ONE</code> and <code>LOCAL_QUORUM</code></label>
+              <label class="quiz-option"><input type="radio" name="q3" value="c" /> <code>ONE</code> and <code>QUORUM</code></label>
+              <label class="quiz-option"><input type="radio" name="q3" value="d" /> <code>QUORUM</code> and <code>ALL</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="ANY (which can succeed with just a hint when replicas are down) and EACH_QUORUM (which requires a write quorum in every datacenter) are write-only consistency levels in Cassandra."></div>
+          </div>
+
+          <!-- Question 4 -->
+          <div class="quiz-item" data-answer="d">
+            <div class="quiz-question">4. When <code>cassandra3</code> (<code>DC2</code>) is stopped while <code>cassandra1</code> and <code>cassandra2</code> (<code>DC1</code>) are healthy, what happens if you run a write at <code>LOCAL_QUORUM</code> vs. <code>EACH_QUORUM</code> from <code>cassandra1</code> on <code>lab3_network</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> Both succeed because <code>DC1</code> is healthy.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> Both fail with <code>Unavailable</code> because <code>DC2</code> is unreachable.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> <code>EACH_QUORUM</code> succeeds while <code>LOCAL_QUORUM</code> fails.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="d" /> <code>LOCAL_QUORUM</code> succeeds (2/2 replicas UP in <code>DC1</code> + hint stored for <code>DC2</code>), while <code>EACH_QUORUM</code> fails because <code>DC2</code> cannot achieve quorum.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="LOCAL_QUORUM only requires quorum inside the coordinator's local datacenter (DC1), isolating DC1 traffic from DC2 outages. EACH_QUORUM requires quorum in every DC, so it fails when DC2 has 0 nodes up."></div>
+          </div>
+
+          <!-- Question 5 -->
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">5. With a total replication factor of <code>N = 3</code>, which combination of Write CL (<code>W</code>) and Read CL (<code>R</code>) guarantees <strong>strong consistency</strong> (<code>R + W &gt; N</code>)?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q5" value="a" /> Write <code>ONE</code> (1) + Read <code>ONE</code> (1)</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="b" /> Write <code>ANY</code> + Read <code>LOCAL_ONE</code> (1)</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="c" /> Write <code>QUORUM</code> (2) + Read <code>QUORUM</code> (2)</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="d" /> Write <code>ONE</code> (1) + Read <code>QUORUM</code> (2)</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="With N = 3, QUORUM requires 2 replicas. Write QUORUM (2) + Read QUORUM (2) = 4 > 3, guaranteeing at least one replica in the read set has the latest write. Note that 1 + 2 = 3 is NOT strictly greater than 3!"></div>
+          </div>
+
+          <div class="quiz-actions">
+            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
+            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
+            <span class="score-banner" id="score-banner" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 3: Replication Strategies &amp; Write / Read Consistency Levels
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // Copy-to-clipboard for code blocks
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1600);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1600);
+        }
+      });
+    });
+
+    // Step progress tracker
+    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
+    const progressBar = document.getElementById("progress-bar");
+    const progressText = document.getElementById("progress-text");
+
+    function updateProgress() {
+      const done = stepChecks.filter((cb) => cb.checked).length;
+      const total = stepChecks.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      progressBar.style.width = pct + "%";
+      progressText.textContent = `${done} / ${total} steps`;
+    }
+
+    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
+    updateProgress();
+
+    // Gamified Quick Challenges + Live Discovery Boards
+    const STORAGE_KEY = "cassandra_lab3_challenges_v2";
+    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
+    const obsProgressBar = document.getElementById("obs-progress-bar");
+    const obsProgressText = document.getElementById("obs-progress-text");
+    const xpTotalEl = document.getElementById("xp-total");
+    const streakEl = document.getElementById("streak-count");
+    const clearBtn = document.getElementById("clear-notes-btn");
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
+      } catch {
+        return { solved: {}, streak: 0 };
+      }
+    }
+
+    function saveState(st) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const labState = loadState();
+    if (!labState.solved) labState.solved = {};
+
+    function unlockTile(key, expectedOutcome) {
+      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
+      if (!tile) return;
+      tile.classList.remove("unlocked-pass", "unlocked-fail");
+      const badge = tile.querySelector(".cl-state");
+      if (expectedOutcome === "pass") {
+        tile.classList.add("unlocked-pass");
+        badge.textContent = "PASSED";
+      } else {
+        tile.classList.add("unlocked-fail");
+        badge.textContent = "FAILED";
+      }
+    }
+
+    function updateHud() {
+      const solvedCount = Object.keys(labState.solved).length;
+      const total = challengeCards.length;
+      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
+      obsProgressBar.style.width = pct + "%";
+      obsProgressText.textContent = `${solvedCount} / ${total}`;
+      xpTotalEl.textContent = `${solvedCount * 10} XP`;
+      streakEl.textContent = `${labState.streak || 0}`;
+    }
+
+    function checkCorrespondingStep(card) {
+      let prev = card.previousElementSibling;
+      while (prev && !prev.classList.contains("step-header")) {
+        prev = prev.previousElementSibling;
+      }
+      if (prev) {
+        const stepCb = prev.querySelector(".step-check");
+        if (stepCb && !stepCb.checked) {
+          stepCb.checked = true;
+          updateProgress();
+        }
+      }
+    }
+
+    challengeCards.forEach((card) => {
+      const key = card.dataset.key;
+      const expectedOutcome = card.dataset.expected;
+      const expectedReason = card.dataset.reason;
+      const outcomeBtns = Array.from(card.querySelectorAll(".outcome-btn"));
+      const reasonBtns = Array.from(card.querySelectorAll(".reason-chip"));
+      const verifyBtn = card.querySelector(".verify-btn");
+      const feedback = card.querySelector(".challenge-feedback");
+      const xpPill = card.querySelector(".xp-pill");
+
+      let chosenOutcome = null;
+      let chosenReason = null;
+
+      outcomeBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          outcomeBtns.forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          chosenOutcome = btn.dataset.outcome;
+        });
+      });
+
+      reasonBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          reasonBtns.forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          chosenReason = btn.dataset.reason;
+        });
+      });
+
+      function markSolved(showBanner) {
+        card.classList.add("solved");
+        xpPill.textContent = "Solved +10 XP";
+        verifyBtn.textContent = "Unlocked";
+        unlockTile(key, expectedOutcome);
+        checkCorrespondingStep(card);
+        if (showBanner) {
+          feedback.className = "challenge-feedback correct";
+          feedback.innerHTML = `<strong>Nailed it! (+10 XP)</strong> ${feedback.dataset.explanation}`;
+        }
+      }
+
+      // Restore solved state if saved
+      if (labState.solved[key]) {
+        const outMatch = outcomeBtns.find((b) => b.dataset.outcome === expectedOutcome);
+        const rsnMatch = reasonBtns.find((b) => b.dataset.reason === expectedReason);
+        if (outMatch) { outMatch.classList.add("selected"); chosenOutcome = expectedOutcome; }
+        if (rsnMatch) { rsnMatch.classList.add("selected"); chosenReason = expectedReason; }
+        markSolved(true);
+      }
+
+      verifyBtn.addEventListener("click", () => {
+        if (!chosenOutcome || !chosenReason) {
+          feedback.className = "challenge-feedback warn";
+          feedback.innerHTML = "<strong>Pick both!</strong> Click <em>Passed</em> or <em>Failed</em> and select a reason chip first.";
+          return;
+        }
+
+        if (chosenOutcome === expectedOutcome && chosenReason === expectedReason) {
+          if (!labState.solved[key]) {
+            labState.solved[key] = true;
+            labState.streak = (labState.streak || 0) + 1;
+            saveState(labState);
+          }
+          markSolved(true);
+          updateHud();
+        } else {
+          labState.streak = 0;
+          saveState(labState);
+          updateHud();
+          feedback.className = "challenge-feedback incorrect";
+          if (chosenOutcome !== expectedOutcome) {
+            feedback.innerHTML =
+              "<strong>Not quite on the outcome!</strong> Check your terminal output and compare the number of UP nodes against what this consistency level requires, then try again.";
+          } else {
+            feedback.innerHTML =
+              "<strong>Right outcome, different reason!</strong> Look closely at the replica math for <code>DC1: 2, DC2: 1</code> and pick another reason chip.";
+          }
+        }
+      });
+    });
+
+    updateHud();
+
+    clearBtn.addEventListener("click", () => {
+      if (!confirm("Reset all solved challenges, XP, and discovery boards?")) return;
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
+      labState.solved = {};
+      labState.streak = 0;
+      challengeCards.forEach((card) => {
+        card.classList.remove("solved");
+        card.querySelectorAll(".outcome-btn, .reason-chip").forEach((b) => b.classList.remove("selected"));
+        card.querySelector(".xp-pill").textContent = "+10 XP";
+        card.querySelector(".verify-btn").textContent = "Verify & Unlock (+10 XP)";
+        const fb = card.querySelector(".challenge-feedback");
+        fb.className = "challenge-feedback";
+        fb.textContent = "";
+        const note = card.querySelector("textarea");
+        if (note) note.value = "";
+      });
+      document.querySelectorAll(".disc-tile").forEach((tile) => {
+        tile.classList.remove("unlocked-pass", "unlocked-fail");
+        tile.querySelector(".cl-state").textContent = "Locked ?";
+      });
+      updateHud();
+    });
+
+    // Interactive R + W > N Tunable Consistency Simulator
+    const rwSim = document.getElementById("rw-simulator");
+    if (rwSim) {
+      let wVal = 2;
+      let rVal = 2;
+      const N = 3;
+      const nodeNames = ["cassandra1", "cassandra2", "cassandra3"];
+      const rwNodesEl = document.getElementById("rw-nodes");
+      const rwEqEl = document.getElementById("rw-eq-live");
+      const rwPillEl = document.getElementById("rw-verdict-pill");
+
+      function renderRwSim() {
+        const strong = wVal + rVal > N;
+        // Write set: first wVal nodes; Read set: last rVal nodes (worst-case overlap test!)
+        const html = nodeNames
+          .map((name, i) => {
+            const inWrite = i < wVal;
+            const inRead = i >= N - rVal;
+            let cls = "rw-node";
+            let tag = "Not contacted";
+            if (inWrite && inRead) {
+              cls += " overlap";
+              tag = "Write + Read (Overlap!)";
+            } else if (inWrite) {
+              cls += " write-only";
+              tag = "Write ACK";
+            } else if (inRead) {
+              cls += " read-only";
+              tag = "Read Replica";
+            }
+            return `<div class="${cls}">${name}<span class="rw-tag">${tag}</span></div>`;
+          })
+          .join("");
+        rwNodesEl.innerHTML = html;
+        const sum = wVal + rVal;
+        rwEqEl.textContent = `W(${wVal}) + R(${rVal}) = ${sum} ${strong ? ">" : "\u2264"} N(${N})`;
+        rwPillEl.className = `rw-verdict-pill ${strong ? "strong" : "eventual"}`;
+        rwPillEl.textContent = strong ? "STRONG CONSISTENCY" : "EVENTUAL CONSISTENCY (May Read Stale)";
+      }
+
+      rwSim.querySelectorAll(".rw-btn-row").forEach((row) => {
+        const axis = row.dataset.axis;
+        row.querySelectorAll(".rw-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            row.querySelectorAll(".rw-btn").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            if (axis === "w") wVal = Number(btn.dataset.val);
+            else rVal = Number(btn.dataset.val);
+            renderRwSim();
+          });
+        });
+      });
+
+      renderRwSim();
+    }
+
+    // Knowledge Check evaluation
+    const checkBtn = document.getElementById("check-quiz-btn");
+    const resetBtn = document.getElementById("reset-quiz-btn");
+    const scoreBanner = document.getElementById("score-banner");
+    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
+
+    checkBtn.addEventListener("click", () => {
+      let score = 0;
+      quizItems.forEach((item, idx) => {
+        const expected = item.dataset.answer;
+        const selected = item.querySelector(`input[name="q${idx + 1}"]:checked`);
+        const feedback = item.querySelector(".quiz-feedback");
+        const explanation = feedback.dataset.explanation;
+
+        if (!selected) {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.innerHTML = `<strong>No answer selected.</strong> ${explanation}`;
+        } else if (selected.value === expected) {
+          score += 1;
+          feedback.className = "quiz-feedback correct";
+          feedback.innerHTML = `<strong>Correct!</strong> ${explanation}`;
+        } else {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.innerHTML = `<strong>Not quite.</strong> ${explanation}`;
+        }
+      });
+
+      scoreBanner.style.display = "inline-block";
+      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      document.getElementById("quiz-form").reset();
+      quizItems.forEach((item) => {
+        const feedback = item.querySelector(".quiz-feedback");
+        feedback.className = "quiz-feedback";
+        feedback.textContent = "";
+      });
+      scoreBanner.style.display = "none";
+      scoreBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>

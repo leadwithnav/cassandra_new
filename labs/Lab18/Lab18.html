@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 18: Authentication &amp; Role-Based Access Control (RBAC) in Apache Cassandra 5.0</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --primary: #0f62fe;
+      --primary-dark: #0043ce;
+      --primary-soft: #edf5ff;
+      --teal: #0d9488;
+      --teal-soft: #f0fdfa;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --success: #15803d;
+      --success-bg: #f0fdf4;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.65;
+      font-size: 15.5px;
+    }
+
+    .page-wrapper {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin: 0 0 12px;
+    }
+
+    .toc-list { list-style: none; padding: 0; margin: 0 0 20px; }
+    .toc-list li { margin-bottom: 4px; }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 7px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.88rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-list a:hover { background: var(--primary-soft); color: var(--primary); }
+
+    .progress-box { border-top: 1px solid var(--border); padding-top: 16px; }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--teal));
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .hud-stat {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      text-align: center;
+    }
+
+    .hud-stat .num {
+      display: block;
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: var(--primary);
+      line-height: 1.2;
+    }
+
+    .hud-stat .lbl {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .sidebar-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .sidebar-actions .btn { width: 100%; font-size: 0.8rem; padding: 7px 10px; }
+
+    /* Main Content */
+    .content { min-width: 0; }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #312e81 48%, #be123c 100%);
+      color: #ffffff;
+      border-radius: var(--radius);
+      padding: 32px 34px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 { margin: 0 0 12px; font-size: 1.82rem; line-height: 1.25; font-weight: 750; }
+    .hero-sub { margin: 0 0 14px; color: #f1f5f9; font-size: 0.96rem; max-width: 78ch; }
+
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 5px 12px;
+      border-radius: 999px;
+      color: #f8fafc;
+    }
+
+    /* Section Cards */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    section.card h2 {
+      margin: 0 0 14px;
+      font-size: 1.32rem;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 8px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.86rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .time-tag {
+      margin-left: auto;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--teal);
+      background: var(--teal-soft);
+      border: 1px solid #99f6e4;
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+
+    h3 { margin: 22px 0 10px; font-size: 1.06rem; color: #0f172a; }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 14px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.87em;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* Step Checkbox Headers */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 22px 0 10px;
+      padding: 8px 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .step-header input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .step-header h3 { margin: 0; font-size: 1rem; }
+    .step-header label { cursor: pointer; }
+
+    /* Code Blocks */
+    .code-block {
+      position: relative;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 10px;
+      margin: 10px 0 16px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: #1e293b;
+      font-size: 0.76rem;
+      color: #94a3b8;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.09);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 0.76rem;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .copy-btn.copied { background: #15803d; border-color: #15803d; color: #ffffff; }
+
+    .code-block pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      line-height: 1.55;
+    }
+
+    .code-block pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 14px 0 18px;
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+      font-size: 0.93rem;
+    }
+
+    .callout-title { font-weight: 700; display: block; margin-bottom: 4px; color: #0f172a; }
+    .callout.tip { background: var(--teal-soft); border-left-color: var(--teal); }
+    .callout.note { background: var(--amber-soft); border-left-color: #d97706; }
+    .callout.warn { background: var(--error-bg); border-left-color: var(--error); }
+
+    /* Interactive RBAC Studio */
+    .rb-studio {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 13px;
+      padding: 20px 22px;
+      margin: 16px 0;
+      border: 1px solid #1e293b;
+    }
+
+    .rb-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 16px;
+    }
+
+    .rb-tab {
+      text-align: left;
+      background: #1e293b;
+      border: 1.5px solid #334155;
+      border-top: 4px solid #475569;
+      border-radius: 9px;
+      padding: 10px 11px;
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .rb-tab:hover { border-color: #f472b6; transform: translateY(-2px); }
+    .rb-tab.active { border-color: #f472b6; border-top-color: #f472b6; background: rgba(244, 114, 182, 0.15); color: #ffffff; }
+
+    .rb-tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      color: #5eead4;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .rb-title { font-size: 0.8rem; font-weight: 700; color: #ffffff; line-height: 1.25; }
+
+    .rb-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .rb-panel {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .rb-lbl {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      font-weight: 800;
+      color: #94a3b8;
+    }
+
+    .sec-box {
+      border: 1.5px solid #3b82f6;
+      background: rgba(15, 98, 254, 0.08);
+      border-radius: 9px;
+      overflow: hidden;
+    }
+
+    .sec-box.purple { border-color: #a78bfa; background: rgba(124, 58, 237, 0.1); }
+    .sec-box.rose { border-color: #f43f5e; background: rgba(244, 63, 94, 0.09); }
+    .sec-box.green { border-color: #22c55e; background: rgba(34, 197, 94, 0.08); }
+
+    .sec-head {
+      padding: 6px 11px;
+      background: rgba(255, 255, 255, 0.07);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .sec-rows {
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .s-row {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 5px 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .s-row .a { color: #7dd3fc; font-weight: 700; }
+    .s-row .b { color: #5eead4; text-align: right; }
+    .s-row.deny { border-color: #ef4444; }
+    .s-row.deny .b { color: #fca5a5; }
+
+    .rb-code {
+      background: #050a14;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      line-height: 1.5;
+      color: #7dd3fc;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+
+    .rb-note {
+      font-size: 0.83rem;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(20, 184, 166, 0.14);
+      border: 1px solid #115e59;
+      color: #ccfbf1;
+      line-height: 1.48;
+    }
+
+    .rb-note code { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+
+    /* Interactive Permission Validator Drill */
+    .pv-widget {
+      background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin: 18px 0;
+    }
+
+    .pv-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .pv-title { font-weight: 800; color: #0f172a; font-size: 0.96rem; }
+
+    .pv-policy {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      background: #0f172a;
+      color: #7dd3fc;
+      padding: 9px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      line-height: 1.55;
+    }
+
+    .pv-score {
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .pv-rows { display: flex; flex-direction: column; gap: 8px; }
+
+    .pv-row {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+
+    .pv-row.ok { border-color: #22c55e; background: #f0fdf4; }
+    .pv-row.bad { border-color: #ef4444; background: #fef2f2; }
+
+    .pv-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .pv-sql { font-family: var(--font-mono); font-size: 0.79rem; font-weight: 700; color: #0f172a; }
+    .pv-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    .pv-btn {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .pv-btn:hover { border-color: var(--primary); color: var(--primary); }
+    .pv-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    .pv-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+
+    .pv-why {
+      display: none;
+      margin-top: 7px;
+      font-size: 0.81rem;
+      color: #334155;
+      padding-top: 6px;
+      border-top: 1px dashed #cbd5e1;
+    }
+
+    .pv-row.ok .pv-why, .pv-row.bad .pv-why { display: block; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 12px 0 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    thead th { background: var(--surface-subtle); font-weight: 700; color: #0f172a; border-bottom: 2px solid var(--border); }
+
+    /* Gamified Challenge Cards */
+    .challenge-card {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 14px 0 20px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .challenge-card.solved {
+      border-color: #22c55e;
+      background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08);
+    }
+
+    .challenge-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .challenge-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .challenge-badge { background: #dcfce7; color: var(--success); }
+
+    .xp-pill {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--amber);
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .challenge-card.solved .xp-pill { background: #16a34a; color: #ffffff; border-color: #16a34a; }
+    .challenge-q { font-weight: 650; color: #0f172a; margin: 0 0 12px; font-size: 0.94rem; }
+
+    .reason-chips { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+
+    .reason-chip {
+      text-align: left;
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reason-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .reason-chip.selected { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; color: #0f172a; }
+
+    .challenge-feedback {
+      display: none;
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .challenge-feedback.ok { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .challenge-feedback.bad { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+
+    /* Mastery Board */
+    .discovery-board {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 18px 0 6px;
+      border: 1px solid #1e293b;
+    }
+
+    .discovery-board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .discovery-board-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; }
+    .discovery-board-sub { font-size: 0.78rem; color: #94a3b8; }
+
+    .discovery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .disc-tile {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 11px 10px;
+      text-align: center;
+      transition: all 0.25s ease;
+    }
+
+    .disc-tile .cl-name { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; }
+    .disc-tile .cl-state { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #334155; color: #94a3b8; }
+    .disc-tile.unlocked { background: rgba(22, 163, 74, 0.16); border-color: #22c55e; }
+    .disc-tile.unlocked .cl-name { color: #ffffff; }
+    .disc-tile.unlocked .cl-state { background: #16a34a; color: #ffffff; }
+
+    /* Buttons */
+    .btn { border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
+    .btn-sm { padding: 7px 14px; font-size: 0.83rem; border-radius: 7px; }
+    .btn-primary { background: var(--primary); color: #ffffff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #e2e8f0; }
+
+    /* Knowledge Check */
+    .quiz-item { border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; background: #fcfdff; }
+    .quiz-question { font-weight: 700; margin-bottom: 12px; color: #0f172a; }
+    .quiz-options { display: flex; flex-direction: column; gap: 8px; }
+    .quiz-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.92rem;
+    }
+    .quiz-option:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .quiz-option input[type="radio"] { margin-top: 3px; accent-color: var(--primary); }
+    .quiz-feedback { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 7px; font-size: 0.9rem; }
+    .quiz-feedback.correct { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .quiz-feedback.incorrect { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+    .quiz-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+    .score-banner { display: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; font-size: 0.92rem; background: var(--teal-soft); color: #0f766e; border: 1px solid #99f6e4; }
+
+    footer { text-align: center; font-size: 0.84rem; color: var(--text-muted); margin-top: 24px; }
+
+    @media (max-width: 960px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 16px 14px 48px; }
+      .sidebar { position: static; }
+      .rb-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .rb-body { grid-template-columns: 1fr; }
+      .hero { padding: 24px 22px; }
+      section.card { padding: 22px 18px; }
+    }
+
+    @media (max-width: 680px) {
+      .rb-tabs { grid-template-columns: 1fr; }
+      .pv-top { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .sidebar, .copy-btn, .quiz-actions, .rb-tabs { display: none !important; }
+      .page-wrapper { display: block; padding: 0; }
+      section.card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sidebar -->
+    <aside class="sidebar" aria-label="Lab navigation">
+      <p class="sidebar-title">Lab 18 Contents</p>
+      <ul class="toc-list">
+        <li><a href="#objectives">1. Learning Objectives</a></li>
+        <li><a href="#rbac-studio">2. Interactive RBAC Studio</a></li>
+        <li><a href="#activity-1">A1. Enable Auth &amp; Harden Admin</a></li>
+        <li><a href="#activity-2">A2. Create Roles &amp; Limited Users</a></li>
+        <li><a href="#activity-3">A3. Login &amp; Validate Permissions</a></li>
+        <li><a href="#activity-4">A4. RBAC Permission Drill</a></li>
+        <li><a href="#cleanup">A5. Cleanup</a></li>
+        <li><a href="#summary">3. Cassandra RBAC Cheat Sheet</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+      </ul>
+
+      <div class="progress-box">
+        <div class="progress-label">
+          <span>Lab Progress</span>
+          <span id="progress-text">0 / 9 steps</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <div class="progress-label" style="margin-top: 12px;">
+          <span>Challenges Solved</span>
+          <span id="obs-progress-text">0 / 4</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="obs-progress-bar"></div>
+        </div>
+
+        <div class="hud-grid">
+          <div class="hud-stat">
+            <span class="num" id="xp-total">0 XP</span>
+            <span class="lbl">Lab Score</span>
+          </div>
+          <div class="hud-stat">
+            <span class="num" id="streak-count">0</span>
+            <span class="lbl">Streak</span>
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 Security Lab</span>
+        <h1>Lab 18: Authentication &amp; Role-Based Access Control (RBAC) &mdash; PasswordAuthenticator, Roles &amp; Least-Privilege Validation</h1>
+        <p class="hero-sub">
+          Launch an isolated 3-node Cassandra 5.0 cluster secured with <strong><code>PasswordAuthenticator</code></strong> and <strong><code>CassandraAuthorizer</code></strong>, harden <code>system_auth</code> replication, replace the default <code>cassandra</code> superuser, build reusable RBAC roles, assign them to password-protected users, and validate allowed vs. <code>Unauthorized</code> actions live!
+        </p>
+        <div class="meta-pills">
+          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Auth-Enabled 3-Node Cluster</span>
+          <span class="pill"><strong>Config:</strong> <code>PasswordAuthenticator</code> + <code>CassandraAuthorizer</code></span>
+          <span class="pill"><strong>Duration:</strong> 30 minutes</span>
+          <span class="pill"><strong>Difficulty:</strong> Intermediate</span>
+        </div>
+      </header>
+
+      <!-- 1. Learning Objectives -->
+      <section class="card" id="objectives">
+        <h2><span class="badge-num">1</span> Learning Objectives</h2>
+        <p>By the end of this lab, you will be able to:</p>
+        <ul>
+          <li>Configure and verify <code>authenticator: PasswordAuthenticator</code>, <code>authorizer: CassandraAuthorizer</code>, and <code>role_manager: CassandraRoleManager</code> in Apache Cassandra 5.0.</li>
+          <li>Harden <code>system_auth</code> with <code>NetworkTopologyStrategy</code> + <code>nodetool repair system_auth</code>, create a dedicated superuser, and disable the default <code>cassandra/cassandra</code> login.</li>
+          <li>Design reusable, least-privilege <strong>RBAC permission roles</strong> (<code>LOGIN = false</code>) and grant them to password-authenticated user accounts (<code>LOGIN = true</code>).</li>
+          <li>Log in as limited users via <code>cqlsh -u &lt;user&gt; -p &lt;pass&gt;</code>, validate permitted reads/writes vs. <code>Unauthorized</code> denials, and revoke roles dynamically.</li>
+        </ul>
+      </section>
+
+      <!-- 2. Interactive RBAC Architecture Studio -->
+      <section class="card" id="rbac-studio">
+        <h2><span class="badge-num">2</span> Interactive Cassandra RBAC &amp; Auth Studio <span class="time-tag">~3 min</span></h2>
+        <p>
+          In Cassandra, <strong>users and roles are unified</strong> under the <code>ROLE</code> abstraction: a permission group is simply a role with <code>LOGIN = false</code>, and a login user is a role with <code>LOGIN = true</code> and a hashed password! Explore all 4 security pillars below:
+        </p>
+
+        <div class="rb-studio" id="rbac-visualizer">
+          <div class="rb-tabs" role="tablist" aria-label="RBAC Concepts">
+            <button type="button" class="rb-tab active" data-tab="pipeline">
+              <span class="rb-tag">1 &bull; ENGINE</span>
+              <div class="rb-title">AuthN + AuthZ Pipeline</div>
+            </button>
+            <button type="button" class="rb-tab" data-tab="hierarchy">
+              <span class="rb-tag">2 &bull; RBAC</span>
+              <div class="rb-title">Role Inheritance Model</div>
+            </button>
+            <button type="button" class="rb-tab" data-tab="harden">
+              <span class="rb-tag">3 &bull; HARDENING</span>
+              <div class="rb-title">system_auth &amp; Superuser</div>
+            </button>
+            <button type="button" class="rb-tab" data-tab="matrix">
+              <span class="rb-tag">4 &bull; ENFORCE</span>
+              <div class="rb-title">Allowed vs Unauthorized</div>
+            </button>
+          </div>
+
+          <div class="rb-body">
+            <div class="rb-panel">
+              <span class="rb-lbl">Security Architecture</span>
+              <div id="rb-visual"></div>
+            </div>
+            <div class="rb-panel">
+              <span class="rb-lbl">CQL / Config &amp; Best Practice</span>
+              <pre class="rb-code" id="rb-code"></pre>
+              <div class="rb-note" id="rb-note"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 1: Launch Auth-Enabled Cluster & Harden Superuser -->
+      <section class="card" id="activity-1">
+        <h2><span class="badge-num">A1</span> Activity 1: Enable PasswordAuthenticator, Harden system_auth &amp; Replace Default Superuser <span class="time-tag">~8 min</span></h2>
+        <p>
+          Lab 18 provides an isolated auth-enabled cluster at <code>labs/Lab18/docker-compose.yaml</code> (<code>auth_node1</code>, <code>auth_node2</code> in DC1; <code>auth_node3</code> in DC2) with <code>PasswordAuthenticator</code> and <code>CassandraAuthorizer</code> enabled automatically so earlier passwordless labs stay untouched!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-1" />
+          <h3><label for="step-1-1">Step 1: Stop earlier lab cluster, launch Lab 18's auth-enabled cluster, and verify anonymous login is rejected</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># Free ports 9042-9044 &amp; RAM from earlier labs
+docker compose -f cluster/docker-compose.yaml stop
+
+# Launch 3-node cluster with PasswordAuthenticator + CassandraAuthorizer
+docker compose -f labs/Lab18/docker-compose.yaml up -d</code></pre>
+        </div>
+        <p>Wait ~60&ndash;75 seconds for all 3 nodes to become <code>UN</code>, then verify the auth settings AND confirm anonymous <code>cqlsh</code> fails:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec auth_node1 nodetool status
+docker exec auth_node1 grep -E "^(authenticator|authorizer|role_manager):" /etc/cassandra/cassandra.yaml
+
+# Try logging in WITHOUT credentials — MUST fail with AuthenticationError!
+docker exec auth_node1 cqlsh -e "DESCRIBE KEYSPACES;"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-2" />
+          <h3><label for="step-1-2">Step 2: Log in as default cassandra/cassandra, harden system_auth RF, create admin_ops, and disable default cassandra</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># 1. Authenticate with bootstrap default superuser, harden system_auth RF, and create admin_ops
+docker exec auth_node1 cqlsh -u cassandra -p cassandra -e "
+ALTER KEYSPACE system_auth
+WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
+
+CREATE ROLE admin_ops
+WITH PASSWORD = 'AdminPass_2026'
+  AND SUPERUSER = true
+  AND LOGIN = true;
+"
+
+# 2. Propagate system_auth across all 3 replicas before relying on auth cluster-wide!
+docker exec auth_node1 nodetool repair system_auth
+
+# 3. Log in as our new named superuser (admin_ops) and lock down default 'cassandra'!
+docker exec auth_node1 cqlsh -u admin_ops -p AdminPass_2026 -e "
+ALTER ROLE cassandra WITH SUPERUSER = false AND LOGIN = false;
+LIST ROLES;
+"
+
+# 4. Confirm default cassandra/cassandra can NO LONGER log in!
+docker exec auth_node1 cqlsh -u cassandra -p cassandra -e "LIST ROLES;"</code></pre>
+        </div>
+
+        <div class="challenge-card" data-key="c1" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #1 &mdash; Hardening system_auth Replication</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why is altering <code>system_auth</code> from its default <code>SimpleStrategy (RF=1)</code> to <code>NetworkTopologyStrategy</code> + running <code>nodetool repair system_auth</code> mandatory before going to production with <code>PasswordAuthenticator</code>?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Because <code>CREATE ROLE</code> throws a syntax error unless RF &gt;= 2.</button>
+            <button type="button" class="reason-chip" data-reason="b">Because BCrypt password hashing only activates under <code>NetworkTopologyStrategy</code>.</button>
+            <button type="button" class="reason-chip" data-reason="c">With <code>RF=1</code>, all credentials and permissions live on a single node &mdash; if that node crashes, clients across the entire cluster are locked out with authentication failures!</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Auth queries run at LOCAL_QUORUM (or ONE for non-cassandra roles) against system_auth. Replicating system_auth across every DC ensures uninterrupted logins even during node outages."></div>
+        </div>
+      </section>
+
+      <!-- Activity 2: Create App Tables, RBAC Roles & Limited Users -->
+      <section class="card" id="activity-2">
+        <h2><span class="badge-num">A2</span> Activity 2: Create Reusable RBAC Roles &amp; Assign to New Password Users <span class="time-tag">~7 min</span></h2>
+        <p>
+          Now, authenticated as <code>admin_ops</code>, let's create a protected keyspace <code>lab18_secure</code> with two tables (<code>products</code> and sensitive <code>billing_secrets</code>), define two <strong>non-login permission roles</strong> (<code>readonly_analyst</code> and <code>catalog_editor</code>), and assign them to two brand-new login users!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-1" />
+          <h3><label for="step-2-1">Step 1: Create lab18_secure.products &amp; lab18_secure.billing_secrets and seed sample rows</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec auth_node1 cqlsh -u admin_ops -p AdminPass_2026 -e "
+CREATE KEYSPACE IF NOT EXISTS lab18_secure
+WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
+
+CREATE TABLE IF NOT EXISTS lab18_secure.products (
+  product_id text PRIMARY KEY,
+  name text,
+  price decimal
+);
+
+CREATE TABLE IF NOT EXISTS lab18_secure.billing_secrets (
+  account_id text PRIMARY KEY,
+  tax_id text,
+  bank_iban text
+);
+
+INSERT INTO lab18_secure.products (product_id, name, price) VALUES ('P1', '5HP Borewell Pump', 18500.00);
+INSERT INTO lab18_secure.products (product_id, name, price) VALUES ('P2', '10HP Slurry Pump',  42000.00);
+INSERT INTO lab18_secure.products (product_id, name, price) VALUES ('P3', '550W Solar Panel',  14200.00);
+
+INSERT INTO lab18_secure.billing_secrets (account_id, tax_id, bank_iban) VALUES ('ACCT-01', '27AABCB1234F1Z5', 'IN89-SECRET-0001');
+INSERT INTO lab18_secure.billing_secrets (account_id, tax_id, bank_iban) VALUES ('ACCT-02', '24AABCS9012M1Z8', 'IN89-SECRET-0002');
+"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-2" />
+          <h3><label for="step-2-2">Step 2: Create reusable RBAC roles (readonly_analyst, catalog_editor) and grant table permissions</label></h3>
+        </div>
+        <p>
+          Note Cassandra CQL's exact <code>GRANT</code> grammar: each <code>GRANT</code> statement specifies <strong>one permission</strong> (or <code>ALL PERMISSIONS</code>) per command!
+        </p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec auth_node1 cqlsh -u admin_ops -p AdminPass_2026 -e "
+-- 1. Create non-login permission roles (RBAC groups)
+CREATE ROLE readonly_analyst WITH LOGIN = false;
+CREATE ROLE catalog_editor   WITH LOGIN = false;
+
+-- 2. Grant least-privilege table permissions (notice billing_secrets stays completely locked!)
+GRANT SELECT ON TABLE lab18_secure.products TO readonly_analyst;
+
+GRANT SELECT ON TABLE lab18_secure.products TO catalog_editor;
+GRANT MODIFY ON TABLE lab18_secure.products TO catalog_editor;
+"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-3" />
+          <h3><label for="step-2-3">Step 3: Create password users (anita_analyst, rohan_editor), assign roles, and audit effective permissions</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec auth_node1 cqlsh -u admin_ops -p AdminPass_2026 -e "
+-- Create login user accounts with passwords (SUPERUSER = false)
+CREATE ROLE anita_analyst WITH PASSWORD = 'AnalystPass_123' AND LOGIN = true AND SUPERUSER = false;
+CREATE ROLE rohan_editor  WITH PASSWORD = 'EditorPass_456'  AND LOGIN = true AND SUPERUSER = false;
+
+-- Assign RBAC roles to users
+GRANT readonly_analyst TO anita_analyst;
+GRANT catalog_editor   TO rohan_editor;
+
+-- Audit roles &amp; inherited permissions!
+LIST ROLES;
+LIST ALL PERMISSIONS OF anita_analyst;
+LIST ALL PERMISSIONS OF rohan_editor;
+"</code></pre>
+        </div>
+
+        <div class="challenge-card" data-key="c2" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #2 &mdash; Reusable Non-Login RBAC Roles</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why did we grant <code>SELECT</code> to a non-login role (<code>readonly_analyst</code>) and then assign <code>readonly_analyst</code> to <code>anita_analyst</code> instead of granting table permissions directly to individual users?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Role inheritance lets you update or audit permissions in one central role for dozens of users, onboard/offboard staff with a single <code>GRANT</code>/<code>REVOKE</code>, and keep least-privilege policies consistent.</button>
+            <button type="button" class="reason-chip" data-reason="b">Because Cassandra forbids granting <code>SELECT</code> directly to a role with <code>LOGIN = true</code>.</button>
+            <button type="button" class="reason-chip" data-reason="c">Because <code>LOGIN = false</code> roles bypass <code>CassandraAuthorizer</code>.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Separating permission roles (LOGIN = false) from identity logins (LOGIN = true) is the foundation of scalable, auditable Role-Based Access Control (RBAC)."></div>
+        </div>
+      </section>
+
+      <!-- Activity 3: Login as Limited Users & Validate Permissions Live -->
+      <section class="card" id="activity-3">
+        <h2><span class="badge-num">A3</span> Activity 3: Log In with Limited Users, Validate Allowed/Denied Queries &amp; Test Revocation <span class="time-tag">~8 min</span></h2>
+        <p>
+          Time to test our security boundaries live! Let's log in as <strong><code>anita_analyst</code></strong> (read-only on <code>products</code>) and <strong><code>rohan_editor</code></strong> (read/write on <code>products</code>), verify both allowed queries and exact <code>Unauthorized</code> errors, and test live role revocation!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-1" />
+          <h3><label for="step-3-1">Step 1: Log in as anita_analyst (read-only) and test 1 ALLOWED + 3 DENIED operations</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># 1. ALLOWED: SELECT on lab18_secure.products -> SUCCEEDS!
+docker exec auth_node1 cqlsh -u anita_analyst -p AnalystPass_123 -e "SELECT * FROM lab18_secure.products;"
+
+# 2. DENIED: INSERT on lab18_secure.products -> Unauthorized (no MODIFY permission)!
+docker exec auth_node1 cqlsh -u anita_analyst -p AnalystPass_123 -e "INSERT INTO lab18_secure.products (product_id, name, price) VALUES ('P9', 'Blocked Item', 100.00);"
+
+# 3. DENIED: SELECT on lab18_secure.billing_secrets -> Unauthorized (no SELECT permission)!
+docker exec auth_node1 cqlsh -u anita_analyst -p AnalystPass_123 -e "SELECT * FROM lab18_secure.billing_secrets;"
+
+# 4. DENIED: DROP TABLE -> Unauthorized (no DROP permission)!
+docker exec auth_node1 cqlsh -u anita_analyst -p AnalystPass_123 -e "DROP TABLE lab18_secure.products;"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-2" />
+          <h3><label for="step-3-2">Step 2: Log in as rohan_editor (read/write on products only) and validate boundaries</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># 1. ALLOWED: INSERT &amp; SELECT on lab18_secure.products -> SUCCEEDS!
+docker exec auth_node1 cqlsh -u rohan_editor -p EditorPass_456 -e "
+INSERT INTO lab18_secure.products (product_id, name, price) VALUES ('P4', '5kW Solar Inverter', 58000.00);
+SELECT * FROM lab18_secure.products;
+"
+
+# 2. DENIED: ALTER TABLE on lab18_secure.products -> Unauthorized (no ALTER permission)!
+docker exec auth_node1 cqlsh -u rohan_editor -p EditorPass_456 -e "ALTER TABLE lab18_secure.products ADD discount decimal;"
+
+# 3. DENIED: SELECT on lab18_secure.billing_secrets -> Unauthorized (table is isolated)!
+docker exec auth_node1 cqlsh -u rohan_editor -p EditorPass_456 -e "SELECT * FROM lab18_secure.billing_secrets;"</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-3" />
+          <h3><label for="step-3-3">Step 3: Revoke catalog_editor from rohan_editor and prove immediate write lockout</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code># 1. admin_ops revokes catalog_editor from rohan_editor
+docker exec auth_node1 cqlsh -u admin_ops -p AdminPass_2026 -e "REVOKE catalog_editor FROM rohan_editor; LIST ALL PERMISSIONS OF rohan_editor;"
+
+# 2. Wait 3 seconds for permissions_validity cache (default 2000ms) to expire, then test rohan_editor again!
+docker exec auth_node1 bash -c "sleep 3 &amp;&amp; cqlsh -u rohan_editor -p EditorPass_456 -e \"INSERT INTO lab18_secure.products (product_id, name, price) VALUES ('P5', 'Should Fail', 999.00);\""</code></pre>
+        </div>
+        <p>
+          <strong>Look at that error:</strong> <code>Unauthorized: User rohan_editor has no MODIFY permission on &lt;table lab18_secure.products&gt;</code>! Revoking the role instantly removed all inherited permissions once the 2-second permissions cache expired!
+        </p>
+
+        <div class="challenge-card" data-key="c3" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #3 &mdash; Cassandra Permissions Cache Behavior</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">In Step 3 we waited 3 seconds after running <code>REVOKE catalog_editor FROM rohan_editor;</code> before re-testing. Why might a revoked user's queries still succeed for up to 2 seconds right after <code>REVOKE</code>?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Because <code>REVOKE</code> only takes effect after restarting Cassandra.</button>
+            <button type="button" class="reason-chip" data-reason="b">Because Cassandra caches role permissions in memory for <code>permissions_validity</code> (default <code>2000ms</code> in <code>cassandra.yaml</code>) to avoid hitting <code>system_auth</code> on every single query.</button>
+            <button type="button" class="reason-chip" data-reason="c">Because <code>REVOKE</code> waits for <code>gc_grace_seconds</code> (10 days) to expire.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Both credentials_validity and permissions_validity default to 2000ms (2 seconds) in cassandra.yaml—balancing fast query performance with near-immediate revocation."></div>
+        </div>
+      </section>
+
+      <!-- Activity 4: Interactive RBAC Permission Validator Drill -->
+      <section class="card" id="activity-4">
+        <h2><span class="badge-num">A4</span> Activity 4: Interactive RBAC Permission Validator Drill <span class="time-tag">~5 min</span></h2>
+        <p>
+          Review the 3-role policy below and predict whether Cassandra's <code>CassandraAuthorizer</code> will <strong>Allow</strong> or reject as <strong>Unauthorized</strong> each of the 6 CQL statements!
+        </p>
+
+        <div class="pv-widget" id="rbac-drill">
+          <div class="pv-head">
+            <span class="pv-title">Interactive RBAC Judge: Allowed or Unauthorized?</span>
+            <span class="pv-score" id="pv-score">0 / 6 verified</span>
+          </div>
+          <div class="pv-policy">
+            ROLE readonly_analyst &rarr; SELECT on TABLE lab18_secure.products (assigned to: anita)<br />
+            ROLE catalog_editor &rarr; SELECT, MODIFY on TABLE lab18_secure.products (assigned to: rohan)<br />
+            ROLE keyspace_ops &rarr; CREATE, ALTER on KEYSPACE lab18_secure (assigned to: priya)
+          </div>
+          <div class="pv-rows" id="pv-rows"></div>
+        </div>
+
+        <div class="challenge-card" data-key="c4" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Student Challenge #4 &mdash; Authentication vs. Authorization Pitfall</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">An operator sets <code>authenticator: PasswordAuthenticator</code> in <code>cassandra.yaml</code> but forgets to change <code>authorizer</code> (leaving it as default <code>AllowAllAuthorizer</code>). What happens when <code>anita_analyst</code> logs in?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a"><code>anita_analyst</code> cannot log in at all.</button>
+            <button type="button" class="reason-chip" data-reason="b">Cassandra automatically switches to <code>CassandraAuthorizer</code> behind the scenes.</button>
+            <button type="button" class="reason-chip" data-reason="c">She must supply a valid password to log in (Authentication works), but once logged in she can <code>SELECT</code>, <code>INSERT</code>, or even <code>DROP</code> ANY table because <code>AllowAllAuthorizer</code> enforces zero permissions!</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Authentication (who are you?) and Authorization (what can you do?) are separate plugins in Cassandra! Always enable BOTH PasswordAuthenticator AND CassandraAuthorizer together for RBAC."></div>
+        </div>
+
+        <!-- RBAC Mastery Board -->
+        <div class="discovery-board" aria-live="polite">
+          <div class="discovery-board-head">
+            <span class="discovery-board-title">Cassandra Authentication &amp; RBAC Mastery Board</span>
+            <span class="discovery-board-sub">Unlock all 4 milestones across Activities 1&ndash;4</span>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. system_auth RF</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. RBAC Roles</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. Revoke &amp; Cache</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. AuthN + AuthZ</div><span class="cl-state">Locked ?</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 5: Cleanup -->
+      <section class="card" id="cleanup">
+        <h2><span class="badge-num">A5</span> Activity 5: Tear Down Lab 18 Auth Cluster <span class="time-tag">~1 min</span></h2>
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-5-1" />
+          <h3><label for="step-5-1">Step 1: Remove Lab 18 containers &amp; volumes cleanly</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker compose -f labs/Lab18/docker-compose.yaml down -v
+
+# Optional: Restart your main TrainingCluster for earlier labs
+# docker compose -f cluster/docker-compose.yaml up -d</code></pre>
+        </div>
+      </section>
+
+      <!-- 3. Cassandra RBAC Cheat Sheet -->
+      <section class="card" id="summary">
+        <h2><span class="badge-num">3</span> Quick Reference: Cassandra 5.0 Permissions &amp; RBAC Commands</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Permission / Command</th>
+                <th>Controls / Effect</th>
+                <th>Example</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>SELECT</code></td>
+                <td>Allows <code>SELECT</code> reads on keyspace/table</td>
+                <td><code>GRANT SELECT ON TABLE ks.tbl TO role_ro;</code></td>
+              </tr>
+              <tr>
+                <td><code>MODIFY</code></td>
+                <td>Allows <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, <code>TRUNCATE</code></td>
+                <td><code>GRANT MODIFY ON TABLE ks.tbl TO role_rw;</code></td>
+              </tr>
+              <tr>
+                <td><code>CREATE</code> / <code>ALTER</code> / <code>DROP</code></td>
+                <td>Schema DDL operations on keyspaces, tables, types, roles</td>
+                <td><code>GRANT ALTER ON KEYSPACE ks TO role_ddl;</code></td>
+              </tr>
+              <tr>
+                <td><code>AUTHORIZE</code></td>
+                <td>Allows granting/revoking permissions on a resource</td>
+                <td><code>GRANT AUTHORIZE ON KEYSPACE ks TO role_lead;</code></td>
+              </tr>
+              <tr>
+                <td><code>LIST ROLES</code> / <code>LIST ALL PERMISSIONS</code></td>
+                <td>Audits role hierarchy &amp; effective inherited permissions</td>
+                <td><code>LIST ALL PERMISSIONS OF anita_analyst;</code></td>
+              </tr>
+              <tr>
+                <td><code>REVOKE</code></td>
+                <td>Removes role membership or specific table permission</td>
+                <td><code>REVOKE catalog_editor FROM rohan_editor;</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Knowledge Check (5 Questions) -->
+      <section class="card" id="knowledge-check">
+        <h2><span class="badge-num">4</span> Knowledge Check</h2>
+        <p>Verify your mastery of Cassandra Authentication &amp; RBAC with these 5 questions.</p>
+
+        <form id="quiz-form">
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">1. Which pair of <code>cassandra.yaml</code> settings enables BOTH username/password authentication AND role-based permission enforcement?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q1" value="a" /> <code>AllowAllAuthenticator</code> + <code>AllowAllAuthorizer</code></label>
+              <label class="quiz-option"><input type="radio" name="q1" value="b" /> <code>PasswordAuthenticator</code> + <code>CassandraAuthorizer</code></label>
+              <label class="quiz-option"><input type="radio" name="q1" value="c" /> <code>PasswordAuthenticator</code> + <code>AllowAllAuthorizer</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="PasswordAuthenticator verifies credentials (AuthN) while CassandraAuthorizer enforces GRANT/REVOKE permissions (AuthZ)."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">2. Which CQL permission is required for a user to execute <code>INSERT</code>, <code>UPDATE</code>, and <code>DELETE</code> on a table?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q2" value="a" /> <code>MODIFY</code></label>
+              <label class="quiz-option"><input type="radio" name="q2" value="b" /> <code>ALTER</code></label>
+              <label class="quiz-option"><input type="radio" name="q2" value="c" /> <code>SELECT</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="MODIFY covers data mutations (INSERT, UPDATE, DELETE, TRUNCATE), whereas ALTER covers schema DDL changes like ALTER TABLE."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">3. What should you do with the built-in default <code>cassandra</code> / <code>cassandra</code> superuser account right after creating your named <code>admin_ops</code> superuser?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q3" value="a" /> Leave its password as <code>cassandra</code> so scripts keep working.</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="b" /> Grant <code>readonly_analyst</code> to <code>cassandra</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="c" /> Confirm <code>admin_ops</code> logs in cleanly, then disable <code>cassandra</code> (<code>ALTER ROLE cassandra WITH SUPERUSER = false AND LOGIN = false;</code>) or change its password &amp; drop it.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Leaving the default cassandra/cassandra superuser enabled is a severe security vulnerability—lock it down immediately once your named admin superuser is verified."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">4. Which CQL statement correctly grants BOTH <code>SELECT</code> and <code>MODIFY</code> on <code>lab18_secure.products</code> to role <code>catalog_editor</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> <code>GRANT SELECT, MODIFY ON TABLE lab18_secure.products TO catalog_editor;</code></label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> Two separate statements: <code>GRANT SELECT ON TABLE ...;</code> and <code>GRANT MODIFY ON TABLE ...;</code></label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> <code>ALTER ROLE catalog_editor ADD SELECT MODIFY;</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="In Cassandra CQL, each GRANT statement takes a single permission (or ALL PERMISSIONS)—comma-separated lists throw a SyntaxException."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">5. How do you audit all effective permissions (including those inherited from parent roles) for user <code>anita_analyst</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q5" value="a" /> <code>LIST ALL PERMISSIONS OF anita_analyst;</code></label>
+              <label class="quiz-option"><input type="radio" name="q5" value="b" /> <code>nodetool status anita_analyst</code></label>
+              <label class="quiz-option"><input type="radio" name="q5" value="c" /> <code>DESCRIBE USER anita_analyst;</code></label>
+            </div>
+            <div class="quiz-feedback" data-explanation="LIST ALL PERMISSIONS OF <role> recursively displays every direct and inherited permission granted to that user."></div>
+          </div>
+
+          <div class="quiz-actions">
+            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
+            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
+            <span class="score-banner" id="quiz-score"></span>
+          </div>
+        </form>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 18: Authentication &amp; Role-Based Access Control (RBAC)
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // Copy-to-clipboard for code blocks
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1600);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1600);
+        }
+      });
+    });
+
+    // Step progress tracker
+    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
+    const progressBar = document.getElementById("progress-bar");
+    const progressText = document.getElementById("progress-text");
+
+    function updateProgress() {
+      const done = stepChecks.filter((cb) => cb.checked).length;
+      const total = stepChecks.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      progressBar.style.width = pct + "%";
+      progressText.textContent = `${done} / ${total} steps`;
+    }
+
+    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
+    updateProgress();
+
+    // Interactive RBAC Studio
+    const rbTabsData = {
+      pipeline: {
+        visual: `
+          <div class="sec-box">
+            <div class="sec-head">2-Stage Security Pipeline on Every Client Connection</div>
+            <div class="sec-rows">
+              <div class="s-row"><span class="a">1. AuthN (PasswordAuthenticator)</span><span class="b">Checks BCrypt hash in system_auth.roles</span></div>
+              <div class="s-row"><span class="a">2. AuthZ (CassandraAuthorizer)</span><span class="b">Checks system_auth.role_permissions</span></div>
+              <div class="s-row"><span class="a">3. Memory Cache</span><span class="b">credentials/permissions_validity = 2000ms</span></div>
+            </div>
+          </div>
+        `,
+        code: "# /etc/cassandra/cassandra.yaml\nauthenticator: PasswordAuthenticator\nauthorizer: CassandraAuthorizer\nrole_manager: CassandraRoleManager",
+        note: "<strong>Both Are Required:</strong> Authentication verifies <em>who you are</em>; Authorization verifies <em>what you may do</em>. Always enable both together!"
+      },
+      hierarchy: {
+        visual: `
+          <div class="sec-box purple">
+            <div class="sec-head">Role Inheritance (Non-Login Groups -&gt; Login Users)</div>
+            <div class="sec-rows">
+              <div class="s-row"><span class="a">readonly_analyst (LOGIN=false)</span><span class="b">SELECT on products -&gt; granted to anita_analyst</span></div>
+              <div class="s-row"><span class="a">catalog_editor (LOGIN=false)</span><span class="b">SELECT+MODIFY on products -&gt; granted to rohan_editor</span></div>
+              <div class="s-row deny"><span class="a">lab18_secure.billing_secrets</span><span class="b">NO grants -&gt; BLOCKED for both users!</span></div>
+            </div>
+          </div>
+        `,
+        code: "CREATE ROLE readonly_analyst WITH LOGIN = false;\nGRANT SELECT ON TABLE lab18_secure.products TO readonly_analyst;\nCREATE ROLE anita_analyst WITH PASSWORD = 'AnalystPass_123' AND LOGIN = true;\nGRANT readonly_analyst TO anita_analyst;",
+        note: "<strong>Clean Governance:</strong> Grant permissions to functional roles (<code>LOGIN = false</code>), then assign those roles to individual users or microservice accounts!"
+      },
+      harden: {
+        visual: `
+          <div class="sec-box rose">
+            <div class="sec-head">Day-1 Production Hardening Checklist</div>
+            <div class="sec-rows">
+              <div class="s-row"><span class="a">1. Alter system_auth RF</span><span class="b">SimpleStrategy(1) -&gt; NTS {DC1:2, DC2:1}</span></div>
+              <div class="s-row"><span class="a">2. nodetool repair system_auth</span><span class="b">Syncs auth tables to all replicas</span></div>
+              <div class="s-row"><span class="a">3. Create admin_ops superuser</span><span class="b">Named superuser + strong password</span></div>
+              <div class="s-row deny"><span class="a">4. Disable default 'cassandra'</span><span class="b">SUPERUSER=false, LOGIN=false</span></div>
+            </div>
+          </div>
+        `,
+        code: "ALTER KEYSPACE system_auth\nWITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};\n-- Then: nodetool repair system_auth\nALTER ROLE cassandra WITH SUPERUSER = false AND LOGIN = false;",
+        note: "<strong>Never Skip Repair:</strong> Always run <code>nodetool repair system_auth</code> immediately after increasing RF so every node holds the roles &amp; permissions!"
+      },
+      matrix: {
+        visual: `
+          <div class="sec-box green">
+            <div class="sec-head">Live Enforcement Outcomes</div>
+            <div class="sec-rows">
+              <div class="s-row"><span class="a">anita_analyst: SELECT products</span><span class="b">ALLOWED (via readonly_analyst)</span></div>
+              <div class="s-row deny"><span class="a">anita_analyst: INSERT products</span><span class="b">Unauthorized (no MODIFY!)</span></div>
+              <div class="s-row"><span class="a">rohan_editor: INSERT products</span><span class="b">ALLOWED (via catalog_editor)</span></div>
+              <div class="s-row deny"><span class="a">rohan_editor: SELECT billing_secrets</span><span class="b">Unauthorized (no SELECT!)</span></div>
+            </div>
+          </div>
+        `,
+        code: "cqlsh -u anita_analyst -p AnalystPass_123\n-- SELECT * FROM lab18_secure.products;        -> OK\n-- INSERT INTO lab18_secure.products ...;      -> Unauthorized!",
+        note: "<strong>Default Deny:</strong> Under <code>CassandraAuthorizer</code>, every non-superuser starts with <strong>zero</strong> permissions until explicitly granted!"
+      }
+    };
+
+    const rbTabs = Array.from(document.querySelectorAll(".rb-tab[data-tab]"));
+    const rbVisEl = document.getElementById("rb-visual");
+    const rbCodeEl = document.getElementById("rb-code");
+    const rbNoteEl = document.getElementById("rb-note");
+
+    function renderRbTab(key) {
+      const d = rbTabsData[key];
+      rbVisEl.innerHTML = d.visual;
+      rbCodeEl.textContent = d.code;
+      rbNoteEl.innerHTML = d.note;
+    }
+
+    rbTabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        rbTabs.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderRbTab(btn.dataset.tab);
+      });
+    });
+
+    renderRbTab("pipeline");
+
+    // Interactive RBAC Permission Validator Drill
+    const pvItems = [
+      {
+        sql: "[anita] SELECT * FROM lab18_secure.products;",
+        ans: "allow",
+        why: "Allowed! anita inherits SELECT on TABLE lab18_secure.products via readonly_analyst."
+      },
+      {
+        sql: "[anita] DELETE FROM lab18_secure.products WHERE product_id = 'P1';",
+        ans: "deny",
+        why: "Unauthorized! DELETE requires MODIFY permission, and anita only has SELECT."
+      },
+      {
+        sql: "[rohan] UPDATE lab18_secure.products SET price = 19000 WHERE product_id = 'P1';",
+        ans: "allow",
+        why: "Allowed! rohan inherits MODIFY on lab18_secure.products via catalog_editor (covering INSERT, UPDATE, DELETE, TRUNCATE)."
+      },
+      {
+        sql: "[rohan] SELECT * FROM lab18_secure.billing_secrets;",
+        ans: "deny",
+        why: "Unauthorized! catalog_editor's grants are scoped strictly to TABLE products, not KEYSPACE lab18_secure."
+      },
+      {
+        sql: "[priya] ALTER TABLE lab18_secure.products ADD rating decimal;",
+        ans: "allow",
+        why: "Allowed! priya inherits ALTER on KEYSPACE lab18_secure (keyspace-level permissions cascade to all tables inside that keyspace)."
+      },
+      {
+        sql: "[priya] DROP TABLE lab18_secure.products;",
+        ans: "deny",
+        why: "Unauthorized! keyspace_ops only has CREATE and ALTER — dropping a table requires explicit DROP permission."
+      }
+    ];
+
+    const pvRowsEl = document.getElementById("pv-rows");
+    const pvScoreEl = document.getElementById("pv-score");
+    const pvSolved = new Set();
+
+    pvRowsEl.innerHTML = pvItems
+      .map((item, idx) => `
+        <div class="pv-row" id="pvr-${idx}">
+          <div class="pv-top">
+            <span class="pv-sql">${item.sql}</span>
+            <div class="pv-btns">
+              <button type="button" class="pv-btn" data-idx="${idx}" data-choice="allow">Allowed</button>
+              <button type="button" class="pv-btn" data-idx="${idx}" data-choice="deny">Unauthorized</button>
+            </div>
+          </div>
+          <div class="pv-why" id="pvw-${idx}"></div>
+        </div>
+      `)
+      .join("");
+
+    pvRowsEl.querySelectorAll(".pv-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx);
+        const choice = btn.dataset.choice;
+        const row = document.getElementById(`pvr-${idx}`);
+        const why = document.getElementById(`pvw-${idx}`);
+        const ok = choice === pvItems[idx].ans;
+
+        row.querySelectorAll(".pv-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
+        row.classList.remove("ok", "bad");
+
+        if (ok) {
+          btn.classList.add("hit-ok");
+          row.classList.add("ok");
+          why.textContent = "Correct! " + pvItems[idx].why;
+          pvSolved.add(idx);
+        } else {
+          btn.classList.add("hit-bad");
+          row.classList.add("bad");
+          why.textContent = "Not quite \u2014 " + pvItems[idx].why;
+          pvSolved.delete(idx);
+        }
+        pvScoreEl.textContent = `${pvSolved.size} / ${pvItems.length} verified`;
+      });
+    });
+
+    // Gamified Student Challenges + Mastery Board
+    const STORAGE_KEY = "cassandra_lab18_rbac_v1";
+    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
+    const obsProgressBar = document.getElementById("obs-progress-bar");
+    const obsProgressText = document.getElementById("obs-progress-text");
+    const xpTotalEl = document.getElementById("xp-total");
+    const streakEl = document.getElementById("streak-count");
+    const resetLabBtn = document.getElementById("reset-lab-btn");
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
+      } catch {
+        return { solved: {}, streak: 0 };
+      }
+    }
+
+    function saveState(st) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const labState = loadState();
+    if (!labState.solved) labState.solved = {};
+
+    function unlockTile(key) {
+      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
+      if (!tile) return;
+      tile.classList.add("unlocked");
+      tile.querySelector(".cl-state").textContent = "Mastered";
+    }
+
+    function updateHud() {
+      const solvedCount = challengeCards.filter((c) => labState.solved[c.dataset.key]).length;
+      const total = challengeCards.length;
+      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
+      obsProgressBar.style.width = pct + "%";
+      obsProgressText.textContent = `${solvedCount} / ${total}`;
+      xpTotalEl.textContent = `${solvedCount * 10} XP`;
+      streakEl.textContent = `${labState.streak || 0}`;
+    }
+
+    challengeCards.forEach((card) => {
+      const key = card.dataset.key;
+      const expected = card.dataset.reason;
+      const chips = Array.from(card.querySelectorAll(".reason-chip"));
+      const verifyBtn = card.querySelector(".verify-btn");
+      const feedback = card.querySelector(".challenge-feedback");
+      const xpPill = card.querySelector(".xp-pill");
+      let chosen = null;
+
+      chips.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          chips.forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          chosen = btn.dataset.reason;
+        });
+      });
+
+      function markSolved() {
+        card.classList.add("solved");
+        xpPill.textContent = "Solved +10 XP";
+        verifyBtn.textContent = "Unlocked";
+        feedback.className = "challenge-feedback ok";
+        feedback.textContent = "Correct! " + feedback.dataset.explanation;
+        unlockTile(key);
+      }
+
+      if (labState.solved[key]) {
+        chosen = expected;
+        const matchChip = chips.find((b) => b.dataset.reason === expected);
+        if (matchChip) matchChip.classList.add("selected");
+        markSolved();
+      }
+
+      verifyBtn.addEventListener("click", () => {
+        if (!chosen) {
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Select an option above first, then click Verify & Unlock.";
+          return;
+        }
+        if (chosen === expected) {
+          if (!labState.solved[key]) {
+            labState.solved[key] = true;
+            labState.streak = (labState.streak || 0) + 1;
+            saveState(labState);
+          }
+          markSolved();
+          updateHud();
+        } else {
+          labState.streak = 0;
+          saveState(labState);
+          updateHud();
+          feedback.className = "challenge-feedback bad";
+          feedback.textContent = "Not quite \u2014 review the Interactive RBAC Studio and try again!";
+        }
+      });
+    });
+
+    resetLabBtn.addEventListener("click", () => {
+      if (!confirm("Reset all Lab 18 challenges and XP?")) return;
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      location.reload();
+    });
+
+    updateHud();
+
+    // Knowledge Check Quiz
+    const checkBtn = document.getElementById("check-quiz-btn");
+    const resetBtn = document.getElementById("reset-quiz-btn");
+    const scoreBanner = document.getElementById("quiz-score");
+    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
+
+    checkBtn.addEventListener("click", () => {
+      let score = 0;
+      quizItems.forEach((item) => {
+        const expected = item.dataset.answer;
+        const selected = item.querySelector("input[type='radio']:checked");
+        const feedback = item.querySelector(".quiz-feedback");
+        const explanation = feedback.dataset.explanation;
+
+        if (!selected) {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Please select an answer before checking.";
+          return;
+        }
+
+        if (selected.value === expected) {
+          score += 1;
+          feedback.className = "quiz-feedback correct";
+          feedback.textContent = "Correct! " + explanation;
+        } else {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.textContent = "Not quite. " + explanation;
+        }
+      });
+
+      scoreBanner.style.display = "inline-block";
+      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      document.getElementById("quiz-form").reset();
+      quizItems.forEach((item) => {
+        const feedback = item.querySelector(".quiz-feedback");
+        feedback.className = "quiz-feedback";
+        feedback.textContent = "";
+      });
+      scoreBanner.style.display = "none";
+      scoreBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>

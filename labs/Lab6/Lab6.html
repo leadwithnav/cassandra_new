@@ -1,0 +1,1896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 6: Hinted Handoff, Read Repair &amp; Anti-Entropy Repair</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #dde4ee;
+      --text: #1e293b;
+      --text-muted: #526277;
+      --primary: #0f62fe;
+      --primary-dark: #0043ce;
+      --primary-soft: #edf4ff;
+      --teal: #0d9488;
+      --teal-soft: #ecfdf5;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #f59e0b;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --code-header: #1e293b;
+      --success: #15803d;
+      --success-bg: #f0fdf4;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --radius: 10px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    /* Layout */
+    .page-wrapper {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      max-width: 1280px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 28px 24px 64px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin: 0 0 12px;
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .toc-list li { margin: 4px 0; }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 6px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-list a:hover {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .progress-box {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--surface-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--teal));
+      transition: width 0.25s ease;
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .hud-stat {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .hud-stat .num {
+      display: block;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .hud-stat .lbl {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .sidebar-actions { margin-top: 12px; }
+    .sidebar-actions .btn { width: 100%; font-size: 0.82rem; padding: 8px 10px; }
+
+    /* Main Content */
+    .content { min-width: 0; }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #0b2545 0%, #1d3557 52%, #0d9488 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 32px 36px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 25px rgba(11, 37, 69, 0.16);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 {
+      margin: 0 0 16px;
+      font-size: 1.9rem;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.86rem;
+    }
+
+    .pill strong { font-weight: 600; opacity: 0.9; }
+
+    /* Cards */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 32px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 20px;
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 1.4rem;
+      color: #0f172a;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--surface-subtle);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 7px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .time-tag {
+      margin-left: auto;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      color: var(--text-muted);
+    }
+
+    h3 { margin: 22px 0 10px; font-size: 1.08rem; color: #0f172a; }
+    p { margin: 0 0 14px; }
+    ul, ol { margin: 0 0 16px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--surface-subtle);
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+    }
+
+    /* Step Checkbox */
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 22px 0 10px;
+    }
+
+    .step-header h3 { margin: 0; }
+    .step-check { width: 18px; height: 18px; accent-color: var(--teal); cursor: pointer; flex-shrink: 0; }
+
+    /* Code Blocks */
+    .code-block {
+      margin: 12px 0 18px;
+      border-radius: 9px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      background: var(--code-bg);
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: var(--code-header);
+      color: #94a3b8;
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 5px;
+      padding: 3px 10px;
+      font-size: 0.76rem;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .copy-btn.copied { background: #15803d; border-color: #16a34a; color: #ffffff; }
+
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      color: var(--code-text);
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      line-height: 1.55;
+    }
+
+    pre code { background: none; color: inherit; padding: 0; border: none; font-size: inherit; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin: 16px 0;
+      border-left: 4px solid;
+      font-size: 0.94rem;
+    }
+
+    .callout-title { font-weight: 700; margin-bottom: 4px; display: block; }
+    .callout.note { background: var(--primary-soft); border-left-color: var(--primary); color: #1e3a5f; }
+    .callout.instructor { background: var(--amber-soft); border-left-color: var(--amber-border); color: #78350f; }
+    .callout.warn { background: #fef2f2; border-left-color: #dc2626; color: #7f1d1d; }
+
+    /* Interactive 3-Layer Consistency Defense Arena */
+    .defense-arena {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 13px;
+      padding: 20px 22px;
+      margin: 16px 0;
+      border: 1px solid #1e293b;
+    }
+
+    /* 3-Layer Defense Timeline Strip */
+    .layer-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .layer-card {
+      text-align: left;
+      background: #1e293b;
+      border: 1.5px solid #334155;
+      border-top: 4px solid #475569;
+      border-radius: 10px;
+      padding: 12px 14px;
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .layer-card:hover {
+      border-color: #60a5fa;
+      transform: translateY(-2px);
+    }
+
+    .layer-card.l1.active { border-color: #f59e0b; border-top-color: #f59e0b; background: rgba(245, 158, 11, 0.13); color: #ffffff; }
+    .layer-card.l2.active { border-color: #38bdf8; border-top-color: #38bdf8; background: rgba(56, 189, 248, 0.14); color: #ffffff; }
+    .layer-card.l3.active { border-color: #14b8a6; border-top-color: #14b8a6; background: rgba(20, 184, 166, 0.15); color: #ffffff; }
+
+    .layer-kicker {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 5px;
+      color: #94a3b8;
+    }
+
+    .layer-time {
+      font-family: var(--font-mono);
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #0f172a;
+      color: #5eead4;
+      font-size: 0.69rem;
+    }
+
+    .layer-name {
+      font-size: 0.94rem;
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 3px;
+    }
+
+    .layer-scope {
+      font-size: 0.76rem;
+      color: #94a3b8;
+      line-height: 1.35;
+    }
+
+    .layer-card.active .layer-scope { color: #e2e8f0; }
+
+    /* Topology SVG Canvas */
+    .arena-canvas-wrap {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 14px;
+      overflow-x: auto;
+    }
+
+    .arena-node-box {
+      transition: fill 0.3s ease, stroke 0.3s ease, opacity 0.3s ease;
+    }
+
+    .arena-wire {
+      fill: none;
+      stroke: #334155;
+      stroke-width: 2.2;
+      transition: stroke 0.25s ease, stroke-width 0.25s ease;
+    }
+
+    .arena-wire.lit-green { stroke: #22c55e; stroke-width: 3.2; }
+    .arena-wire.lit-amber { stroke: #f59e0b; stroke-width: 3.2; }
+    .arena-wire.lit-cyan { stroke: #38bdf8; stroke-width: 3.2; }
+    .arena-wire.lit-purple { stroke: #a78bfa; stroke-width: 3.2; }
+    .arena-wire.lit-red { stroke: #ef4444; stroke-width: 2.6; stroke-dasharray: 5 5; }
+
+    .packet-group {
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+
+    /* Step Scrubber & Narration */
+    .scrubber-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .step-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .step-pill {
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #94a3b8;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .step-pill:hover { border-color: #60a5fa; color: #ffffff; }
+    .step-pill.active { background: var(--primary); border-color: #60a5fa; color: #ffffff; }
+    .step-pill.done { border-color: #22c55e; color: #86efac; }
+
+    .arena-play-btn {
+      border: 1px solid #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      border-radius: 8px;
+      padding: 6px 13px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .arena-play-btn:hover { background: rgba(56, 189, 248, 0.26); color: #ffffff; }
+
+    .arena-caption {
+      background: #111c33;
+      border: 1px solid #263554;
+      border-left: 4px solid #38bdf8;
+      border-radius: 8px;
+      padding: 12px 15px;
+      font-size: 0.88rem;
+      color: #e2e8f0;
+      line-height: 1.5;
+    }
+
+    .arena-caption strong { color: #5eead4; }
+
+    @media (max-width: 780px) {
+      .layer-strip { grid-template-columns: 1fr; }
+    }
+
+    /* Comparison Table */
+    .table-wrap { overflow-x: auto; margin: 14px 0 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.91rem; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-subtle); font-weight: 700; color: #0f172a; }
+    tbody tr:hover { background: #f8fafc; }
+
+    /* Quick Challenge Cards */
+    .challenge-card {
+      background: linear-gradient(180deg, #fafcff 0%, #f4f7fb 100%);
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 15px 18px;
+      margin: 14px 0 22px;
+    }
+
+    .challenge-card.solved {
+      border-left-color: #16a34a;
+      background: linear-gradient(180deg, #f9fefb 0%, #f0fdf4 100%);
+    }
+
+    .challenge-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .challenge-badge { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--primary); }
+    .challenge-card.solved .challenge-badge { color: var(--success); }
+
+    .xp-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: #dbeafe;
+      color: #1e40af;
+    }
+
+    .challenge-card.solved .xp-pill { background: #dcfce7; color: #15803d; }
+
+    .challenge-q { font-weight: 700; font-size: 0.93rem; color: #0f172a; margin: 0 0 10px; }
+
+    .reason-chips {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .reason-chip {
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--text);
+      font-size: 0.86rem;
+      line-height: 1.4;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reason-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .reason-chip.selected { border-color: var(--primary); background: #dbeafe; color: #1e3a8a; font-weight: 600; }
+
+    .challenge-feedback {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+
+    .challenge-feedback.correct { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .challenge-feedback.warn { display: block; background: var(--amber-soft); border: 1px solid #fcd34d; color: #92400e; }
+    .challenge-feedback.incorrect { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+
+    /* Mastery Board */
+    .discovery-board {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 11px;
+      padding: 18px 20px;
+      margin: 18px 0 6px;
+    }
+
+    .discovery-board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .discovery-board-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; }
+    .discovery-board-sub { font-size: 0.78rem; color: #94a3b8; }
+
+    .discovery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .disc-tile {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 11px 10px;
+      text-align: center;
+      transition: all 0.25s ease;
+    }
+
+    .disc-tile .cl-name { font-family: var(--font-mono); font-size: 0.82rem; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; }
+    .disc-tile .cl-state { display: inline-block; font-size: 0.73rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #334155; color: #94a3b8; }
+    .disc-tile.unlocked { background: rgba(22, 163, 74, 0.16); border-color: #22c55e; }
+    .disc-tile.unlocked .cl-name { color: #ffffff; }
+    .disc-tile.unlocked .cl-state { background: #16a34a; color: #ffffff; }
+
+    /* Buttons */
+    .btn { border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
+    .btn-sm { padding: 7px 14px; font-size: 0.83rem; border-radius: 7px; }
+    .btn-primary { background: var(--primary); color: #ffffff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #e2e8f0; }
+
+    /* Summary Grid */
+    .takeaways { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 12px; }
+    .takeaway-card { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+    .takeaway-card strong { display: block; margin-bottom: 4px; color: #0f172a; }
+
+    /* Knowledge Check */
+    .quiz-item { border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; background: #fcfdff; }
+    .quiz-question { font-weight: 700; margin-bottom: 12px; color: #0f172a; }
+    .quiz-options { display: flex; flex-direction: column; gap: 8px; }
+    .quiz-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.92rem;
+    }
+    .quiz-option:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .quiz-option input[type="radio"] { margin-top: 3px; accent-color: var(--primary); }
+    .quiz-feedback { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 7px; font-size: 0.9rem; }
+    .quiz-feedback.correct { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
+    .quiz-feedback.incorrect { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
+    .quiz-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+    .score-banner { display: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; font-size: 0.92rem; background: var(--teal-soft); color: #0f766e; border: 1px solid #99f6e4; }
+
+    footer { text-align: center; font-size: 0.84rem; color: var(--text-muted); margin-top: 24px; }
+
+    @media (max-width: 960px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 16px 14px 48px; }
+      .sidebar { position: static; }
+      .hero { padding: 24px 22px; }
+      section.card { padding: 22px 18px; }
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .sidebar, .copy-btn, .quiz-actions, .layer-strip, .scrubber-bar { display: none !important; }
+      .page-wrapper { display: block; padding: 0; }
+      section.card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sidebar -->
+    <aside class="sidebar" aria-label="Lab navigation">
+      <p class="sidebar-title">Lab 6 Contents</p>
+      <ul class="toc-list">
+        <li><a href="#objectives">1. Learning Objectives</a></li>
+        <li><a href="#simulator">2. 3-Layer Defense Arena</a></li>
+        <li><a href="#activity-1">Activity 1: Hinted Handoff</a></li>
+        <li><a href="#activity-2">Activity 2: Read Repair</a></li>
+        <li><a href="#activity-3">Activity 3: Anti-Entropy Repair</a></li>
+        <li><a href="#cleanup">Activity 4: Cleanup</a></li>
+        <li><a href="#summary">3. Summary &amp; Takeaways</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+      </ul>
+
+      <div class="progress-box">
+        <div class="progress-label">
+          <span>Lab Progress</span>
+          <span id="progress-text">0 / 13 steps</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <div class="progress-label" style="margin-top: 12px;">
+          <span>Challenges Solved</span>
+          <span id="obs-progress-text">0 / 3</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" id="obs-progress-bar"></div>
+        </div>
+
+        <div class="hud-grid">
+          <div class="hud-stat">
+            <span class="num" id="xp-total">0 XP</span>
+            <span class="lbl">Lab Score</span>
+          </div>
+          <div class="hud-stat">
+            <span class="num" id="streak-count">0</span>
+            <span class="lbl">Streak</span>
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
+        <h1>Lab 6: Keeping Replicas in Sync &mdash; Hinted Handoff, Read Repair &amp; Anti-Entropy Repair</h1>
+        <div class="meta-pills">
+          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 2-DC / 3-Node Cluster</span>
+          <span class="pill"><strong>Duration:</strong> 25 minutes</span>
+          <span class="pill"><strong>Difficulty:</strong> Intermediate</span>
+        </div>
+      </header>
+
+      <!-- 1. Learning Objectives -->
+      <section class="card" id="objectives">
+        <h2><span class="badge-num">1</span> Learning Objectives</h2>
+        <p>By the end of this lab, participants will be able to:</p>
+        <ul>
+          <li>Observe <strong>Hinted Handoff</strong> buffering missed writes on disk during brief node outages and automatically replaying them upon recovery.</li>
+          <li>Intentionally create replica divergence, trigger synchronous <strong>Read Repair</strong> via digest mismatch, and watch it heal a stale replica in <code>TRACING ON</code>.</li>
+          <li>Run <strong>Anti-Entropy Repair</strong> (<code>nodetool repair</code>) using <strong>Merkle Trees</strong> to synchronize cold partitions that neither hints nor reads repaired.</li>
+          <li>Explain when each of Cassandra's three anti-entropy defenses applies and why regular repair within <code>gc_grace_seconds</code> is essential.</li>
+        </ul>
+      </section>
+
+      <!-- 2. Interactive 3-Line Defense Simulator -->
+      <section class="card" id="simulator">
+        <h2><span class="badge-num">2</span> Interactive Cluster Arena: Cassandra's 3 Lines of Consistency Defense <span class="time-tag">~3 min</span></h2>
+        <p>
+          In a masterless cluster, nodes can temporarily drop offline and miss writes. Cassandra protects consistency with
+          <strong>three layers of defense across time</strong>. Pick any defense layer below and watch live network packets, hints, digest checks, and Merkle trees heal <code>cassandra3</code> across <code>DC1</code> and <code>DC2</code>!
+        </p>
+
+        <div class="defense-arena" id="defense-arena">
+          <!-- 3-Layer Defense Timeline Strip -->
+          <div class="layer-strip" role="tablist" aria-label="Three lines of consistency defense">
+            <button type="button" class="layer-card l1 active" data-mode="hints">
+              <div class="layer-kicker"><span>Layer 1 &bull; Write Time</span><span class="layer-time">0 &rarr; 3 hrs</span></div>
+              <div class="layer-name">Hinted Handoff</div>
+              <div class="layer-scope">Buffers missed writes on coordinator disk &amp; replays automatically when peer returns.</div>
+            </button>
+            <button type="button" class="layer-card l2" data-mode="readrepair">
+              <div class="layer-kicker"><span>Layer 2 &bull; Read Time</span><span class="layer-time">CL &gt; ONE</span></div>
+              <div class="layer-name">Read Repair</div>
+              <div class="layer-scope">Detects digest mismatch on hot rows during reads &amp; repairs stale replicas inline.</div>
+            </button>
+            <button type="button" class="layer-card l3" data-mode="antientropy">
+              <div class="layer-kicker"><span>Layer 3 &bull; Scheduled</span><span class="layer-time">&le; 10 days</span></div>
+              <div class="layer-name">Anti-Entropy Repair</div>
+              <div class="layer-scope">Compares Merkle Trees across the ring to sync cold unread data &amp; tombstones.</div>
+            </button>
+          </div>
+
+          <!-- Animated SVG Cluster Network & Packet-Flow Arena -->
+          <div class="arena-canvas-wrap">
+            <svg viewBox="0 0 780 345" width="100%" style="max-width: 780px; height: auto; display: block; margin: 0 auto;" role="img" aria-label="Animated cluster network topology showing Hinted Handoff, Read Repair, and Anti-Entropy Repair across DC1 and DC2">
+              <!-- DC1 Zone -->
+              <rect x="18" y="96" width="452" height="234" rx="12" fill="rgba(15, 98, 254, 0.08)" stroke="#1e3a8a" stroke-width="1.5" stroke-dasharray="6 4" />
+              <text x="34" y="116" fill="#93c5fd" font-size="11.5" font-weight="700" font-family="sans-serif">DC1 (Replication Factor = 2)</text>
+
+              <!-- DC2 Zone -->
+              <rect x="518" y="96" width="244" height="234" rx="12" fill="rgba(13, 148, 136, 0.09)" stroke="#115e59" stroke-width="1.5" stroke-dasharray="6 4" />
+              <text x="534" y="116" fill="#5eead4" font-size="11.5" font-weight="700" font-family="sans-serif">DC2 (Replication Factor = 1)</text>
+
+              <!-- Network Wires -->
+              <path id="wire-client-n1" class="arena-wire" d="M 335 62 L 155 130" />
+              <path id="wire-n1-n2" class="arena-wire" d="M 232 222 L 256 222" />
+              <path id="wire-n1-n3" class="arena-wire" d="M 195 130 Q 415 58 605 130" />
+              <text x="455" y="76" text-anchor="middle" fill="#64748b" font-size="10" font-family="monospace">Cross-DC WAN</text>
+
+              <!-- Client / Operator Box -->
+              <g id="arena-actor">
+                <rect x="265" y="14" width="250" height="48" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.8" />
+                <text x="390" y="34" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700" font-family="sans-serif" id="actor-title">&#x1F464; Client Application</text>
+                <text x="390" y="51" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-family="monospace" id="actor-cmd">UPDATE inv-1 = 'PAID'</text>
+              </g>
+
+              <!-- cassandra1 -->
+              <g id="node-c1">
+                <rect id="c1-box" class="arena-node-box" x="36" y="130" width="196" height="182" rx="10" fill="#1e293b" stroke="#22c55e" stroke-width="2" />
+                <text x="134" y="152" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="monospace">cassandra1</text>
+                <text x="134" y="168" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="sans-serif">Rack1 &bull; Coordinator</text>
+                <rect id="c1-stat-bg" x="98" y="176" width="72" height="20" rx="10" fill="#16a34a" />
+                <text id="c1-stat" x="134" y="190" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" font-family="monospace">UN</text>
+                <rect x="48" y="206" width="172" height="36" rx="6" fill="#0f172a" stroke="#334155" />
+                <text id="c1-data" x="134" y="229" text-anchor="middle" fill="#5eead4" font-size="11" font-weight="700" font-family="monospace">inv-1: 'PENDING'</text>
+                <rect id="c1-slot-bg" x="48" y="252" width="172" height="46" rx="6" fill="#0b1220" stroke="#334155" stroke-dasharray="4 3" />
+                <text id="c1-slot-lbl" x="134" y="270" text-anchor="middle" fill="#64748b" font-size="9.5" font-family="sans-serif">Hints / Metadata</text>
+                <text id="c1-slot-val" x="134" y="287" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="700" font-family="monospace">(idle)</text>
+              </g>
+
+              <!-- cassandra2 -->
+              <g id="node-c2">
+                <rect id="c2-box" class="arena-node-box" x="256" y="130" width="196" height="182" rx="10" fill="#1e293b" stroke="#22c55e" stroke-width="2" />
+                <text x="354" y="152" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="monospace">cassandra2</text>
+                <text x="354" y="168" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="sans-serif">Rack2 &bull; DC1 Replica</text>
+                <rect id="c2-stat-bg" x="318" y="176" width="72" height="20" rx="10" fill="#16a34a" />
+                <text id="c2-stat" x="354" y="190" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" font-family="monospace">UN</text>
+                <rect x="268" y="206" width="172" height="36" rx="6" fill="#0f172a" stroke="#334155" />
+                <text id="c2-data" x="354" y="229" text-anchor="middle" fill="#5eead4" font-size="11" font-weight="700" font-family="monospace">inv-1: 'PENDING'</text>
+                <rect id="c2-slot-bg" x="268" y="252" width="172" height="46" rx="6" fill="#0b1220" stroke="#334155" stroke-dasharray="4 3" />
+                <text id="c2-slot-lbl" x="354" y="270" text-anchor="middle" fill="#64748b" font-size="9.5" font-family="sans-serif">Digest / Merkle</text>
+                <text id="c2-slot-val" x="354" y="287" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="700" font-family="monospace">(idle)</text>
+              </g>
+
+              <!-- cassandra3 -->
+              <g id="node-c3">
+                <rect id="c3-box" class="arena-node-box" x="542" y="130" width="196" height="182" rx="10" fill="#1e293b" stroke="#22c55e" stroke-width="2" />
+                <text x="640" y="152" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="monospace">cassandra3</text>
+                <text x="640" y="168" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="sans-serif">Rack1 &bull; DC2 Replica</text>
+                <rect id="c3-stat-bg" x="604" y="176" width="72" height="20" rx="10" fill="#16a34a" />
+                <text id="c3-stat" x="640" y="190" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" font-family="monospace">UN</text>
+                <rect x="554" y="206" width="172" height="36" rx="6" fill="#0f172a" stroke="#334155" />
+                <text id="c3-data" x="640" y="229" text-anchor="middle" fill="#5eead4" font-size="11" font-weight="700" font-family="monospace">inv-1: 'PENDING'</text>
+                <rect id="c3-slot-bg" x="554" y="252" width="172" height="46" rx="6" fill="#0b1220" stroke="#334155" stroke-dasharray="4 3" />
+                <text id="c3-slot-lbl" x="640" y="270" text-anchor="middle" fill="#64748b" font-size="9.5" font-family="sans-serif">Replica State</text>
+                <text id="c3-slot-val" x="640" y="287" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="700" font-family="monospace">(in sync)</text>
+              </g>
+
+              <!-- Animated Network Packet Pill -->
+              <g id="arena-packet" class="packet-group" style="opacity: 0; transform: translate(390px, 38px);">
+                <rect id="pkt-bg" x="-74" y="-14" width="148" height="28" rx="14" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5" />
+                <text id="pkt-txt" x="0" y="4" text-anchor="middle" fill="#0f172a" font-size="10.5" font-weight="800" font-family="monospace">PACKET</text>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Clickable Step Scrubber + Auto-Play -->
+          <div class="scrubber-bar">
+            <div class="step-pills" id="arena-step-pills"></div>
+            <button type="button" class="arena-play-btn" id="arena-play-btn">&#x25B6; Auto-Play All 4 Steps</button>
+          </div>
+
+          <!-- Plain-English Live Narration -->
+          <div class="arena-caption" id="arena-caption" aria-live="polite"></div>
+        </div>
+
+        <p>Ensure all three nodes in <code>TrainingCluster</code> are running (<code>UN</code>) before starting Activity 1:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker compose -f cluster/docker-compose.yaml up -d
+docker exec -it cassandra1 nodetool status</code></pre>
+        </div>
+      </section>
+
+      <!-- Activity 1: Hinted Handoff -->
+      <section class="card" id="activity-1">
+        <h2><span class="badge-num">A1</span> Activity 1: Hinted Handoff (Automatic Short-Outage Healing) <span class="time-tag">~7 min</span></h2>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-1" />
+          <h3><label for="step-1-1">Step 1: Create lab6_repair keyspace, invoices table, and insert inv-1</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+        <p>Create the multi-DC keyspace (<code>DC1: 2, DC2: 1</code>) and insert invoice <code>inv-1</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CREATE KEYSPACE IF NOT EXISTS lab6_repair
+WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
+
+CREATE TABLE IF NOT EXISTS lab6_repair.invoices (
+  invoice_id text PRIMARY KEY,
+  status text,
+  amount decimal
+);
+
+INSERT INTO lab6_repair.invoices (invoice_id, status, amount)
+VALUES ('inv-1', 'PENDING', 150.00);
+
+EXIT;</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-2" />
+          <h3><label for="step-1-2">Step 2: Stop cassandra3 (DC2) to simulate a short outage</label></h3>
+        </div>
+        <p>Stop <code>cassandra3</code> and wait ~15&ndash;20 seconds until <code>nodetool status</code> marks it <code>DN</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker stop cassandra3
+docker exec -it cassandra1 nodetool status</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-3" />
+          <h3><label for="step-1-3">Step 3: Update inv-1 to 'PAID' on cassandra1 while cassandra3 is down</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code> and update <code>inv-1</code> at <code>LOCAL_QUORUM</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY LOCAL_QUORUM;
+UPDATE lab6_repair.invoices SET status = 'PAID' WHERE invoice_id = 'inv-1';
+EXIT;</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-4" />
+          <h3><label for="step-1-4">Step 4: Inspect buffered hints on cassandra1</label></h3>
+        </div>
+        <p>First, confirm that hinted handoff is running on <code>cassandra1</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool statushandoff</code></pre>
+        </div>
+        <p>Next, open a bash shell inside <code>cassandra1</code> (wait ~10 seconds after the update if the folder is still empty, because <code>hints_flush_period</code> is 10s):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 bash</code></pre>
+        </div>
+        <p>Inside the container, navigate to <code>/var/lib/cassandra/hints</code>, list the buffered hint files, and exit back to your host shell:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (inside cassandra1)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>cd /var/lib/cassandra/hints
+ls -lh
+exit</code></pre>
+        </div>
+        <p>You will see a <code>&lt;host-uuid&gt;-*.hints</code> file stored on <code>cassandra1</code> holding the missed mutation for <code>cassandra3</code>!</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-1-5" />
+          <h3><label for="step-1-5">Step 5: Restart cassandra3 and verify automatic Hinted Handoff delivery</label></h3>
+        </div>
+        <p>Start <code>cassandra3</code> and wait ~45 seconds until <code>nodetool status</code> shows all 3 nodes as <code>UN</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker start cassandra3
+docker exec -it cassandra1 nodetool status</code></pre>
+        </div>
+        <p>Open a bash shell on <code>cassandra1</code> to confirm that <code>/var/lib/cassandra/hints</code> has drained (now empty):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 bash</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash (inside cassandra1)</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>cd /var/lib/cassandra/hints
+ls -lh
+exit</code></pre>
+        </div>
+        <p>Now query <code>inv-1</code> directly on <code>cassandra3</code> at <code>LOCAL_ONE</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra3 cqlsh -e "CONSISTENCY LOCAL_ONE; SELECT * FROM lab6_repair.invoices WHERE invoice_id = 'inv-1';"</code></pre>
+        </div>
+        <p><code>cassandra3</code> automatically reports <code>status = 'PAID'</code> &mdash; Hinted Handoff delivered the missed write!</p>
+
+        <div class="challenge-card" data-key="c1" data-reason="b">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #1 &mdash; Hinted Handoff Limit</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">In <code>cassandra.yaml</code>, <code>max_hint_window</code> defaults to <code>3h</code>. What happens if <code>cassandra3</code> stays down for <strong>6 hours</strong>?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Coordinators keep storing unlimited hints forever until disk fills up.</button>
+            <button type="button" class="reason-chip" data-reason="b">Coordinators stop storing new hints after 3 hours, so the missed writes must be healed later by Read Repair or Anti-Entropy Repair.</button>
+            <button type="button" class="reason-chip" data-reason="c">The entire cluster shuts down until <code>cassandra3</code> restarts.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Hinted Handoff is a best-effort optimization for short outages (under max_hint_window = 3h). After 3 hours, coordinators stop saving hints for the dead node, making Anti-Entropy Repair essential."></div>
+        </div>
+      </section>
+
+      <!-- Activity 2: Read Repair -->
+      <section class="card" id="activity-2">
+        <h2><span class="badge-num">A2</span> Activity 2: Trigger &amp; Trace Synchronous Read Repair <span class="time-tag">~7 min</span></h2>
+        <p>
+          Now let's simulate what happens when a replica misses writes <em>without</em> receiving hints (for example, after a long outage).
+          We will deliberately create <strong>two out-of-sync rows</strong> while hinted handoff is paused:
+          <code>inv-1</code> (which we will heal with <strong>Read Repair</strong>) and <code>inv-2</code> (which we will leave untouched for <strong>Anti-Entropy Repair</strong> in Activity 3).
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-1" />
+          <h3><label for="step-2-1">Step 1: Disable hinted handoff on cassandra1 and stop cassandra3</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool disablehandoff
+docker stop cassandra3
+docker exec -it cassandra1 nodetool status</code></pre>
+        </div>
+        <p>Wait ~15&ndash;20 seconds until <code>cassandra3</code> shows as <code>DN</code>.</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-2" />
+          <h3><label for="step-2-2">Step 2: Write inv-1 ('REFUNDED') &amp; inv-2 ('COLD_DATA'), then restart cassandra3</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code> and write both mutations at <code>LOCAL_QUORUM</code> (no hints will be saved!):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>CONSISTENCY LOCAL_QUORUM;
+UPDATE lab6_repair.invoices SET status = 'REFUNDED' WHERE invoice_id = 'inv-1';
+INSERT INTO lab6_repair.invoices (invoice_id, status, amount) VALUES ('inv-2', 'COLD_DATA', 99.00);
+EXIT;</code></pre>
+        </div>
+
+        <p>Now bring <code>cassandra3</code> back online, re-enable hinted handoff on <code>cassandra1</code>, and wait ~45 seconds until all 3 nodes are <code>UN</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker start cassandra3
+docker exec -it cassandra1 nodetool enablehandoff
+docker exec -it cassandra1 nodetool status</code></pre>
+        </div>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-3" />
+          <h3><label for="step-2-3">Step 3: Confirm cassandra3 holds stale data for inv-1</label></h3>
+        </div>
+        <p>Read <code>inv-1</code> locally on <code>cassandra3</code> (<code>LOCAL_ONE</code> queries only <code>cassandra3</code> without checking <code>DC1</code>):</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra3 cqlsh -e "CONSISTENCY LOCAL_ONE; SELECT * FROM lab6_repair.invoices WHERE invoice_id = 'inv-1';"</code></pre>
+        </div>
+        <p>Look at the output: <code>cassandra3</code> still shows stale <strong><code>status = 'PAID'</code></strong> instead of <code>'REFUNDED'</code>!</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-2-4" />
+          <h3><label for="step-2-4">Step 4: Trigger Read Repair with TRACING ON &amp; CONSISTENCY ALL, then verify</label></h3>
+        </div>
+        <p>Open <code>cqlsh</code> on <code>cassandra1</code> and read <code>inv-1</code> at <code>CONSISTENCY ALL</code> with tracing enabled:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>cql</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>TRACING ON;
+CONSISTENCY ALL;
+SELECT * FROM lab6_repair.invoices WHERE invoice_id = 'inv-1';
+TRACING OFF;
+EXIT;</code></pre>
+        </div>
+        <p>Inspect the trace output! Look for:</p>
+        <ul>
+          <li><strong><code>Digest mismatch: DigestMismatchException</code></strong> &mdash; the digest from <code>cassandra3</code> did not match <code>DC1</code>!</li>
+          <li><strong>Full data read + <code>READ_REPAIR_REQ</code></strong> &mdash; the coordinator reconciled timestamps (Last-Write-Wins) and synchronously pushed <code>'REFUNDED'</code> to <code>cassandra3</code>!</li>
+        </ul>
+
+        <p>Confirm <code>cassandra3</code> is now healed locally:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra3 cqlsh -e "CONSISTENCY LOCAL_ONE; SELECT * FROM lab6_repair.invoices WHERE invoice_id = 'inv-1';"</code></pre>
+        </div>
+
+        <div class="challenge-card" data-key="c2" data-reason="a">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #2 &mdash; How Read Repair Detects Drift</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">How does the coordinator detect that <code>cassandra3</code> has stale data during a <code>QUORUM</code> or <code>ALL</code> read?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">It requests full data from 1 replica and compact <strong>digest hashes</strong> from the others; a digest mismatch triggers full reconciliation and a synchronous repair write.</button>
+            <button type="button" class="reason-chip" data-reason="b">It runs <code>nodetool compact</code> on all nodes before every <code>SELECT</code>.</button>
+            <button type="button" class="reason-chip" data-reason="c">It compares row counts inside <code>system.local</code>.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Digest comparison saves network bandwidth when replicas agree. Only when digests differ does the coordinator fetch full rows from all queried replicas, pick the highest timestamp, and send READ_REPAIR_REQ to stale replicas."></div>
+        </div>
+      </section>
+
+      <!-- Activity 3: Anti-Entropy Repair -->
+      <section class="card" id="activity-3">
+        <h2><span class="badge-num">A3</span> Activity 3: Anti-Entropy Repair (Merkle Trees &amp; <code>nodetool repair</code>) <span class="time-tag">~6 min</span></h2>
+        <p>
+          Read Repair healed <code>inv-1</code> because a client read it at <code>CONSISTENCY ALL</code>.
+          What about <strong><code>inv-2</code></strong> (cold data nobody has read yet)?
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-1" />
+          <h3><label for="step-3-1">Step 1: Confirm cold row inv-2 is still missing on cassandra3</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra3 cqlsh -e "CONSISTENCY LOCAL_ONE; SELECT * FROM lab6_repair.invoices WHERE invoice_id = 'inv-2';"</code></pre>
+        </div>
+        <p>Observe: <strong><code>(0 rows)</code></strong>! Neither Hinted Handoff nor Read Repair touched <code>inv-2</code>.</p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-2" />
+          <h3><label for="step-3-2">Step 2: Run Anti-Entropy Repair (nodetool repair) on cassandra3</label></h3>
+        </div>
+        <p>Run a full anti-entropy repair on <code>lab6_repair</code> from <code>cassandra3</code>:</p>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra3 nodetool repair --full lab6_repair</code></pre>
+        </div>
+        <p>
+          Watch the repair session output: each replica builds a <strong>Merkle Tree</strong> (hash tree over token ranges),
+          compares tree hashes with its peers, pinpoints the exact out-of-sync token range containing <code>inv-2</code>,
+          and streams <em>only</em> the missing data from <code>DC1</code> to <code>cassandra3</code>!
+        </p>
+
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-3-3" />
+          <h3><label for="step-3-3">Step 3: Verify inv-2 is now synchronized on cassandra3</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra3 cqlsh -e "CONSISTENCY LOCAL_ONE; SELECT * FROM lab6_repair.invoices;"</code></pre>
+        </div>
+        <p>Both <code>inv-1</code> (<code>'REFUNDED'</code>) and <code>inv-2</code> (<code>'COLD_DATA'</code>) are now present and 100% in sync across all 3 replicas!</p>
+
+        <div class="challenge-card" data-key="c3" data-reason="c">
+          <div class="challenge-top">
+            <span class="challenge-badge">Quick Check #3 &mdash; Why Anti-Entropy Repair Is Required</span>
+            <span class="xp-pill">+10 XP</span>
+          </div>
+          <p class="challenge-q">Why aren't Hinted Handoff and Read Repair alone sufficient to keep a production cluster consistent?</p>
+          <div class="reason-chips">
+            <button type="button" class="reason-chip" data-reason="a">Because Read Repair only works with <code>SimpleStrategy</code>.</button>
+            <button type="button" class="reason-chip" data-reason="b">Because Hinted Handoff only works in <code>DC2</code>.</button>
+            <button type="button" class="reason-chip" data-reason="c">Hints expire after <code>max_hint_window</code> (3h) and Read Repair only fixes rows that clients actively read—leaving cold or deleted data out of sync without <code>nodetool repair</code>.</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
+          <div class="challenge-feedback" data-explanation="Anti-Entropy Repair proactively scans every token range using Merkle Trees, guaranteeing even cold or deleted rows converge across all replicas."></div>
+        </div>
+
+        <!-- Repair Mastery Board -->
+        <div class="discovery-board" aria-live="polite">
+          <div class="discovery-board-head">
+            <span class="discovery-board-title">Replica Sync Mastery Board</span>
+            <span class="discovery-board-sub">Unlock all 3 milestones across Activities 1&ndash;3</span>
+          </div>
+          <div class="discovery-grid">
+            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. Hinted Handoff</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Read Repair</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. Anti-Entropy</div><span class="cl-state">Locked ?</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity 4: Cleanup -->
+      <section class="card" id="cleanup">
+        <h2><span class="badge-num">A4</span> Activity 4: Clean Up Lab Resources <span class="time-tag">~1 min</span></h2>
+        <div class="step-header">
+          <input class="step-check" type="checkbox" id="step-4-1" />
+          <h3><label for="step-4-1">Step 1: Confirm hinted handoff is enabled and drop lab6_repair</label></h3>
+        </div>
+        <div class="code-block">
+          <div class="code-toolbar">
+            <span>bash</span>
+            <button class="copy-btn" type="button">Copy</button>
+          </div>
+          <pre><code>docker exec -it cassandra1 nodetool enablehandoff
+docker exec -it cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab6_repair;"</code></pre>
+        </div>
+      </section>
+
+      <!-- 3. Summary -->
+      <section class="card" id="summary">
+        <h2><span class="badge-num">3</span> Summary &amp; Comparison</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mechanism</th>
+                <th>When It Runs</th>
+                <th>How It Works</th>
+                <th>Limitation</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Hinted Handoff</strong></td>
+                <td>Automatically during writes when a replica is temporarily down</td>
+                <td>Coordinator buffers missed mutations in <code>/var/lib/cassandra/hints</code> and replays them once the peer rejoins as <code>UN</code>.</td>
+                <td>Stops saving hints after <code>max_hint_window</code> (default <code>3h</code>).</td>
+              </tr>
+              <tr>
+                <td><strong>Read Repair</strong></td>
+                <td>Automatically during reads at CL &gt; <code>ONE</code> (<code>QUORUM</code>, <code>ALL</code>, etc.)</td>
+                <td>Coordinator compares data + digest hashes; on mismatch, reconciles via Last-Write-Wins and sends <code>READ_REPAIR_REQ</code>.</td>
+                <td>Only repairs partitions that clients actively query.</td>
+              </tr>
+              <tr>
+                <td><strong>Anti-Entropy Repair</strong></td>
+                <td>Scheduled / manual via <code>nodetool repair</code></td>
+                <td>Replicas build &amp; compare <strong>Merkle Trees</strong> over token ranges and stream only differing partitions.</td>
+                <td>Resource-intensive; must be scheduled regularly within <code>gc_grace_seconds</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Knowledge Check (5 Questions) -->
+      <section class="card" id="knowledge-check">
+        <h2><span class="badge-num">4</span> Knowledge Check</h2>
+        <p>Test your mastery of Hinted Handoff, Read Repair, and Anti-Entropy Repair with these 5 questions.</p>
+
+        <form id="quiz-form">
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">1. Where are hints temporarily stored when <code>cassandra3</code> is down during a write coordinated by <code>cassandra1</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q1" value="a" /> Inside <code>cassandra3</code>'s Memtable.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="b" /> Inside <code>nb-1-big-Filter.db</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="c" /> On the coordinator node (<code>cassandra1</code>) inside its hints directory (<code>/var/lib/cassandra/hints</code>).</label>
+              <label class="quiz-option"><input type="radio" name="q1" value="d" /> Inside the client application's browser cache.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="The coordinator node stores hints locally in its hints directory and replays them to the target replica once Gossip reports it is back UP."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="a">
+            <div class="quiz-question">2. Why did reading <code>inv-1</code> at <code>CONSISTENCY LOCAL_ONE</code> on <code>cassandra3</code> NOT trigger Read Repair in Activity 2 Step 3?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q2" value="a" /> Because <code>LOCAL_ONE</code> only queries 1 replica, so there is no second replica digest to compare against.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="b" /> Because Read Repair is disabled in Apache Cassandra 5.0.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="c" /> Because <code>inv-1</code> was still in the Commit Log.</label>
+              <label class="quiz-option"><input type="radio" name="q2" value="d" /> Because <code>cassandra3</code> is in <code>DC2</code>.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Blocking synchronous Read Repair requires at least 2 replicas to respond (such as QUORUM, LOCAL_QUORUM, or ALL) so the coordinator can compare digests and detect a mismatch."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="b">
+            <div class="quiz-question">3. What data structure does <code>nodetool repair</code> build to efficiently detect out-of-sync token ranges without transferring entire tables over the network?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q3" value="a" /> Bloom Filters</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="b" /> Merkle Trees (cryptographic hash trees)</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="c" /> Key Caches</label>
+              <label class="quiz-option"><input type="radio" name="q3" value="d" /> Commit Log segments</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Merkle Trees hash subsets of token ranges into a compact tree; nodes compare tree hashes and stream only the specific leaf ranges whose hashes differ."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="d">
+            <div class="quiz-question">4. During Activity 2 &amp; 3, why was <code>inv-2</code> still missing on <code>cassandra3</code> even after Read Repair healed <code>inv-1</code>?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q4" value="a" /> Because <code>inv-2</code> had a lower replication factor.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="b" /> Because <code>inv-2</code> exceeded <code>file_cache_size</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="c" /> Because Read Repair deletes cold rows.</label>
+              <label class="quiz-option"><input type="radio" name="q4" value="d" /> Because Read Repair only heals the specific partition being read (<code>inv-1</code>); cold unread rows like <code>inv-2</code> require Anti-Entropy Repair.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Read Repair is strictly per-partition on reads. Cold partitions that aren't read rely on scheduled Anti-Entropy Repair (nodetool repair) to converge."></div>
+          </div>
+
+          <div class="quiz-item" data-answer="c">
+            <div class="quiz-question">5. What risk occurs if a table with frequent <code>DELETE</code>s is NOT repaired within <code>gc_grace_seconds</code> (default 10 days)?</div>
+            <div class="quiz-options">
+              <label class="quiz-option"><input type="radio" name="q5" value="a" /> The cluster automatically switches to <code>SimpleStrategy</code>.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="b" /> All Bloom Filters are permanently deleted.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="c" /> Previously deleted rows can resurrect as "zombie data" if a replica missed a tombstone before other replicas purged it during compaction.</label>
+              <label class="quiz-option"><input type="radio" name="q5" value="d" /> The Murmur3 partitioner changes token ranges.</label>
+            </div>
+            <div class="quiz-feedback" data-explanation="Once gc_grace_seconds elapses, compaction can drop tombstones. Any replica that never received the tombstone still holds the old row and will propagate it back to peers as resurrected 'zombie data' unless repaired in time."></div>
+          </div>
+
+          <div class="quiz-actions">
+            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
+            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
+            <span class="score-banner" id="score-banner" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 6: Hinted Handoff, Read Repair &amp; Anti-Entropy Repair
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // Copy-to-clipboard for code blocks
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1600);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => {
+            btn.textContent = "Copy";
+          }, 1600);
+        }
+      });
+    });
+
+    // Step progress tracker
+    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
+    const progressBar = document.getElementById("progress-bar");
+    const progressText = document.getElementById("progress-text");
+
+    function updateProgress() {
+      const done = stepChecks.filter((cb) => cb.checked).length;
+      const total = stepChecks.length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      progressBar.style.width = pct + "%";
+      progressText.textContent = `${done} / ${total} steps`;
+    }
+
+    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
+    updateProgress();
+
+    // Interactive 3-Layer Consistency Defense Arena (Cluster Topology + Packet Flow)
+    const arenaModes = {
+      hints: {
+        accent: "#f59e0b",
+        actorTitle: "\uD83D\uDC64 Client Application",
+        actorCmd: "UPDATE inv-1 = 'PAID' (LOCAL_QUORUM)",
+        steps: [
+          {
+            pill: "1. Node Drops",
+            caption: "<strong>Step 1 &mdash; Brief Outage:</strong> <code>cassandra3</code> (DC2) drops offline and Gossip marks it <code>DN</code>. DC1 still has 2 healthy replicas online.",
+            wires: { "wire-n1-n3": "lit-red" },
+            packet: null,
+            nodes: {
+              c1: { state: "synced", data: "inv-1: 'PENDING'", slotLbl: "Hints Disk", slotVal: "0 hints" },
+              c2: { state: "synced", data: "inv-1: 'PENDING'", slotLbl: "Replica State", slotVal: "In Sync" },
+              c3: { state: "down", data: "inv-1: 'PENDING'", slotLbl: "Replica State", slotVal: "Stopped (< 3h)", hl: "#ef4444" }
+            }
+          },
+          {
+            pill: "2. Write + Hint",
+            caption: "<strong>Step 2 &mdash; Write Succeeds &amp; Hint Buffered:</strong> Client writes <code>'PAID'</code> at <code>LOCAL_QUORUM</code>. DC1 ACKs immediately, and coordinator <code>cassandra1</code> buffers a <strong>.hints</strong> file on disk for <code>cassandra3</code>.",
+            wires: { "wire-client-n1": "lit-green", "wire-n1-n2": "lit-green", "wire-n1-n3": "lit-red" },
+            packet: { from: [335, 62], to: [155, 130], text: "WRITE inv-1='PAID'", bg: "#22c55e", color: "#052e16" },
+            nodes: {
+              c1: { state: "synced", data: "inv-1: 'PAID'", slotLbl: "Hints Disk", slotVal: "1 hint -> c3", hl: "#f59e0b" },
+              c2: { state: "synced", data: "inv-1: 'PAID'", slotLbl: "Replica ACK", slotVal: "LOCAL_QUORUM OK", hl: "#22c55e" },
+              c3: { state: "down", data: "inv-1: 'PENDING'", slotLbl: "Replica State", slotVal: "Missed write (DN)", hl: "#ef4444" }
+            }
+          },
+          {
+            pill: "3. Replay Hint",
+            caption: "<strong>Step 3 &mdash; Peer Returns &amp; Hint Replays:</strong> <code>cassandra3</code> restarts and rejoins Gossip as <code>UN</code>. <code>cassandra1</code> detects recovery and streams the stored hint across the WAN.",
+            wires: { "wire-n1-n3": "lit-amber" },
+            packet: { from: [195, 112], to: [600, 112], text: "REPLAY HINT -> c3", bg: "#f59e0b", color: "#0f172a" },
+            nodes: {
+              c1: { state: "synced", data: "inv-1: 'PAID'", slotLbl: "Hints Disk", slotVal: "Replaying -> DC2", hl: "#f59e0b" },
+              c2: { state: "synced", data: "inv-1: 'PAID'", slotLbl: "Replica State", slotVal: "In Sync" },
+              c3: { state: "stale", data: "inv-1: 'PENDING'", slotLbl: "Gossip Status", slotVal: "Rejoined UN (Stale)", hl: "#f59e0b" }
+            }
+          },
+          {
+            pill: "4. Healed!",
+            caption: "<strong>Step 4 &mdash; Automatically Healed:</strong> <code>cassandra3</code> applies <code>'PAID'</code>, ACKs delivery, and <code>cassandra1</code> deletes the hint file. Protects outages up to <code>max_hint_window</code> (3h).",
+            wires: { "wire-n1-n3": "lit-green" },
+            packet: { from: [600, 112], to: [195, 112], text: "HINT ACK (SYNCED)", bg: "#22c55e", color: "#052e16" },
+            nodes: {
+              c1: { state: "synced", data: "inv-1: 'PAID'", slotLbl: "Hints Disk", slotVal: "0 hints (drained)", hl: "#22c55e" },
+              c2: { state: "synced", data: "inv-1: 'PAID'", slotLbl: "Replica State", slotVal: "In Sync" },
+              c3: { state: "synced", data: "inv-1: 'PAID'", slotLbl: "Replica State", slotVal: "Healed by Hints!", hl: "#22c55e" }
+            }
+          }
+        ]
+      },
+      readrepair: {
+        accent: "#38bdf8",
+        actorTitle: "\uD83D\uDC64 Client Application",
+        actorCmd: "SELECT * WHERE id='inv-1' (CL = ALL)",
+        steps: [
+          {
+            pill: "1. Stale Node",
+            caption: "<strong>Step 1 &mdash; Silent Divergence:</strong> <code>cassandra3</code> missed an update (e.g., hints paused or outage &gt; 3h) and holds stale <code>'PAID' (ts=10)</code> while DC1 holds <code>'REFUNDED' (ts=20)</code>.",
+            wires: {},
+            packet: null,
+            nodes: {
+              c1: { state: "synced", data: "'REFUNDED' (ts=20)", slotLbl: "Cell Timestamp", slotVal: "Fresh (ts=20)" },
+              c2: { state: "synced", data: "'REFUNDED' (ts=20)", slotLbl: "Cell Timestamp", slotVal: "Fresh (ts=20)" },
+              c3: { state: "stale", data: "'PAID' (ts=10)", slotLbl: "Replica State", slotVal: "STALE (missed write)", hl: "#f59e0b" }
+            }
+          },
+          {
+            pill: "2. Digest Check",
+            caption: "<strong>Step 2 &mdash; Digest Mismatch Detected:</strong> On a <code>CL = ALL</code> read, coordinator reads full data locally and lightweight <strong>digest hashes</strong> from peers. <code>cassandra3</code> replies with <code>Hash B</code> &mdash; mismatch!",
+            wires: { "wire-client-n1": "lit-cyan", "wire-n1-n2": "lit-cyan", "wire-n1-n3": "lit-amber" },
+            packet: { from: [600, 112], to: [195, 112], text: "DIGEST B != A !", bg: "#f59e0b", color: "#0f172a" },
+            nodes: {
+              c1: { state: "synced", data: "'REFUNDED' (ts=20)", slotLbl: "Digest Compare", slotVal: "Full Row + Hash A", hl: "#38bdf8" },
+              c2: { state: "synced", data: "'REFUNDED' (ts=20)", slotLbl: "Digest Reply", slotVal: "Hash A (Match)", hl: "#22c55e" },
+              c3: { state: "stale", data: "'PAID' (ts=10)", slotLbl: "Digest Reply", slotVal: "Hash B (MISMATCH!)", hl: "#ef4444" }
+            }
+          },
+          {
+            pill: "3. Repair Write",
+            caption: "<strong>Step 3 &mdash; Synchronous Read Repair:</strong> Coordinator compares cell timestamps (<strong>Last-Write-Wins</strong>), selects <code>'REFUNDED' (ts=20)</code>, and pushes a blocking <code>READ_REPAIR_REQ</code> mutation to <code>cassandra3</code>.",
+            wires: { "wire-n1-n3": "lit-cyan" },
+            packet: { from: [195, 112], to: [600, 112], text: "READ_REPAIR ts=20", bg: "#38bdf8", color: "#082f49" },
+            nodes: {
+              c1: { state: "synced", data: "'REFUNDED' (ts=20)", slotLbl: "Resolution (LWW)", slotVal: "Winner: ts=20", hl: "#38bdf8" },
+              c2: { state: "synced", data: "'REFUNDED' (ts=20)", slotLbl: "Replica State", slotVal: "In Sync" },
+              c3: { state: "stale", data: "Applying ts=20...", slotLbl: "Read Repair", slotVal: "Writing 'REFUNDED'", hl: "#38bdf8" }
+            }
+          },
+          {
+            pill: "4. Healed & Read",
+            caption: "<strong>Step 4 &mdash; Healed Inline &amp; Returned:</strong> <code>cassandra3</code> ACKs the repair and the client receives <code>'REFUNDED'</code>. Limitation: only heals <strong>hot rows</strong> actively read at <code>CL &gt; ONE</code>.",
+            wires: { "wire-client-n1": "lit-green", "wire-n1-n3": "lit-green" },
+            packet: { from: [155, 130], to: [335, 62], text: "RETURN 'REFUNDED'", bg: "#22c55e", color: "#052e16" },
+            nodes: {
+              c1: { state: "synced", data: "'REFUNDED' (ts=20)", slotLbl: "Coordinator", slotVal: "Returned fresh row", hl: "#22c55e" },
+              c2: { state: "synced", data: "'REFUNDED' (ts=20)", slotLbl: "Replica State", slotVal: "In Sync" },
+              c3: { state: "synced", data: "'REFUNDED' (ts=20)", slotLbl: "Replica State", slotVal: "Healed on Read!", hl: "#22c55e" }
+            }
+          }
+        ]
+      },
+      antientropy: {
+        accent: "#14b8a6",
+        actorTitle: "\uD83D\uDEE0\uFE0F Operator / Cron Job",
+        actorCmd: "nodetool repair --full lab6_repair",
+        steps: [
+          {
+            pill: "1. Cold Drift",
+            caption: "<strong>Step 1 &mdash; Cold Unread Drift:</strong> Row <code>inv-2</code> is missing on <code>cassandra3</code> and no client has ever queried it, so Read Repair never ran. Scheduled <strong>Anti-Entropy Repair</strong> is required.",
+            wires: {},
+            packet: null,
+            nodes: {
+              c1: { state: "synced", data: "inv-2: 'COLD_DATA'", slotLbl: "Partition State", slotVal: "Present (Unread)" },
+              c2: { state: "synced", data: "inv-2: 'COLD_DATA'", slotLbl: "Partition State", slotVal: "Present (Unread)" },
+              c3: { state: "stale", data: "inv-2: (missing)", slotLbl: "Replica State", slotVal: "Missing Cold Row!", hl: "#f59e0b" }
+            }
+          },
+          {
+            pill: "2. Merkle Trees",
+            caption: "<strong>Step 2 &mdash; Merkle Tree Comparison:</strong> Each replica hashes its token ranges into a <strong>Merkle Tree</strong>. Comparing tree hashes pinpoints the exact differing range on <code>cassandra3</code> without transferring full tables.",
+            wires: { "wire-client-n1": "lit-purple", "wire-n1-n2": "lit-purple", "wire-n1-n3": "lit-purple" },
+            packet: { from: [600, 112], to: [195, 112], text: "MERKLE 0x4C != 0x9F", bg: "#a78bfa", color: "#1e1b4b" },
+            nodes: {
+              c1: { state: "synced", data: "inv-2: 'COLD_DATA'", slotLbl: "Merkle Tree", slotVal: "Root: 0x9F2A", hl: "#a78bfa" },
+              c2: { state: "synced", data: "inv-2: 'COLD_DATA'", slotLbl: "Merkle Tree", slotVal: "Root: 0x9F2A (Match)", hl: "#22c55e" },
+              c3: { state: "stale", data: "inv-2: (missing)", slotLbl: "Merkle Tree", slotVal: "Root: 0x4C11 (DIFF!)", hl: "#ef4444" }
+            }
+          },
+          {
+            pill: "3. Stream Slice",
+            caption: "<strong>Step 3 &mdash; Surgical SSTable Streaming:</strong> Instead of copying whole tables, Cassandra streams <strong>only the out-of-sync token range</strong> containing <code>inv-2</code> (and tombstones) from DC1 to DC2.",
+            wires: { "wire-n1-n3": "lit-cyan" },
+            packet: { from: [195, 112], to: [600, 112], text: "STREAM inv-2 SLICE", bg: "#14b8a6", color: "#042f2e" },
+            nodes: {
+              c1: { state: "synced", data: "inv-2: 'COLD_DATA'", slotLbl: "Streaming", slotVal: "Sending 1 range -> c3", hl: "#14b8a6" },
+              c2: { state: "synced", data: "inv-2: 'COLD_DATA'", slotLbl: "Replica State", slotVal: "In Sync" },
+              c3: { state: "stale", data: "Receiving inv-2...", slotLbl: "Streaming", slotVal: "Writing SSTable...", hl: "#14b8a6" }
+            }
+          },
+          {
+            pill: "4. 100% Synced",
+            caption: "<strong>Step 4 &mdash; Cluster 100% Converged:</strong> Every cold row and delete tombstone now matches across DC1 and DC2. Run repair at least once per <code>gc_grace_seconds</code> (10 days) to prevent zombie data!",
+            wires: { "wire-n1-n2": "lit-green", "wire-n1-n3": "lit-green" },
+            packet: { from: [600, 112], to: [195, 112], text: "REPAIR COMPLETE!", bg: "#22c55e", color: "#052e16" },
+            nodes: {
+              c1: { state: "synced", data: "inv-2: 'COLD_DATA'", slotLbl: "Merkle Tree", slotVal: "Root: 0x9F2A", hl: "#22c55e" },
+              c2: { state: "synced", data: "inv-2: 'COLD_DATA'", slotLbl: "Merkle Tree", slotVal: "Root: 0x9F2A", hl: "#22c55e" },
+              c3: { state: "synced", data: "inv-2: 'COLD_DATA'", slotLbl: "Merkle Tree", slotVal: "Root: 0x9F2A (Synced!)", hl: "#22c55e" }
+            }
+          }
+        ]
+      }
+    };
+
+    const layerCards = Array.from(document.querySelectorAll(".layer-card[data-mode]"));
+    const actorTitleEl = document.getElementById("actor-title");
+    const actorCmdEl = document.getElementById("actor-cmd");
+    const stepPillsEl = document.getElementById("arena-step-pills");
+    const playBtnEl = document.getElementById("arena-play-btn");
+    const captionEl = document.getElementById("arena-caption");
+    const packetEl = document.getElementById("arena-packet");
+    const pktBgEl = document.getElementById("pkt-bg");
+    const pktTxtEl = document.getElementById("pkt-txt");
+    const wireIds = ["wire-client-n1", "wire-n1-n2", "wire-n1-n3"];
+
+    const nodePalette = {
+      synced: { stroke: "#22c55e", fill: "#1e293b", dash: "none", statBg: "#16a34a", stat: "UN", dataFill: "#5eead4" },
+      stale:  { stroke: "#f59e0b", fill: "rgba(245, 158, 11, 0.12)", dash: "none", statBg: "#d97706", stat: "STALE", dataFill: "#fcd34d" },
+      down:   { stroke: "#ef4444", fill: "rgba(239, 68, 68, 0.12)", dash: "6 4", statBg: "#dc2626", stat: "DN", dataFill: "#fca5a5" }
+    };
+
+    let activeArenaMode = "hints";
+    let arenaTimers = [];
+
+    function stopArenaTimers() {
+      arenaTimers.forEach((t) => clearTimeout(t));
+      arenaTimers = [];
+    }
+
+    function updateArenaNode(id, cfg) {
+      const p = nodePalette[cfg.state] || nodePalette.synced;
+      const box = document.getElementById(`${id}-box`);
+      const statBg = document.getElementById(`${id}-stat-bg`);
+      const stat = document.getElementById(`${id}-stat`);
+      const data = document.getElementById(`${id}-data`);
+      const slotBg = document.getElementById(`${id}-slot-bg`);
+      const slotLbl = document.getElementById(`${id}-slot-lbl`);
+      const slotVal = document.getElementById(`${id}-slot-val`);
+
+      box.setAttribute("stroke", p.stroke);
+      box.setAttribute("fill", p.fill);
+      if (p.dash === "none") box.removeAttribute("stroke-dasharray");
+      else box.setAttribute("stroke-dasharray", p.dash);
+
+      statBg.setAttribute("fill", p.statBg);
+      stat.textContent = p.stat;
+      data.textContent = cfg.data;
+      data.setAttribute("fill", p.dataFill);
+
+      slotLbl.textContent = cfg.slotLbl;
+      slotVal.textContent = cfg.slotVal;
+      slotVal.setAttribute("fill", cfg.hl || "#94a3b8");
+      slotBg.setAttribute("stroke", cfg.hl || "#334155");
+    }
+
+    function animateArenaPacket(pkt) {
+      if (!pkt) {
+        packetEl.style.opacity = "0";
+        return;
+      }
+      pktBgEl.setAttribute("fill", pkt.bg);
+      pktTxtEl.textContent = pkt.text;
+      pktTxtEl.setAttribute("fill", pkt.color);
+
+      packetEl.style.transition = "none";
+      packetEl.style.transform = `translate(${pkt.from[0]}px, ${pkt.from[1]}px)`;
+      packetEl.style.opacity = "1";
+      packetEl.getBoundingClientRect();
+
+      packetEl.style.transition = "";
+      packetEl.style.transform = `translate(${pkt.to[0]}px, ${pkt.to[1]}px)`;
+    }
+
+    function renderArenaStep(modeKey, stepIdx) {
+      const mode = arenaModes[modeKey];
+      const step = mode.steps[stepIdx];
+      if (!step) return;
+
+      wireIds.forEach((wId) => {
+        const el = document.getElementById(wId);
+        if (!el) return;
+        const lit = step.wires[wId];
+        el.setAttribute("class", lit ? `arena-wire ${lit}` : "arena-wire");
+      });
+
+      ["c1", "c2", "c3"].forEach((id) => updateArenaNode(id, step.nodes[id]));
+      animateArenaPacket(step.packet);
+
+      Array.from(stepPillsEl.querySelectorAll(".step-pill")).forEach((pill, i) => {
+        pill.classList.remove("active", "done");
+        if (i < stepIdx) pill.classList.add("done");
+        else if (i === stepIdx) pill.classList.add("active");
+      });
+
+      captionEl.style.borderLeftColor = mode.accent;
+      captionEl.innerHTML = step.caption;
+    }
+
+    function playArenaMode(modeKey, autoPlay = true) {
+      activeArenaMode = modeKey;
+      stopArenaTimers();
+      const mode = arenaModes[modeKey];
+      if (!mode) return;
+
+      layerCards.forEach((card) => {
+        card.classList.toggle("active", card.dataset.mode === modeKey);
+      });
+
+      actorTitleEl.textContent = mode.actorTitle;
+      actorCmdEl.textContent = mode.actorCmd;
+
+      stepPillsEl.innerHTML = mode.steps
+        .map((s, idx) => `<button type="button" class="step-pill" data-step="${idx}">${s.pill}</button>`)
+        .join("");
+
+      stepPillsEl.querySelectorAll(".step-pill").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          stopArenaTimers();
+          renderArenaStep(activeArenaMode, Number(pill.dataset.step));
+        });
+      });
+
+      if (!autoPlay) {
+        renderArenaStep(modeKey, 0);
+        return;
+      }
+
+      mode.steps.forEach((_, idx) => {
+        const t = setTimeout(() => renderArenaStep(modeKey, idx), idx * 1650);
+        arenaTimers.push(t);
+      });
+    }
+
+    layerCards.forEach((card) => {
+      card.addEventListener("click", () => playArenaMode(card.dataset.mode, true));
+    });
+
+    playBtnEl.addEventListener("click", () => playArenaMode(activeArenaMode, true));
+    playArenaMode("hints", true);
+
+    // Gamified Quick Challenges + Mastery Board
+    const STORAGE_KEY = "cassandra_lab6_challenges_v1";
+    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
+    const obsProgressBar = document.getElementById("obs-progress-bar");
+    const obsProgressText = document.getElementById("obs-progress-text");
+    const xpTotalEl = document.getElementById("xp-total");
+    const streakEl = document.getElementById("streak-count");
+    const resetLabBtn = document.getElementById("reset-lab-btn");
+
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
+      } catch {
+        return { solved: {}, streak: 0 };
+      }
+    }
+
+    function saveState(st) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch {
+        // Ignore
+      }
+    }
+
+    const labState = loadState();
+    if (!labState.solved) labState.solved = {};
+
+    function unlockTile(key) {
+      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
+      if (!tile) return;
+      tile.classList.add("unlocked");
+      tile.querySelector(".cl-state").textContent = "Mastered";
+    }
+
+    function updateHud() {
+      const solvedCount = challengeCards.filter((c) => labState.solved[c.dataset.key]).length;
+      const total = challengeCards.length;
+      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
+      obsProgressBar.style.width = pct + "%";
+      obsProgressText.textContent = `${solvedCount} / ${total}`;
+      xpTotalEl.textContent = `${solvedCount * 10} XP`;
+      streakEl.textContent = `${labState.streak || 0}`;
+    }
+
+    challengeCards.forEach((card) => {
+      const key = card.dataset.key;
+      const expected = card.dataset.reason;
+      const chips = Array.from(card.querySelectorAll(".reason-chip"));
+      const verifyBtn = card.querySelector(".verify-btn");
+      const feedback = card.querySelector(".challenge-feedback");
+      const xpPill = card.querySelector(".xp-pill");
+      let chosen = null;
+
+      chips.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          chips.forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          chosen = btn.dataset.reason;
+        });
+      });
+
+      function markSolved() {
+        card.classList.add("solved");
+        xpPill.textContent = "Solved +10 XP";
+        verifyBtn.textContent = "Unlocked";
+        unlockTile(key);
+        feedback.className = "challenge-feedback correct";
+        feedback.innerHTML = `<strong>Spot on! (+10 XP)</strong> ${feedback.dataset.explanation}`;
+      }
+
+      if (labState.solved[key]) {
+        const match = chips.find((b) => b.dataset.reason === expected);
+        if (match) { match.classList.add("selected"); chosen = expected; }
+        markSolved();
+      }
+
+      verifyBtn.addEventListener("click", () => {
+        if (!chosen) {
+          feedback.className = "challenge-feedback warn";
+          feedback.innerHTML = "<strong>Pick an option first!</strong> Click one of the answer chips above.";
+          return;
+        }
+        if (chosen === expected) {
+          if (!labState.solved[key]) {
+            labState.solved[key] = true;
+            labState.streak = (labState.streak || 0) + 1;
+            saveState(labState);
+          }
+          markSolved();
+          updateHud();
+        } else {
+          labState.streak = 0;
+          saveState(labState);
+          updateHud();
+          feedback.className = "challenge-feedback incorrect";
+          feedback.innerHTML = "<strong>Not quite!</strong> Replay the animation above or review your terminal output, then pick another chip.";
+        }
+      });
+    });
+
+    updateHud();
+
+    resetLabBtn.addEventListener("click", () => {
+      if (!confirm("Reset all solved challenges, XP, and the Mastery Board?")) return;
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
+      labState.solved = {};
+      labState.streak = 0;
+      challengeCards.forEach((card) => {
+        card.classList.remove("solved");
+        card.querySelectorAll(".reason-chip").forEach((b) => b.classList.remove("selected"));
+        card.querySelector(".xp-pill").textContent = "+10 XP";
+        card.querySelector(".verify-btn").textContent = "Verify & Unlock (+10 XP)";
+        const fb = card.querySelector(".challenge-feedback");
+        fb.className = "challenge-feedback";
+        fb.textContent = "";
+      });
+      document.querySelectorAll(".disc-tile").forEach((tile) => {
+        tile.classList.remove("unlocked");
+        tile.querySelector(".cl-state").textContent = "Locked ?";
+      });
+      updateHud();
+    });
+
+    // Knowledge Check evaluation
+    const checkBtn = document.getElementById("check-quiz-btn");
+    const resetBtn = document.getElementById("reset-quiz-btn");
+    const scoreBanner = document.getElementById("score-banner");
+    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
+
+    checkBtn.addEventListener("click", () => {
+      let score = 0;
+      quizItems.forEach((item, idx) => {
+        const expected = item.dataset.answer;
+        const selected = item.querySelector(`input[name="q${idx + 1}"]:checked`);
+        const feedback = item.querySelector(".quiz-feedback");
+        const explanation = feedback.dataset.explanation;
+
+        if (!selected) {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.innerHTML = `<strong>No answer selected.</strong> ${explanation}`;
+        } else if (selected.value === expected) {
+          score += 1;
+          feedback.className = "quiz-feedback correct";
+          feedback.innerHTML = `<strong>Correct!</strong> ${explanation}`;
+        } else {
+          feedback.className = "quiz-feedback incorrect";
+          feedback.innerHTML = `<strong>Not quite.</strong> ${explanation}`;
+        }
+      });
+
+      scoreBanner.style.display = "inline-block";
+      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
+    });
+
+    resetBtn.addEventListener("click", () => {
+      document.getElementById("quiz-form").reset();
+      quizItems.forEach((item) => {
+        const feedback = item.querySelector(".quiz-feedback");
+        feedback.className = "quiz-feedback";
+        feedback.textContent = "";
+      });
+      scoreBanner.style.display = "none";
+      scoreBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>
