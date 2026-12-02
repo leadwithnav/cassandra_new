@@ -3,34 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lab 13: Node Lifecycle in Apache Cassandra 5.0 — Add, Replace, Decommission, Remove &amp; Cleanup</title>
+  <title>Lab 13: Adding a New Node to a Live Cassandra 5.0 Cluster (20 Min)</title>
   <style>
     :root {
-      --bg: #f4f6f9;
+      --bg: #f8fafc;
       --surface: #ffffff;
-      --surface-subtle: #f8fafc;
-      --text: #1e293b;
+      --surface-subtle: #f1f5f9;
+      --text: #0f172a;
       --text-muted: #475569;
       --border: #e2e8f0;
-      --primary: #0f62fe;
-      --primary-dark: #0043ce;
-      --primary-soft: #edf5ff;
+      --primary: #0f766e;
+      --primary-light: #f0fdfa;
       --teal: #0d9488;
-      --teal-soft: #f0fdfa;
-      --amber: #b45309;
       --amber-soft: #fffbeb;
-      --purple: #7c3aed;
-      --purple-soft: #f5f3ff;
-      --success: #15803d;
-      --success-bg: #f0fdf4;
-      --error: #b91c1c;
-      --error-bg: #fef2f2;
+      --cyan: #22d3ee;
+      --purple: #a78bfa;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --danger-red: #ef4444;
       --code-bg: #0f172a;
       --code-text: #e2e8f0;
       --radius: 12px;
-      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
     }
 
     * { box-sizing: border-box; }
@@ -38,253 +34,279 @@
 
     body {
       margin: 0;
-      font-family: var(--font-sans);
-      color: var(--text);
       background: var(--bg);
-      line-height: 1.65;
-      font-size: 15.5px;
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      font-size: 15px;
     }
 
     .page-wrapper {
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 28px 24px 64px;
       display: grid;
-      grid-template-columns: 270px minmax(0, 1fr);
-      gap: 28px;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 24px;
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 20px 20px 60px;
       align-items: start;
     }
 
-    /* Sidebar */
+    /* Sticky Sidebar */
     .sidebar {
       position: sticky;
-      top: 24px;
+      top: 18px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 20px;
+      padding: 16px;
       box-shadow: var(--shadow);
     }
 
     .sidebar-title {
-      font-size: 0.78rem;
+      font-size: 0.74rem;
+      font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      color: var(--text-muted);
-      font-weight: 700;
-      margin: 0 0 12px;
+      color: var(--primary);
+      margin: 0 0 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
     }
 
-    .toc-list { list-style: none; padding: 0; margin: 0 0 20px; }
+    .toc-list { list-style: none; padding: 0; margin: 0; }
     .toc-list li { margin-bottom: 4px; }
-
     .toc-list a {
-      display: block;
-      padding: 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
       border-radius: 7px;
       color: var(--text-muted);
       text-decoration: none;
-      font-size: 0.88rem;
-      transition: background 0.15s ease, color 0.15s ease;
-    }
-
-    .toc-list a:hover { background: var(--primary-soft); color: var(--primary); }
-
-    .progress-box { border-top: 1px solid var(--border); padding-top: 16px; }
-
-    .progress-label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.82rem;
+      font-size: 0.85rem;
       font-weight: 600;
-      color: var(--text-muted);
-      margin-bottom: 6px;
     }
-
-    .progress-track {
-      width: 100%;
-      height: 8px;
-      background: var(--border);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .progress-bar {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--primary), var(--teal));
-      border-radius: 999px;
-      transition: width 0.25s ease;
-    }
-
-    .hud-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    .hud-stat {
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 9px;
-      text-align: center;
-    }
-
-    .hud-stat .num {
-      display: block;
-      font-size: 1.02rem;
-      font-weight: 800;
-      color: var(--primary);
-      line-height: 1.2;
-    }
-
-    .hud-stat .lbl {
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
+    .toc-list a:hover { background: var(--primary-light); color: var(--primary); }
+    .toc-min {
+      font-size: 0.71rem;
       font-weight: 700;
+      color: #64748b;
+      background: var(--surface-subtle);
+      padding: 1px 6px;
+      border-radius: 999px;
     }
 
-    .sidebar-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
-    .sidebar-actions .btn { width: 100%; font-size: 0.8rem; padding: 7px 10px; }
+    .sidebar-note {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
 
-    /* Main Content */
     .content { min-width: 0; }
 
+    /* Hero */
     .hero {
-      background: linear-gradient(135deg, #0b1f44 0%, #155e75 50%, #047857 100%);
+      background: linear-gradient(135deg, #0b1120 0%, #134e4a 55%, #0f766e 100%);
       color: #ffffff;
-      border-radius: var(--radius);
-      padding: 32px 34px;
-      margin-bottom: 24px;
-      box-shadow: var(--shadow);
+      border-radius: 16px;
+      padding: 24px 28px;
+      margin-bottom: 18px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
     }
 
     .hero-eyebrow {
       display: inline-block;
-      font-size: 0.76rem;
+      background: rgba(34, 211, 238, 0.16);
+      border: 1px solid rgba(34, 211, 238, 0.38);
+      color: #a5f3fc;
+      font-size: 0.72rem;
+      font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.1em;
-      font-weight: 700;
-      background: rgba(255, 255, 255, 0.16);
-      padding: 4px 10px;
+      letter-spacing: 0.08em;
+      padding: 3px 10px;
       border-radius: 999px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
-    .hero h1 { margin: 0 0 12px; font-size: 1.82rem; line-height: 1.25; font-weight: 750; }
-    .hero-sub { margin: 0 0 14px; color: #f1f5f9; font-size: 0.96rem; max-width: 78ch; }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 1.68rem;
+      line-height: 1.24;
+      letter-spacing: -0.02em;
+    }
 
-    .meta-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .hero p {
+      margin: 0 0 14px;
+      color: #d1fae5;
+      font-size: 0.94rem;
+      max-width: 820px;
+    }
 
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
     .pill {
-      display: inline-flex;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      font-size: 0.78rem;
+      padding: 4px 11px;
+      border-radius: 999px;
+    }
+
+    /* Sequential Flow Bar */
+    .flow-bar {
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
-      font-size: 0.84rem;
-      background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      padding: 5px 12px;
-      border-radius: 999px;
-      color: #f8fafc;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
     }
 
-    /* Section Cards */
+    .flow-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .flow-step:hover { background: var(--primary-light); border-color: var(--teal); color: var(--primary); }
+    .flow-arrow { color: #94a3b8; font-weight: 800; font-size: 0.85rem; }
+
+    /* Cards */
     section.card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 28px 32px;
-      margin-bottom: 22px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
       box-shadow: var(--shadow);
+      scroll-margin-top: 16px;
     }
 
     section.card h2 {
-      margin: 0 0 14px;
-      font-size: 1.32rem;
-      color: #0f172a;
       display: flex;
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
+      margin: 0 0 12px;
+      font-size: 1.24rem;
+      padding-bottom: 9px;
       border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
     }
 
     .badge-num {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 28px;
+      width: 28px;
       height: 28px;
-      padding: 0 8px;
       border-radius: 8px;
-      background: var(--primary-soft);
-      color: var(--primary);
-      font-size: 0.86rem;
-      font-weight: 700;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 0.85rem;
+      font-weight: 800;
       flex-shrink: 0;
     }
 
     .time-tag {
       margin-left: auto;
-      font-size: 0.78rem;
-      font-weight: 600;
-      color: var(--teal);
-      background: var(--teal-soft);
+      background: var(--primary-light);
+      color: var(--primary);
       border: 1px solid #99f6e4;
-      padding: 2px 10px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 2px 9px;
       border-radius: 999px;
     }
 
-    h3 { margin: 22px 0 10px; font-size: 1.06rem; color: #0f172a; }
-    p { margin: 0 0 12px; }
-    ul, ol { margin: 0 0 14px; padding-left: 22px; }
-    li { margin-bottom: 6px; }
+    h3 { margin: 14px 0 8px; font-size: 0.98rem; color: #0f172a; }
+    p { margin: 0 0 10px; }
 
     code {
       font-family: var(--font-mono);
-      font-size: 0.87em;
-      background: #f1f5f9;
+      font-size: 0.85em;
+      background: var(--surface-subtle);
       color: #0f172a;
-      padding: 2px 6px;
+      padding: 1px 5px;
       border-radius: 5px;
+      border: 1px solid var(--border);
     }
 
-    /* Step Checkbox Headers */
-    .step-header {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin: 22px 0 10px;
-      padding: 8px 12px;
-      background: var(--surface-subtle);
+    .problem-box {
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-left: 4px solid #0284c7;
+      border-radius: 9px;
+      padding: 11px 14px;
+      margin: 10px 0 14px;
+      font-size: 0.9rem;
+    }
+
+    .learn-box {
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      border-left: 4px solid var(--teal);
+      border-radius: 9px;
+      padding: 10px 14px;
+      margin: 12px 0 0;
+      font-size: 0.88rem;
+    }
+
+    .warn-box {
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      border-left: 4px solid #d97706;
+      border-radius: 8px;
+      padding: 9px 13px;
+      margin: 10px 0 12px;
+      font-size: 0.86rem;
+    }
+
+    /* Reference Mapping Table (Production vs Docker) */
+    .map-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px;
+      font-size: 0.84rem;
       border: 1px solid var(--border);
       border-radius: 8px;
+      overflow: hidden;
     }
-
-    .step-header input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      accent-color: var(--primary);
-      cursor: pointer;
-      flex-shrink: 0;
+    .map-table th, .map-table td {
+      padding: 8px 11px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
     }
-
-    .step-header h3 { margin: 0; font-size: 1rem; }
-    .step-header label { cursor: pointer; }
+    .map-table th {
+      background: var(--surface-subtle);
+      font-size: 0.74rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #334155;
+    }
+    .map-table tr:last-child td { border-bottom: none; }
 
     /* Code Blocks */
     .code-block {
-      position: relative;
       background: var(--code-bg);
-      color: var(--code-text);
       border-radius: 10px;
-      margin: 10px 0 16px;
       overflow: hidden;
+      margin: 10px 0 14px;
       border: 1px solid #1e293b;
     }
 
@@ -292,470 +314,285 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 7px 14px;
+      padding: 6px 12px;
       background: #1e293b;
-      font-size: 0.76rem;
       color: #94a3b8;
-      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
     }
 
     .copy-btn {
-      background: rgba(255, 255, 255, 0.09);
-      color: #e2e8f0;
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #334155;
+      color: #f8fafc;
+      border: 1px solid #475569;
       border-radius: 6px;
       padding: 3px 10px;
-      font-size: 0.76rem;
-      font-family: var(--font-sans);
+      font-size: 0.74rem;
+      font-weight: 700;
       cursor: pointer;
-      transition: background 0.15s ease;
     }
-
-    .copy-btn:hover { background: rgba(255, 255, 255, 0.18); }
-    .copy-btn.copied { background: #15803d; border-color: #15803d; color: #ffffff; }
+    .copy-btn:hover { background: var(--teal); border-color: var(--teal); }
+    .copy-btn.copied { background: var(--emerald); border-color: var(--emerald); }
 
     .code-block pre {
       margin: 0;
-      padding: 14px 16px;
+      padding: 12px 14px;
       overflow-x: auto;
       font-family: var(--font-mono);
-      font-size: 0.85rem;
-      line-height: 1.55;
-    }
-
-    .code-block pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
-
-    /* Callouts */
-    .callout {
-      border-radius: 10px;
-      padding: 14px 16px;
-      margin: 14px 0 18px;
-      border-left: 4px solid var(--primary);
-      background: var(--primary-soft);
-      font-size: 0.93rem;
-    }
-
-    .callout-title { font-weight: 700; display: block; margin-bottom: 4px; color: #0f172a; }
-    .callout.tip { background: var(--teal-soft); border-left-color: var(--teal); }
-    .callout.note { background: var(--amber-soft); border-left-color: #d97706; }
-    .callout.warn { background: var(--error-bg); border-left-color: var(--error); }
-
-    /* Optional Bonus Box */
-    .bonus-box {
-      background: linear-gradient(135deg, #f8fafc 0%, #f0fdfa 100%);
-      border: 1.5px solid #99f6e4;
-      border-radius: 11px;
-      padding: 14px 18px;
-      margin: 16px 0 18px;
-    }
-
-    .bonus-box summary {
-      font-weight: 700;
-      font-size: 0.9rem;
-      color: #0f766e;
-      cursor: pointer;
-    }
-
-    /* Interactive Node Lifecycle Visualizer */
-    .lc-viz {
-      background: #0f172a;
-      color: #e2e8f0;
-      border-radius: 13px;
-      padding: 20px 22px;
-      margin: 16px 0;
-      border: 1px solid #1e293b;
-    }
-
-    .lc-tabs {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 8px;
-      margin-bottom: 16px;
-    }
-
-    .lc-tab {
-      text-align: left;
-      background: #1e293b;
-      border: 1.5px solid #334155;
-      border-top: 4px solid #475569;
-      border-radius: 9px;
-      padding: 9px 10px;
-      color: #cbd5e1;
-      cursor: pointer;
-      transition: all 0.16s ease;
-    }
-
-    .lc-tab:hover { border-color: #38bdf8; transform: translateY(-2px); }
-    .lc-tab.active { border-color: #38bdf8; border-top-color: #38bdf8; background: rgba(56, 189, 248, 0.16); color: #ffffff; }
-    .lc-tab.warn.active { border-color: #f59e0b; border-top-color: #f59e0b; background: rgba(245, 158, 11, 0.16); }
-    .lc-tab.danger.active { border-color: #ef4444; border-top-color: #ef4444; background: rgba(239, 68, 68, 0.16); }
-
-    .lc-tag {
-      font-family: var(--font-mono);
-      font-size: 0.67rem;
-      font-weight: 800;
-      color: #5eead4;
-      display: block;
-      margin-bottom: 3px;
-    }
-
-    .lc-tab.warn .lc-tag { color: #fcd34d; }
-    .lc-tab.danger .lc-tag { color: #fca5a5; }
-    .lc-title { font-size: 0.78rem; font-weight: 700; color: #ffffff; line-height: 1.25; }
-
-    .lc-body {
-      display: grid;
-      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-      gap: 14px;
-      align-items: stretch;
-    }
-
-    .lc-panel {
-      background: #0b1220;
-      border: 1px solid #1e293b;
-      border-radius: 10px;
-      padding: 15px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
-    }
-
-    .lc-lbl {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.07em;
-      font-weight: 800;
-      color: #94a3b8;
-    }
-
-    .ring-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 9px;
-    }
-
-    .node-tile {
-      background: #0f172a;
-      border: 1.5px solid #334155;
-      border-radius: 9px;
-      padding: 10px 11px;
-      transition: all 0.2s ease;
-    }
-
-    .node-tile.un { border-color: #22c55e; background: rgba(34, 197, 94, 0.08); }
-    .node-tile.uj { border-color: #38bdf8; background: rgba(56, 189, 248, 0.12); }
-    .node-tile.ul { border-color: #f59e0b; background: rgba(245, 158, 11, 0.12); }
-    .node-tile.dn { border-color: #ef4444; background: rgba(239, 68, 68, 0.12); }
-    .node-tile.off { border-style: dashed; border-color: #475569; opacity: 0.6; }
-
-    .nt-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 4px;
-    }
-
-    .nt-name { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 800; color: #ffffff; }
-
-    .nt-state {
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
-      font-weight: 800;
-      padding: 1px 7px;
-      border-radius: 999px;
-    }
-
-    .node-tile.un .nt-state { background: #16a34a; color: #ffffff; }
-    .node-tile.uj .nt-state { background: #0284c7; color: #ffffff; }
-    .node-tile.ul .nt-state { background: #d97706; color: #ffffff; }
-    .node-tile.dn .nt-state { background: #dc2626; color: #ffffff; }
-    .node-tile.off .nt-state { background: #334155; color: #cbd5e1; }
-
-    .nt-meta { font-family: var(--font-mono); font-size: 0.7rem; color: #94a3b8; }
-    .nt-note { font-size: 0.75rem; color: #cbd5e1; margin-top: 4px; line-height: 1.35; }
-
-    .lc-cmd {
-      background: #050a14;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 11px 13px;
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
+      font-size: 0.8rem;
       line-height: 1.5;
-      color: #7dd3fc;
-      white-space: pre-wrap;
-      margin: 0;
+      color: var(--code-text);
     }
 
-    .lc-rule {
-      font-size: 0.83rem;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: rgba(20, 184, 166, 0.14);
-      border: 1px solid #115e59;
-      color: #ccfbf1;
-      line-height: 1.48;
+    .code-block pre code {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
     }
 
-    .lc-rule.warn { background: rgba(245, 158, 11, 0.14); border-color: #92400e; color: #fef3c7; }
-    .lc-rule code { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
-
-    /* Interactive SRE Runbook Drill */
-    .rb-widget {
-      background: #f8fafc;
-      border: 1.5px solid #cbd5e1;
+    /* Interactive Dark Playgrounds */
+    .playground {
+      background: #0b1120;
+      border: 1px solid #1e293b;
       border-radius: 12px;
-      padding: 18px 20px;
-      margin: 18px 0;
+      padding: 16px;
+      margin: 12px 0 14px;
+      color: #e2e8f0;
     }
 
-    .rb-head {
+    .pg-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .rb-title { font-weight: 800; color: #0f172a; font-size: 0.96rem; }
-
-    .rb-score {
-      font-size: 0.78rem;
-      font-weight: 700;
-      background: var(--primary-soft);
-      color: var(--primary);
-      border: 1px solid #bfdbfe;
-      padding: 3px 10px;
-      border-radius: 999px;
-    }
-
-    .rb-list { display: flex; flex-direction: column; gap: 10px; }
-
-    .rb-card {
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 12px 14px;
-    }
-
-    .rb-card.ok { border-color: #22c55e; background: #f0fdf4; }
-    .rb-card.bad { border-color: #ef4444; background: #fef2f2; }
-
-    .rb-q { font-size: 0.87rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; }
-    .rb-opts { display: flex; flex-wrap: wrap; gap: 7px; }
-
-    .rb-btn {
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
-      color: #334155;
-      border-radius: 7px;
-      padding: 5px 10px;
-      font-size: 0.76rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .rb-btn:hover { border-color: var(--primary); color: var(--primary); }
-    .rb-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
-    .rb-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
-
-    .rb-why {
-      display: none;
-      margin-top: 8px;
-      font-size: 0.82rem;
-      color: #334155;
-      padding-top: 7px;
-      border-top: 1px dashed #cbd5e1;
-    }
-
-    .rb-card.ok .rb-why, .rb-card.bad .rb-why { display: block; }
-
-    /* Tables */
-    .table-wrap { overflow-x: auto; margin: 12px 0 18px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
-    thead th { background: var(--surface-subtle); font-weight: 700; color: #0f172a; border-bottom: 2px solid var(--border); }
-
-    /* Gamified Challenge Cards */
-    .challenge-card {
-      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-      border: 1.5px solid #cbd5e1;
-      border-radius: 12px;
-      padding: 16px 18px;
-      margin: 14px 0 20px;
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .challenge-card.solved {
-      border-color: #22c55e;
-      background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
-      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08);
-    }
-
-    .challenge-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
       margin-bottom: 10px;
-      flex-wrap: wrap;
     }
 
-    .challenge-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.76rem;
+    .pg-title {
+      font-size: 0.9rem;
       font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--primary);
-      background: var(--primary-soft);
-      padding: 3px 10px;
-      border-radius: 999px;
+      color: #f8fafc;
     }
 
-    .challenge-card.solved .challenge-badge { background: #dcfce7; color: var(--success); }
+    .pg-title code {
+      background: #1e293b;
+      color: #7dd3fc;
+      border-color: #334155;
+    }
 
-    .xp-pill {
-      font-size: 0.76rem;
+    .sim-tag {
+      font-size: 0.7rem;
       font-weight: 700;
-      color: var(--amber);
-      background: var(--amber-soft);
-      border: 1px solid #fde68a;
+      color: #a5f3fc;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.35);
       padding: 2px 9px;
       border-radius: 999px;
     }
 
-    .challenge-card.solved .xp-pill { background: #16a34a; color: #ffffff; border-color: #16a34a; }
-    .challenge-q { font-weight: 650; color: #0f172a; margin: 0 0 12px; font-size: 0.94rem; }
-
-    .reason-chips { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
-
-    .reason-chip {
-      text-align: left;
-      border: 1.5px solid var(--border);
-      background: #ffffff;
-      color: var(--text);
-      border-radius: 8px;
-      padding: 9px 12px;
-      font-size: 0.88rem;
-      cursor: pointer;
-      transition: all 0.15s ease;
+    .pg-sub {
+      font-size: 0.83rem;
+      color: #94a3b8;
+      margin: 0 0 12px;
     }
 
-    .reason-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
-    .reason-chip.selected { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; color: #0f172a; }
+    .pg-box {
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 9px;
+      padding: 12px;
+    }
 
-    .challenge-feedback {
-      display: none;
+    .pg-lbl {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #94a3b8;
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    .pg-msg {
       margin-top: 10px;
       padding: 9px 12px;
       border-radius: 8px;
-      font-size: 0.88rem;
-      font-weight: 500;
-    }
-
-    .challenge-feedback.ok { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
-    .challenge-feedback.bad { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
-
-    /* Mastery Board */
-    .discovery-board {
-      background: #0f172a;
+      font-size: 0.82rem;
+      line-height: 1.48;
+      border: 1px solid #334155;
+      background: #1e293b;
       color: #e2e8f0;
-      border-radius: 12px;
-      padding: 16px 18px;
-      margin: 18px 0 6px;
-      border: 1px solid #1e293b;
+    }
+    .pg-msg code { background: #0f172a; color: #7dd3fc; border-color: #334155; }
+    .pg-msg.ok { border-color: var(--emerald); background: rgba(16, 185, 129, 0.12); color: #d1fae5; }
+    .pg-msg.warn { border-color: var(--amber); background: rgba(245, 158, 11, 0.12); color: #fef3c7; }
+    .pg-msg.bad { border-color: var(--danger-red); background: rgba(239, 68, 68, 0.12); color: #fee2e2; }
+
+    .tab-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
     }
 
-    .discovery-board-head {
+    .act-btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .act-btn:hover { border-color: var(--cyan); color: #ffffff; }
+    .act-btn.active { background: var(--cyan); border-color: var(--cyan); color: #0b1120; }
+
+    /* Activity 3: 4-Node Bootstrap & Ownership Visualizer */
+    .cluster-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .c-node {
+      background: #111827;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .c-node.joining { border-color: var(--amber); background: rgba(245, 158, 11, 0.09); }
+    .c-node.ready { border-color: var(--emerald); background: rgba(16, 185, 129, 0.08); }
+    .c-node.ghost { border-style: dashed; border-color: #475569; opacity: 0.55; }
+
+    .c-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 12px;
-      flex-wrap: wrap;
-      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #f8fafc;
     }
-
-    .discovery-board-title { font-size: 0.92rem; font-weight: 700; color: #ffffff; }
-    .discovery-board-sub { font-size: 0.78rem; color: #94a3b8; }
-
-    .discovery-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 10px;
+    .st-pill {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
     }
+    .st-pill.un { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
+    .st-pill.uj { background: rgba(245, 158, 11, 0.22); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.45); }
+    .st-pill.off { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #64748b; }
 
-    .disc-tile {
-      background: #1e293b;
+    .c-meta { font-family: var(--font-mono); font-size: 0.72rem; color: #94a3b8; }
+    .c-bar-bg {
+      height: 8px;
+      background: #0b1120;
       border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 11px 10px;
-      text-align: center;
-      transition: all 0.25s ease;
+      border-radius: 999px;
+      overflow: hidden;
     }
+    .c-bar-fill {
+      height: 100%;
+      background: var(--cyan);
+      transition: width 0.25s ease;
+    }
+    .c-bar-fill.stale { background: var(--amber); }
+    .c-bar-fill.clean { background: var(--emerald); }
+    .c-note { font-size: 0.74rem; color: #cbd5e1; margin: 0; line-height: 1.4; }
 
-    .disc-tile .cl-name { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; }
-    .disc-tile .cl-state { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #334155; color: #94a3b8; }
-    .disc-tile.unlocked { background: rgba(22, 163, 74, 0.16); border-color: #22c55e; }
-    .disc-tile.unlocked .cl-name { color: #ffffff; }
-    .disc-tile.unlocked .cl-state { background: #16a34a; color: #ffffff; }
-
-    /* Buttons */
-    .btn { border: none; border-radius: 8px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease; }
-    .btn-sm { padding: 7px 14px; font-size: 0.83rem; border-radius: 7px; }
-    .btn-primary { background: var(--primary); color: #ffffff; }
-    .btn-primary:hover { background: var(--primary-dark); }
-    .btn-secondary { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover { background: #e2e8f0; }
-
-    /* Knowledge Check */
-    .quiz-item { border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; background: #fcfdff; }
-    .quiz-question { font-weight: 700; margin-bottom: 12px; color: #0f172a; }
-    .quiz-options { display: flex; flex-direction: column; gap: 8px; }
-    .quiz-option {
-      display: flex;
-      align-items: flex-start;
+    /* Activity 2: Production Pitfall Check */
+    .pit-list { display: flex; flex-direction: column; gap: 9px; }
+    .pit-card {
+      background: #111827;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 11px 13px;
+    }
+    .pit-card.ok { border-color: var(--emerald); background: rgba(16, 185, 129, 0.08); }
+    .pit-card.bad { border-color: var(--danger-red); }
+    .pit-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
       gap: 10px;
-      padding: 9px 12px;
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      background: var(--surface);
+      align-items: center;
+    }
+    .pit-q { font-size: 0.85rem; font-weight: 700; color: #f8fafc; margin: 0; }
+    .pit-btns { display: flex; gap: 6px; }
+    .pit-btn {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.74rem;
+      font-weight: 700;
       cursor: pointer;
-      transition: border-color 0.15s ease, background 0.15s ease;
-      font-size: 0.92rem;
     }
-    .quiz-option:hover { border-color: var(--primary); background: var(--primary-soft); }
-    .quiz-option input[type="radio"] { margin-top: 3px; accent-color: var(--primary); }
-    .quiz-feedback { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 7px; font-size: 0.9rem; }
-    .quiz-feedback.correct { display: block; background: var(--success-bg); border: 1px solid #bbf7d0; color: var(--success); }
-    .quiz-feedback.incorrect { display: block; background: var(--error-bg); border: 1px solid #fecaca; color: var(--error); }
-    .quiz-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
-    .score-banner { display: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; font-size: 0.92rem; background: var(--teal-soft); color: #0f766e; border: 1px solid #99f6e4; }
+    .pit-btn:hover { border-color: var(--cyan); color: #ffffff; }
+    .pit-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    .pit-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+    .pit-fb {
+      display: none;
+      margin-top: 7px;
+      padding-top: 6px;
+      border-top: 1px dashed #334155;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+    .pit-card.ok .pit-fb, .pit-card.bad .pit-fb { display: block; }
 
-    footer { text-align: center; font-size: 0.84rem; color: var(--text-muted); margin-top: 24px; }
+    /* Recap & Collapsibles */
+    .takeaway-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
 
-    @media (max-width: 960px) {
-      .page-wrapper { grid-template-columns: 1fr; padding: 16px 14px 48px; }
+    .takeaway-list li {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--teal);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin: 0;
+      font-size: 0.89rem;
+    }
+
+    details.collapse {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 13px;
+      margin: 10px 0;
+      font-size: 0.87rem;
+    }
+    details.collapse summary { font-weight: 700; cursor: pointer; color: #0f172a; }
+    details.collapse[open] summary { margin-bottom: 8px; }
+
+    footer { text-align: center; font-size: 0.82rem; color: var(--text-muted); margin-top: 18px; }
+
+    @media (max-width: 900px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 14px 12px 40px; }
       .sidebar { position: static; }
-      .lc-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .lc-body { grid-template-columns: 1fr; }
-      .hero { padding: 24px 22px; }
-      section.card { padding: 22px 18px; }
-    }
-
-    @media (max-width: 680px) {
-      .lc-tabs { grid-template-columns: 1fr; }
-      .ring-grid { grid-template-columns: 1fr; }
+      .cluster-grid, .pit-top { grid-template-columns: 1fr; }
+      section.card { padding: 18px 16px; }
     }
 
     @media print {
       body { background: #ffffff; }
-      .sidebar, .copy-btn, .quiz-actions, .lc-tabs { display: none !important; }
+      .sidebar, .copy-btn { display: none !important; }
       .page-wrapper { display: block; padding: 0; }
       section.card { box-shadow: none; break-inside: avoid; }
     }
@@ -763,52 +600,21 @@
 </head>
 <body>
   <div class="page-wrapper">
-    <!-- Sidebar -->
-    <aside class="sidebar" aria-label="Lab navigation">
-      <p class="sidebar-title">Lab 13 Contents</p>
+    <!-- Sticky Sidebar -->
+    <aside class="sidebar" aria-label="Lab 13 navigation">
+      <p class="sidebar-title">Lab 13 &bull; 20 Minutes</p>
       <ul class="toc-list">
-        <li><a href="#objectives">1. Learning Objectives</a></li>
-        <li><a href="#lifecycle-viz">2. Interactive Ring Visualizer</a></li>
-        <li><a href="#activity-1">A1. Add Node &amp; Cleanup</a></li>
-        <li><a href="#activity-2">A2. Replace a Dead Node</a></li>
-        <li><a href="#activity-3">A3. Decommission vs Remove</a></li>
-        <li><a href="#activity-4">A4. SRE Lifecycle Runbook Drill</a></li>
-        <li><a href="#cleanup">A5. Restore 3-Node Cluster</a></li>
-        <li><a href="#summary">3. Lifecycle Command Matrix</a></li>
-        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+        <li><a href="#s1"><span>1. Pre-Flight Checks</span><span class="toc-min">4m</span></a></li>
+        <li><a href="#s2"><span>2. Configure &amp; Join Node</span><span class="toc-min">5m</span></a></li>
+        <li><a href="#s3"><span>3. Monitor Bootstrap</span><span class="toc-min">5m</span></a></li>
+        <li><a href="#s4"><span>4. Cleanup &amp; Verify</span><span class="toc-min">5m</span></a></li>
+        <li><a href="#recap"><span>Recap &amp; Reset</span><span class="toc-min">1m</span></a></li>
       </ul>
-
-      <div class="progress-box">
-        <div class="progress-label">
-          <span>Lab Progress</span>
-          <span id="progress-text">0 / 9 steps</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-bar" id="progress-bar"></div>
-        </div>
-
-        <div class="progress-label" style="margin-top: 12px;">
-          <span>Challenges Solved</span>
-          <span id="obs-progress-text">0 / 4</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-bar" id="obs-progress-bar"></div>
-        </div>
-
-        <div class="hud-grid">
-          <div class="hud-stat">
-            <span class="num" id="xp-total">0 XP</span>
-            <span class="lbl">Lab Score</span>
-          </div>
-          <div class="hud-stat">
-            <span class="num" id="streak-count">0</span>
-            <span class="lbl">Streak</span>
-          </div>
-        </div>
-
-        <div class="sidebar-actions">
-          <button type="button" class="btn btn-secondary" id="reset-lab-btn">Reset Challenges</button>
-        </div>
+      <div class="sidebar-note">
+        <strong>Existing Cluster:</strong> <code>TrainingCluster</code><br />
+        <strong>Current Nodes:</strong> <code>cassandra1–3</code> (DC1: 2, DC2: 1)<br />
+        <strong>New Node:</strong> <code>cassandra4</code> (<code>DC1 / Rack3</code>)<br /><br />
+        Interactive widgets are <strong>browser simulations</strong>. Run each command on your Docker host to scale the real Cassandra 5.0 cluster.
       </div>
     </aside>
 
@@ -816,580 +622,250 @@
     <main class="content">
       <!-- Hero -->
       <header class="hero">
-        <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
-        <h1>Lab 13: Node Lifecycle Operations &mdash; Adding, Replacing &amp; Decommissioning Live/Dead Nodes + Cleanup</h1>
-        <p class="hero-sub">
-          Operate live topology changes on <code>TrainingCluster</code> without downtime: bootstrap a 4th node (<code>UJ &rarr; UN</code>), reclaim orphaned token ranges with <code>nodetool cleanup</code>, simulate hardware failure and replace the dead node via <code>replace_address_first_boot</code>, gracefully shrink the ring with <code>nodetool decommission</code>, and know exactly when to use <code>removenode</code> vs. <code>assassinate</code>.
+        <span class="hero-eyebrow">Apache Cassandra 5.0 &bull; 20-Minute Production Runbook Lab</span>
+        <h1>Lab 13: Adding a New Node to a Live Cluster</h1>
+        <p>
+          Follow the exact production runbook SREs use to scale a live Cassandra cluster horizontally without downtime: run pre-flight health checks, match cluster configuration, bootstrap <code>cassandra4</code> into <code>DC1</code>, watch <code>UJ &rarr; UN</code> streaming, and finish with <code>nodetool cleanup</code> on existing nodes.
         </p>
         <div class="meta-pills">
-          <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 3 &rarr; 4 &rarr; 3 Nodes</span>
-          <span class="pill"><strong>Duration:</strong> 30 minutes</span>
-          <span class="pill"><strong>Difficulty:</strong> Intermediate &ndash; Advanced</span>
+          <span class="pill"><strong>Duration:</strong> 20 minutes</span>
+          <span class="pill"><strong>Goal:</strong> Scale DC1 from 2 &rarr; 3 nodes (4-node cluster)</span>
+          <span class="pill"><strong>Zero Downtime:</strong> Live bootstrap &amp; token rebalance</span>
         </div>
       </header>
 
-      <!-- 1. Learning Objectives -->
-      <section class="card" id="objectives">
-        <h2><span class="badge-num">1</span> Learning Objectives</h2>
-        <p>By the end of this lab, you will be able to:</p>
-        <ul>
-          <li>Bootstrap a new node into an active datacenter (<code>DC1</code>), monitor <code>UJ &rarr; UN</code> state transitions and streaming via <code>nodetool status</code> and <code>nodetool netstats</code>, and safely reclaim disk space using <code>nodetool cleanup</code>.</li>
-          <li>Replace a permanently dead node (<code>DN</code>) without rebalancing the entire ring using <code>-Dcassandra.replace_address_first_boot=&lt;DEAD_IP&gt;</code>.</li>
-          <li>Gracefully remove a healthy node using <code>nodetool decommission</code> (<code>UL</code>) and contrast it with dead-node removal (<code>nodetool removenode</code>) and emergency removal (<code>nodetool assassinate</code>).</li>
-          <li>Choose the safest operational playbook for every production node lifecycle event with zero data loss.</li>
-        </ul>
-      </section>
+      <!-- Sequential Flow Bar -->
+      <nav class="flow-bar" aria-label="Lab 13 sequence">
+        <a href="#s1" class="flow-step">1. Pre-Flight Checks (4m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#s2" class="flow-step">2. Launch cassandra4 (5m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#s3" class="flow-step">3. Watch UJ &rarr; UN (5m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#s4" class="flow-step">4. nodetool cleanup (5m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#recap" class="flow-step">Recap &amp; Reset (1m)</a>
+      </nav>
 
-      <!-- 2. Interactive Node Lifecycle & Ring Visualizer -->
-      <section class="card" id="lifecycle-viz">
-        <h2><span class="badge-num">2</span> Interactive Node Lifecycle &amp; Ring State Visualizer <span class="time-tag">~3 min</span></h2>
-        <p>
-          Every Cassandra topology operation follows a distinct gossip state machine (<code>UN</code>, <code>UJ</code>, <code>UL</code>, <code>DN</code>) and streaming direction. Click through all 5 lifecycle operations below before running them live on <code>TrainingCluster</code>!
-        </p>
+      <!-- Step 1: Pre-Flight Checks (4 min) -->
+      <section class="card" id="s1">
+        <h2><span class="badge-num">1</span> Step 1 &mdash; Pre-Flight Health &amp; Config Checks (Just Like Production!) <span class="time-tag">4 min</span></h2>
 
-        <div class="lc-viz" id="lc-visualizer">
-          <div class="lc-tabs" role="tablist" aria-label="Node Lifecycle Operations">
-            <button type="button" class="lc-tab active" data-op="add">
-              <span class="lc-tag">1 &bull; SCALE OUT</span>
-              <div class="lc-title">Add Node (UJ &rarr; UN)</div>
-            </button>
-            <button type="button" class="lc-tab" data-op="cleanup">
-              <span class="lc-tag">2 &bull; RECLAIM</span>
-              <div class="lc-title">nodetool cleanup</div>
-            </button>
-            <button type="button" class="lc-tab warn" data-op="replace">
-              <span class="lc-tag">3 &bull; RECOVERY</span>
-              <div class="lc-title">Replace Dead Node</div>
-            </button>
-            <button type="button" class="lc-tab" data-op="decom">
-              <span class="lc-tag">4 &bull; SCALE IN (LIVE)</span>
-              <div class="lc-title">Decommission (UL)</div>
-            </button>
-            <button type="button" class="lc-tab danger" data-op="remove">
-              <span class="lc-tag">5 &bull; DEAD NODE</span>
-              <div class="lc-title">removenode / assassinate</div>
-            </button>
-          </div>
-
-          <div class="lc-body">
-            <div class="lc-panel">
-              <span class="lc-lbl">Live Ring Topology &amp; Node States</span>
-              <div class="ring-grid" id="lc-ring"></div>
-            </div>
-            <div class="lc-panel">
-              <span class="lc-lbl">Key Command &amp; Safety Rule</span>
-              <pre class="lc-cmd" id="lc-cmd"></pre>
-              <div class="lc-rule" id="lc-rule"></div>
-            </div>
-          </div>
+        <div class="problem-box">
+          <strong>Production Scenario:</strong> Traffic in <code>DC1</code> (currently 2 nodes: <code>cassandra1</code> &amp; <code>cassandra2</code>) is growing fast. Before provisioning a new server (<code>cassandra4</code> in <code>DC1 / Rack3</code>), an SRE <strong>always</strong> verifies that the cluster is healthy, all nodes agree on one schema version, and we know the exact cluster settings to match.
         </div>
 
-        <p>Ensure <code>TrainingCluster</code> is running and check the exact Docker network name (typically <code>cluster_cassandra_net</code>):</p>
+        <h3>1A. Verify Cluster Health &amp; Network</h3>
         <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker compose -f cluster/docker-compose.yaml up -d
+          <div class="code-toolbar"><span>bash / powershell &mdash; pre-flight checks on existing cluster</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># 1. Confirm all 3 existing nodes are UN (Up / Normal)
 docker exec cassandra1 nodetool status
+
+# 2. Confirm only ONE Schema Version exists (never add a node during schema disagreement!)
+docker exec cassandra1 nodetool describecluster
+
+# 3. Check the Docker network name used by your cluster (typically cluster_cassandra_net)
 docker network ls</code></pre>
         </div>
-        <div class="callout tip">
-          <span class="callout-title">Check Your Network Name</span>
-          Look at the output of <code>docker network ls</code> &mdash; it will show <code>cluster_cassandra_net</code> (or <code>&lt;folder&gt;_cassandra_net</code>). Use that exact name in <code>--network</code> below. Our permanent 3 nodes (<code>cassandra1</code>, <code>cassandra2</code>, <code>cassandra3</code>) stay completely untouched &mdash; all add/kill/replace/decommission steps run on a 4th node!
+
+        <h3>1B. Seed Sample Data (So You Can Watch Real Streaming During Bootstrap)</h3>
+        <div class="code-block">
+          <div class="code-toolbar"><span>bash / powershell &mdash; create lab13_scale.orders &amp; insert sample records</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>docker exec cassandra1 cqlsh -e "CREATE KEYSPACE IF NOT EXISTS lab13_scale WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1}; CREATE TABLE IF NOT EXISTS lab13_scale.orders (order_id text PRIMARY KEY, city text, amount decimal); INSERT INTO lab13_scale.orders (order_id, city, amount) VALUES ('ORD-101', 'Pune', 18500); INSERT INTO lab13_scale.orders (order_id, city, amount) VALUES ('ORD-102', 'Mumbai', 42000); INSERT INTO lab13_scale.orders (order_id, city, amount) VALUES ('ORD-103', 'Pune', 24500); INSERT INTO lab13_scale.orders (order_id, city, amount) VALUES ('ORD-104', 'Delhi', 15000); INSERT INTO lab13_scale.orders (order_id, city, amount) VALUES ('ORD-105', 'Ahmedabad', 31000); INSERT INTO lab13_scale.orders (order_id, city, amount) VALUES ('ORD-106', 'Bengaluru', 27800);"</code></pre>
+        </div>
+
+        <div class="learn-box">
+          <strong>Pre-Flight Go / No-Go Rule:</strong> Only proceed when every existing node shows <code>UN</code> and <code>nodetool describecluster</code> lists a <strong>single</strong> schema version.
         </div>
       </section>
 
-      <!-- Activity 1: Seed Data, Add Node (Bootstrap) & Cleanup -->
-      <section class="card" id="activity-1">
-        <h2><span class="badge-num">A1</span> Activity 1: Add a New Node (Bootstrap) &amp; Run nodetool cleanup <span class="time-tag">~9 min</span></h2>
+      <!-- Step 2: Configure & Provision the New Node (5 min) -->
+      <section class="card" id="s2">
+        <h2><span class="badge-num">2</span> Step 2 &mdash; Configure &amp; Start <code>cassandra4</code> <span class="time-tag">5 min</span></h2>
+
         <p>
-          First let's load a small test dataset so we can watch Cassandra stream real SSTable ranges to a brand-new 4th node (<code>cassandra4</code>) in <code>DC1</code>, then reclaim orphaned ranges from <code>cassandra1</code> and <code>cassandra2</code> via <code>nodetool cleanup</code>!
+          In a real VM or bare-metal environment, you install the exact same Cassandra version (<code>5.0</code>) and edit <code>cassandra.yaml</code> + <code>cassandra-rackdc.properties</code> before starting the service. In Docker, the official Cassandra image maps those exact files from environment variables:
         </p>
 
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-1-1" />
-          <h3><label for="step-1-1">Step 1: Create lab13_lifecycle (DC1: 2, DC2: 1), insert test rows, and flush to SSTables</label></h3>
+        <table class="map-table" aria-label="Production config to Docker environment mapping">
+          <thead>
+            <tr>
+              <th>Real Production File &amp; Setting</th>
+              <th>Our Docker Env Var</th>
+              <th>Value for <code>cassandra4</code> &amp; Why</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>cassandra.yaml</code> &rarr; <code>cluster_name</code></td>
+              <td><code>CASSANDRA_CLUSTER_NAME</code></td>
+              <td><code>TrainingCluster</code> &mdash; must match existing nodes identically.</td>
+            </tr>
+            <tr>
+              <td><code>cassandra.yaml</code> &rarr; <code>seeds</code></td>
+              <td><code>CASSANDRA_SEEDS</code></td>
+              <td><code>cassandra1</code> &mdash; point to an <strong>existing</strong> seed, <strong>never</strong> itself!</td>
+            </tr>
+            <tr>
+              <td><code>cassandra.yaml</code> &rarr; <code>endpoint_snitch</code></td>
+              <td><code>CASSANDRA_ENDPOINT_SNITCH</code></td>
+              <td><code>GossipingPropertyFileSnitch</code> &mdash; must match cluster snitch.</td>
+            </tr>
+            <tr>
+              <td><code>cassandra.yaml</code> &rarr; <code>num_tokens</code></td>
+              <td><code>CASSANDRA_NUM_TOKENS</code></td>
+              <td><code>16</code> &mdash; matching vnodes keeps data distribution even.</td>
+            </tr>
+            <tr>
+              <td><code>cassandra-rackdc.properties</code> &rarr; <code>dc / rack</code></td>
+              <td><code>CASSANDRA_DC</code> / <code>CASSANDRA_RACK</code></td>
+              <td><code>DC1</code> / <code>Rack3</code> &mdash; spreads replicas across a 3rd rack in DC1.</td>
+            </tr>
+            <tr>
+              <td><code>cassandra.yaml</code> &rarr; <code>auto_bootstrap</code></td>
+              <td><em>(Default: <code>true</code>)</em></td>
+              <td><code>true</code> &mdash; tells <code>cassandra4</code> to stream data before serving reads!</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- Interactive Pre-Launch Pitfall Check -->
+        <div class="playground">
+          <div class="pg-head">
+            <span class="pg-title">Pre-Launch SRE Check &mdash; Spot the Dangerous Production Mistake!</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="sim-tag">Browser Simulation</span>
+              <span class="sim-tag" id="pit-score">0 / 3 Checked</span>
+            </div>
+          </div>
+          <p class="pg-sub">Before starting <code>cassandra4</code>, verify each production rule below:</p>
+          <div class="pit-list" id="pit-list"></div>
+        </div>
+
+        <h3>Start <code>cassandra4</code> and Join <code>TrainingCluster</code></h3>
+        <div class="warn-box">
+          <strong>Network Name Note:</strong> If <code>docker network ls</code> showed a different prefix than <code>cluster_cassandra_net</code>, replace <code>cluster_cassandra_net</code> in the command below with your network name.
         </div>
         <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker exec cassandra1 cqlsh -e "
-CREATE KEYSPACE IF NOT EXISTS lab13_lifecycle
-WITH replication = {'class': 'NetworkTopologyStrategy', 'DC1': 2, 'DC2': 1};
-
-CREATE TABLE IF NOT EXISTS lab13_lifecycle.orders (
-  order_id text PRIMARY KEY,
-  region text,
-  amount decimal
-);
-
-INSERT INTO lab13_lifecycle.orders (order_id, region, amount) VALUES ('ORD-1', 'West', 1200.00);
-INSERT INTO lab13_lifecycle.orders (order_id, region, amount) VALUES ('ORD-2', 'North', 4500.00);
-INSERT INTO lab13_lifecycle.orders (order_id, region, amount) VALUES ('ORD-3', 'South', 3100.00);
-INSERT INTO lab13_lifecycle.orders (order_id, region, amount) VALUES ('ORD-4', 'East', 8900.00);
-INSERT INTO lab13_lifecycle.orders (order_id, region, amount) VALUES ('ORD-5', 'West', 2750.00);
-INSERT INTO lab13_lifecycle.orders (order_id, region, amount) VALUES ('ORD-6', 'North', 6400.00);
-"
-docker exec cassandra1 nodetool flush lab13_lifecycle orders
-docker exec cassandra2 nodetool flush lab13_lifecycle orders</code></pre>
+          <div class="code-toolbar"><span>bash / powershell &mdash; launch cassandra4 (DC1 / Rack3, port 9045)</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>docker run -d --name cassandra4 --hostname cassandra4 --network cluster_cassandra_net -p 127.0.0.1:9045:9042 -e CASSANDRA_CLUSTER_NAME=TrainingCluster -e CASSANDRA_SEEDS=cassandra1 -e CASSANDRA_DC=DC1 -e CASSANDRA_RACK=Rack3 -e CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch -e CASSANDRA_NUM_TOKENS=16 -e MAX_HEAP_SIZE=1G -e HEAP_NEWSIZE=256M cassandra:5.0</code></pre>
         </div>
+      </section>
 
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-1-2" />
-          <h3><label for="step-1-2">Step 2: Launch cassandra4 in DC1/Rack1 and watch bootstrap (UJ &rarr; UN)</label></h3>
-        </div>
+      <!-- Step 3: Monitor Live Bootstrap & Streaming (5 min) -->
+      <section class="card" id="s3">
+        <h2><span class="badge-num">3</span> Step 3 &mdash; Monitor Bootstrap Streaming (<code>UJ</code> &rarr; <code>UN</code>) <span class="time-tag">5 min</span></h2>
+
         <p>
-          Notice <code>CASSANDRA_SEEDS=cassandra1</code>: a bootstrapping node must <strong>never</strong> list itself as a seed, or it will skip streaming and join the ring empty!
+          Right after startup, <code>cassandra4</code> contacts seed <code>cassandra1</code> via gossip, claims 16 vnode tokens in <code>DC1</code>, enters <strong><code>UJ</code> (Up / Joining)</strong> while streaming its new token ranges from <code>cassandra1</code> &amp; <code>cassandra2</code>, and finally flips to <strong><code>UN</code> (Up / Normal)</strong> once streaming finishes (typically 30&ndash;60 seconds in Docker).
         </p>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
+
+        <!-- Interactive Bootstrap & Rebalance Visualizer -->
+        <div class="playground">
+          <div class="pg-head">
+            <span class="pg-title">What Happens Inside Your Cluster? (Step-by-Step Lifecycle)</span>
+            <span class="sim-tag">Browser Simulation</span>
           </div>
-          <pre><code>docker run -d --name cassandra4 --hostname cassandra4 \
-  --network cluster_cassandra_net \
-  -e CASSANDRA_CLUSTER_NAME=TrainingCluster \
-  -e CASSANDRA_SEEDS=cassandra1 \
-  -e CASSANDRA_DC=DC1 \
-  -e CASSANDRA_RACK=Rack1 \
-  -e CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch \
-  -e CASSANDRA_NUM_TOKENS=16 \
-  -e MAX_HEAP_SIZE=1G \
-  -e HEAP_NEWSIZE=256M \
-  cassandra:5.0</code></pre>
+          <p class="pg-sub">Click through the 4 stages to see how <code>nodetool status</code> and DC1 disk ownership evolve from 3 nodes to 4 nodes:</p>
+
+          <div class="tab-row" id="bs-tabs">
+            <button type="button" class="act-btn active" data-st="before">1. Before (3 Nodes)</button>
+            <button type="button" class="act-btn" data-st="joining">2. Bootstrap (UJ)</button>
+            <button type="button" class="act-btn" data-st="joined">3. Joined (UN)</button>
+            <button type="button" class="act-btn" data-st="cleaned">4. After Cleanup</button>
+          </div>
+
+          <div class="cluster-grid" id="bs-nodes"></div>
+          <div class="pg-msg" id="bs-msg"></div>
         </div>
-        <p>Wait ~45&ndash;60 seconds while <code>cassandra4</code> joins and streams data, checking its state transitions:</p>
+
+        <h3>Run Live Monitoring Commands</h3>
         <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker exec cassandra1 nodetool status
+          <div class="code-toolbar"><span>bash / powershell &mdash; watch bootstrap logs, streaming &amp; cluster status</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># 1. Watch cassandra4 bootstrap logs (look for "JOINING" -> "Bootstrap completed" -> Ctrl+C to exit)
+docker logs -f cassandra4
+
+# 2. Check node state &amp; effective ownership for lab13_scale (wait until cassandra4 shows UN!)
+docker exec cassandra1 nodetool status lab13_scale
+
+# 3. Check streaming mode on the new node (transitions from Mode: JOINING -> Mode: NORMAL)
 docker exec cassandra4 nodetool netstats</code></pre>
         </div>
-        <p>
-          Wait until <code>cassandra4</code> transitions from <code>UJ</code> (Up/Joining) to <strong><code>UN</code> (Up/Normal)</strong> in <code>DC1</code> (you will now see 3 <code>UN</code> nodes in <code>DC1</code> and 1 <code>UN</code> node in <code>DC2</code>!).
-        </p>
 
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-1-3" />
-          <h3><label for="step-1-3">Step 3: Run nodetool cleanup sequentially on existing nodes (cassandra1, then cassandra2)</label></h3>
-        </div>
-        <p>
-          Now that <code>cassandra4</code> owns ~33% of <code>DC1</code>'s token ranges, <code>cassandra1</code> and <code>cassandra2</code> still hold stale SSTable data for ranges they gave up. Run <code>nodetool cleanup</code> <strong>one node at a time</strong> on the existing nodes (never on <code>cassandra4</code> itself!):
-        </p>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker exec cassandra1 nodetool cleanup lab13_lifecycle
-docker exec cassandra2 nodetool cleanup lab13_lifecycle
-
-# Confirm all 6 rows remain intact across the expanded ring!
-docker exec cassandra1 cqlsh -e "SELECT * FROM lab13_lifecycle.orders;"</code></pre>
-        </div>
-
-        <div class="challenge-card" data-key="c1" data-reason="b">
-          <div class="challenge-top">
-            <span class="challenge-badge">Student Challenge #1 &mdash; Why Cleanup Is Manual &amp; Sequential</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">After adding <code>cassandra4</code> to <code>DC1</code>, why does Cassandra require running <code>nodetool cleanup</code> on existing nodes (<code>cassandra1</code> &amp; <code>cassandra2</code>) <strong>after</strong> bootstrap finishes, and one node at a time?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Because <code>nodetool cleanup</code> copies rows from <code>cassandra1</code> to <code>cassandra4</code>.</button>
-            <button type="button" class="reason-chip" data-reason="b">Cassandra keeps old token ranges on existing nodes as a safety net during bootstrap; once the new node is <code>UN</code>, running <code>cleanup</code> sequentially drops orphaned ranges without overloading disk/compaction I/O cluster-wide.</button>
-            <button type="button" class="reason-chip" data-reason="c">Because <code>nodetool cleanup</code> deletes tombstones across all datacenters immediately.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Cleanup removes keys a node no longer owns after a ring expansion. Running it before the new node finishes joining risks data loss; running it simultaneously on all nodes spikes disk I/O."></div>
+        <div class="learn-box">
+          <strong>Production Rule:</strong> Always add <strong>one node at a time</strong> per datacenter. Wait until <code>cassandra4</code> shows <code>UN</code> in <code>nodetool status</code> before starting any additional node.
         </div>
       </section>
 
-      <!-- Activity 2: Simulate Failure & Replace a Dead Node -->
-      <section class="card" id="activity-2">
-        <h2><span class="badge-num">A2</span> Activity 2: Simulate Hardware Failure &amp; Replace a Dead Node <span class="time-tag">~8 min</span></h2>
-        <p>
-          Now imagine <code>cassandra4</code>'s server suffers a fatal disk crash! Instead of removing it (which shifts tokens twice) and bootstrapping a new node, Cassandra lets you <strong>replace the dead node in place</strong> using <code>-Dcassandra.replace_address_first_boot=&lt;DEAD_IP&gt;</code> &mdash; inheriting the dead node's exact tokens in a single clean stream!
-        </p>
+      <!-- Step 4: Post-Join Cleanup & Verification (5 min) -->
+      <section class="card" id="s4">
+        <h2><span class="badge-num">4</span> Step 4 &mdash; Run <code>nodetool cleanup</code> &amp; Verify Live Queries <span class="time-tag">5 min</span></h2>
 
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-2-1" />
-          <h3><label for="step-2-1">Step 1: Record cassandra4's IP address, then hard-kill &amp; remove cassandra4 to simulate disk failure</label></h3>
+        <div class="problem-box">
+          <strong>The Most Important Post-Join Step:</strong> After <code>cassandra4</code> becomes <code>UN</code>, it owns ~33% of <code>DC1</code>'s token ranges (with <code>RF=2</code>, each DC1 node effectively owns ~66.7%). However, <strong><code>cassandra1</code> and <code>cassandra2</code> still keep the old data on disk</strong> for ranges they no longer own! In production, you must run <code>nodetool cleanup</code> on the <em>existing</em> nodes &mdash; <strong>one node at a time</strong> &mdash; to reclaim disk space safely.
         </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code># 1. Check cassandra4's exact IP (e.g., 172.18.0.5)
-docker exec cassandra1 nodetool status
 
-# 2. Simulate total server/disk loss!
+        <h3>4A. Run <code>nodetool cleanup</code> on Existing DC1 Nodes (One at a Time)</h3>
+        <div class="code-block">
+          <div class="code-toolbar"><span>bash / powershell &mdash; reclaim obsolete token ranges on old nodes</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># Run on cassandra1 first (wait for completion), then cassandra2:
+docker exec cassandra1 nodetool cleanup lab13_scale
+docker exec cassandra2 nodetool cleanup lab13_scale</code></pre>
+        </div>
+
+        <h3>4B. Verify <code>cassandra4</code> Serves Cluster Data</h3>
+        <div class="code-block">
+          <div class="code-toolbar"><span>bash / powershell &mdash; query live data directly via the brand-new node!</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># 1. Confirm all 4 nodes are UN and check balanced Owns (effective) percentages
+docker exec cassandra4 nodetool status lab13_scale
+
+# 2. Query lab13_scale.orders directly from cassandra4 (port 9045 / container cassandra4)
+docker exec cassandra4 cqlsh -e "SELECT * FROM lab13_scale.orders;"</code></pre>
+        </div>
+
+        <div class="learn-box">
+          <strong>Note on Seed Lists in Production:</strong> Never put a new node in its own <code>seeds</code> list before bootstrap. Only <em>after</em> <code>cassandra4</code> is <code>UN</code> and healthy would an SRE optionally update <code>cassandra.yaml</code> seed lists across the cluster during a planned rolling restart (typically keeping 2&ndash;3 seeds per datacenter).
+        </div>
+      </section>
+
+      <!-- Recap & Optional Cleanup (1 min) -->
+      <section class="card" id="recap">
+        <h2><span class="badge-num">R</span> Recap &amp; Reset Back to 3 Nodes <span class="time-tag">1 min</span></h2>
+        <ul class="takeaway-list">
+          <li><strong>1. Pre-Flight First:</strong> Confirm all nodes are <code>UN</code> and only one schema version exists via <code>nodetool status</code> and <code>nodetool describecluster</code>.</li>
+          <li><strong>2. Match Config &amp; Never Self-Seed:</strong> Match <code>cluster_name</code>, <code>endpoint_snitch</code>, and <code>num_tokens</code>; point <code>seeds</code> to existing seed nodes so <code>auto_bootstrap</code> streams data properly.</li>
+          <li><strong>3. One Node at a Time:</strong> Monitor <code>docker logs</code>, <code>nodetool status</code> (<code>UJ &rarr; UN</code>), and <code>nodetool netstats</code> until bootstrap completes.</li>
+          <li><strong>4. Finish with <code>nodetool cleanup</code>:</strong> Run <code>nodetool cleanup</code> sequentially on existing nodes to remove obsolete token ranges and reclaim disk space.</li>
+        </ul>
+
+        <details class="collapse">
+          <summary>Optional Cleanup: Gracefully Decommission <code>cassandra4</code> &amp; Return to 3 Nodes</summary>
+          <div class="warn-box">
+            <strong>Best Practice:</strong> Always run <code>nodetool decommission</code> before removing a healthy node so it streams its token ranges back to the remaining nodes cleanly!
+          </div>
+          <div class="code-block" style="margin-bottom:0;">
+            <div class="code-toolbar"><span>bash / powershell &mdash; decommission cassandra4 &amp; drop lab13_scale</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre><code># 1. Gracefully stream data off cassandra4 and leave the ring
+docker exec cassandra4 nodetool decommission
+
+# 2. Remove the stopped container &amp; verify 3-node cluster
 docker rm -f cassandra4
-
-# 3. Wait ~15 seconds for gossip failure detector, then verify DN (Down/Normal)
-docker exec cassandra1 nodetool status</code></pre>
-        </div>
-        <p>
-          Note down the exact IP address shown next to the <strong><code>DN</code></strong> entry (for example, <code>172.18.0.5</code>). We will call this <code>&lt;DEAD_IP&gt;</code> in Step 2!
-        </p>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-2-2" />
-          <h3><label for="step-2-2">Step 2: Boot cassandra4_rep with replace_address_first_boot=&lt;DEAD_IP&gt; in the same DC &amp; Rack</label></h3>
-        </div>
-        <p>
-          Replace <code>&lt;DEAD_IP&gt;</code> below with the exact <code>DN</code> IP address from Step 1 (keep <code>CASSANDRA_DC=DC1</code> and <code>CASSANDRA_RACK=Rack1</code> identical to the dead node!):
-        </p>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code># Replace &lt;DEAD_IP&gt; with the DN IP address you noted from Step 1!
-docker run -d --name cassandra4_rep --hostname cassandra4_rep \
-  --network cluster_cassandra_net \
-  -e CASSANDRA_CLUSTER_NAME=TrainingCluster \
-  -e CASSANDRA_SEEDS=cassandra1 \
-  -e CASSANDRA_DC=DC1 \
-  -e CASSANDRA_RACK=Rack1 \
-  -e CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch \
-  -e CASSANDRA_NUM_TOKENS=16 \
-  -e MAX_HEAP_SIZE=1G \
-  -e HEAP_NEWSIZE=256M \
-  -e JVM_OPTS="-Dcassandra.replace_address_first_boot=&lt;DEAD_IP&gt;" \
-  cassandra:5.0</code></pre>
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-2-3" />
-          <h3><label for="step-2-3">Step 3: Verify replacement logs &amp; confirm the DN node was replaced cleanly in nodetool status</label></h3>
-        </div>
-        <p>Wait ~45&ndash;60 seconds for streaming to finish, then inspect the logs and ring status:</p>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker logs cassandra4_rep 2&gt;&amp;1 | grep -i -E "Replacing|Bootstrap|Listening" | tail -n 10
-docker exec cassandra1 nodetool status
-docker exec cassandra4_rep cqlsh -e "SELECT * FROM lab13_lifecycle.orders;"</code></pre>
-        </div>
-        <p>
-          <strong>Look at <code>nodetool status</code>:</strong> The dead <code>DN</code> IP is completely gone, <code>cassandra4_rep</code> took over its exact token ranges as <strong><code>UN</code></strong>, and no <code>nodetool cleanup</code> is required on existing nodes because token boundaries never shifted!
-        </p>
-
-        <div class="callout note">
-          <span class="callout-title">Why <code>replace_address_first_boot</code> (Not Just <code>replace_address</code>)?</span>
-          <code>replace_address_first_boot</code> only runs when the replacement node starts with an empty <code>system</code> data directory &mdash; so if the container restarts later, Cassandra safely ignores the JVM flag instead of attempting another replacement!
-        </div>
-
-        <div class="challenge-card" data-key="c2" data-reason="a">
-          <div class="challenge-top">
-            <span class="challenge-badge">Student Challenge #2 &mdash; Replacing a Dead Node Safely</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">Why is replacing a crashed node with <code>-Dcassandra.replace_address_first_boot=&lt;DEAD_IP&gt;</code> far better than running <code>removenode</code> followed by adding a fresh node?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">It inherits the dead node's exact tokens in one streaming pass, avoids double token movement across the ring, and doesn't require running <code>nodetool cleanup</code> on every surviving node.</button>
-            <button type="button" class="reason-chip" data-reason="b">Because <code>replace_address_first_boot</code> copies files straight off the crashed node's dead disk.</button>
-            <button type="button" class="reason-chip" data-reason="c">Because Cassandra forbids adding new nodes after a crash.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="In-place dead-node replacement streams data once from surviving replicas directly into the exact same token ranges, minimizing network traffic and eliminating post-rebalance cleanup."></div>
-        </div>
-      </section>
-
-      <!-- Activity 3: Decommissioning a Live Node vs Removing a Dead Node -->
-      <section class="card" id="activity-3">
-        <h2><span class="badge-num">A3</span> Activity 3: Decommission a Live Node vs. Remove a Dead Node <span class="time-tag">~6 min</span></h2>
-        <p>
-          When intentionally shrinking capacity (e.g., scaling <code>DC1</code> back from 3 nodes to 2), always use <strong><code>nodetool decommission</code></strong> on the healthy node so it streams its data safely to remaining replicas before exiting the ring!
-        </p>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-1" />
-          <h3><label for="step-3-1">Step 1: Gracefully decommission cassandra4_rep and verify UL &rarr; removed cleanly</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code># Run decommission ON the live node being retired
-docker exec cassandra4_rep nodetool decommission
-
-# Verify Mode: DECOMMISSIONED on cassandra4_rep and a clean 3-node UN ring on cassandra1
-docker exec cassandra4_rep nodetool netstats | head -n 5
-docker exec cassandra1 nodetool status</code></pre>
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-2" />
-          <h3><label for="step-3-2">Step 2: Remove the retired container and confirm all 6 rows remain readable</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker rm -f cassandra4_rep
-docker exec cassandra1 cqlsh -e "CONSISTENCY LOCAL_QUORUM; SELECT * FROM lab13_lifecycle.orders;"</code></pre>
-        </div>
-
-        <h3>What If the Node Is Already DEAD (<code>DN</code>) and You Want to Shrink Permanently?</h3>
-        <p>
-          You <strong>cannot</strong> run <code>nodetool decommission</code> on a dead node. Instead, run <strong><code>nodetool removenode &lt;HOST_ID&gt;</code></strong> from a surviving <code>UN</code> node (like <code>cassandra1</code>):
-        </p>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash (reference — dead-node permanent removal playbook)</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code># 1. Grab the dead node's Host ID (UUID) from nodetool status
 docker exec cassandra1 nodetool status
 
-# 2. Remove the dead node (surviving replicas stream to restore RF)
-docker exec cassandra1 nodetool removenode &lt;DEAD_HOST_ID&gt;
-
-# 3. Monitor progress (if stuck for hours, 'removenode force' completes without waiting)
-docker exec cassandra1 nodetool removenode status
-
-# 4. LAST RESORT ONLY (corrupted gossip / hung removenode — NO streaming!)
-# docker exec cassandra1 nodetool assassinate &lt;DEAD_IP&gt;
-# Followed IMMEDIATELY by full repair:
-# docker exec cassandra1 nodetool repair -full</code></pre>
-        </div>
-
-        <details class="bonus-box">
-          <summary>Optional 3-Min Bonus: Want to Practice <code>removenode</code> Live?</summary>
-          <p style="margin-top: 8px; margin-bottom: 6px; font-size: 0.88rem;">
-            If you have 3 extra minutes, launch <code>cassandra4</code> again (same command as A1 Step 2), wait until <code>UN</code>, copy its <code>Host ID</code>, kill it (<code>docker rm -f cassandra4</code>), and run <code>docker exec cassandra1 nodetool removenode &lt;HOST_ID&gt;</code> to watch surviving nodes rebalance automatically!
-          </p>
+# 3. (Optional) Drop the test keyspace
+docker exec cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab13_scale;"</code></pre>
+          </div>
         </details>
-
-        <div class="callout warn">
-          <span class="callout-title"><code>removenode</code> vs. <code>assassinate</code> &mdash; Know the Danger!</span>
-          <strong><code>nodetool removenode &lt;HOST_ID&gt;</code></strong> tells surviving replicas to stream missing ranges so replication factor (RF) is restored cleanly.<br />
-          <strong><code>nodetool assassinate &lt;IP&gt;</code></strong> is a nuclear option that wipes the node from gossip <em>without streaming any data</em> &mdash; leaving the cluster under-replicated until you run <code>nodetool repair</code>!
-        </div>
-
-        <div class="challenge-card" data-key="c3" data-reason="c">
-          <div class="challenge-top">
-            <span class="challenge-badge">Student Challenge #3 &mdash; Decommission vs. Remove vs. Assassinate</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">You are intentionally retiring a healthy, online server (<code>UN</code>) to reduce AWS costs. Why should you run <code>nodetool decommission</code> instead of terminating the EC2 instance and running <code>nodetool removenode</code>?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Because <code>nodetool removenode</code> deletes all keyspaces in the cluster.</button>
-            <button type="button" class="reason-chip" data-reason="b">Because <code>decommission</code> does not stream any data over the network.</button>
-            <button type="button" class="reason-chip" data-reason="c"><code>decommission</code> streams the leaving node's latest data (including any unrepaired writes) directly to the new owners BEFORE leaving, keeping RF intact with zero risk of losing unpropagated data.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="A healthy node might hold recent writes that haven't been repaired yet. Graceful decommission streams directly from the leaving node before retiring it cleanly."></div>
-        </div>
-      </section>
-
-      <!-- Activity 4: Interactive SRE Lifecycle Runbook Drill -->
-      <section class="card" id="activity-4">
-        <h2><span class="badge-num">A4</span> Activity 4: SRE Node Lifecycle Runbook Drill <span class="time-tag">~3 min</span></h2>
-        <p>
-          Test your operational instincts! For each production incident below, pick the exact Cassandra node lifecycle command or procedure.
-        </p>
-
-        <div class="rb-widget" id="runbook-drill">
-          <div class="rb-head">
-            <span class="rb-title">Interactive SRE Runbook: Choose the Right Lifecycle Operation!</span>
-            <span class="rb-score" id="rb-score">0 / 6 solved</span>
-          </div>
-          <div class="rb-list" id="rb-list"></div>
-        </div>
-
-        <div class="challenge-card" data-key="c4" data-reason="b">
-          <div class="challenge-top">
-            <span class="challenge-badge">Student Challenge #4 &mdash; The Seed-Node Bootstrap Trap</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">An engineer launches a brand-new node <code>cassandra5</code> to scale out <code>DC1</code>, accidentally puts <code>cassandra5</code>'s own IP in <code>CASSANDRA_SEEDS</code>, and starts it. What dangerous behavior occurs?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Cassandra refuses to start and prints a helpful warning every time.</button>
-            <button type="button" class="reason-chip" data-reason="b">A node listed as its own seed <strong>skips bootstrapping</strong> (streams zero data!) and immediately joins as <code>UN</code> serving empty reads for its assigned token ranges!</button>
-            <button type="button" class="reason-chip" data-reason="c">It automatically decommissions <code>cassandra1</code>.</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Never include a brand-new bootstrapping node's own IP in the seed list! Wait until it finishes bootstrapping (UN), and only then consider promoting it to a seed if needed."></div>
-        </div>
-
-        <!-- Node Lifecycle Mastery Board -->
-        <div class="discovery-board" aria-live="polite">
-          <div class="discovery-board-head">
-            <span class="discovery-board-title">Node Lifecycle Operations Mastery Board</span>
-            <span class="discovery-board-sub">Unlock all 4 milestones across Activities 1&ndash;4</span>
-          </div>
-          <div class="discovery-grid">
-            <div class="disc-tile" data-tile="c1"><div class="cl-name">1. Add &amp; Cleanup</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Dead Replace</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. Decom vs Remove</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. Seed Safety</div><span class="cl-state">Locked ?</span></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Activity 5: Cleanup & Verify 3-Node Cluster -->
-      <section class="card" id="cleanup">
-        <h2><span class="badge-num">A5</span> Activity 5: Clean Up Lab Resources &amp; Verify 3-Node Ring <span class="time-tag">~1 min</span></h2>
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-5-1" />
-          <h3><label for="step-5-1">Step 1: Drop lab13_lifecycle and confirm TrainingCluster has 3 healthy UN nodes</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker exec cassandra1 cqlsh -e "DROP KEYSPACE IF EXISTS lab13_lifecycle;"
-docker exec cassandra1 nodetool status</code></pre>
-        </div>
-      </section>
-
-      <!-- 3. Node Lifecycle Command Matrix -->
-      <section class="card" id="summary">
-        <h2><span class="badge-num">3</span> Quick Reference: Cassandra Node Lifecycle Playbook</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Scenario</th>
-                <th>Node State</th>
-                <th>Command / Flag</th>
-                <th>Streams Data?</th>
-                <th>Required Follow-Up</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Add New Node (Scale Out)</strong></td>
-                <td>New &rarr; <code>UJ</code> &rarr; <code>UN</code></td>
-                <td>Start with existing seeds (not self!)</td>
-                <td>Yes (into new node)</td>
-                <td>Run <code>nodetool cleanup</code> sequentially on existing nodes</td>
-              </tr>
-              <tr>
-                <td><strong>Replace Dead Node</strong></td>
-                <td><code>DN</code> &rarr; New <code>UN</code></td>
-                <td><code>-Dcassandra.replace_address_first_boot=&lt;DEAD_IP&gt;</code></td>
-                <td>Yes (into replacement)</td>
-                <td>None (same tokens); verify <code>nodetool status</code></td>
-              </tr>
-              <tr>
-                <td><strong>Retire Healthy Node</strong></td>
-                <td><code>UN</code> &rarr; <code>UL</code> &rarr; Gone</td>
-                <td><code>nodetool decommission</code> (on leaving node)</td>
-                <td>Yes (out of leaving node)</td>
-                <td>Stop service &amp; retire host</td>
-              </tr>
-              <tr>
-                <td><strong>Remove Dead Node Permanently</strong></td>
-                <td><code>DN</code> &rarr; Gone</td>
-                <td><code>nodetool removenode &lt;HOST_ID&gt;</code> (from <code>UN</code> node)</td>
-                <td>Yes (between survivors)</td>
-                <td>Run <code>nodetool repair</code> if RF was degraded</td>
-              </tr>
-              <tr>
-                <td><strong>Emergency Force Purge</strong></td>
-                <td>Stuck <code>DN</code></td>
-                <td><code>nodetool assassinate &lt;IP&gt;</code> (last resort!)</td>
-                <td><strong>NO!</strong></td>
-                <td>Run full <code>nodetool repair</code> immediately!</td>
-              </tr>
-              <tr>
-                <td><strong>Brief Reboot (&lt; hinted handoff / gc_grace)</strong></td>
-                <td><code>DN</code> &rarr; <code>UN</code></td>
-                <td>Restart Cassandra service normally</td>
-                <td>Hints replay</td>
-                <td>Run <code>nodetool repair</code> if down &gt; <code>max_hint_window</code> (3h)</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 4. Knowledge Check (5 Questions) -->
-      <section class="card" id="knowledge-check">
-        <h2><span class="badge-num">4</span> Knowledge Check</h2>
-        <p>Verify your mastery of Cassandra Node Lifecycle operations with these 5 questions.</p>
-
-        <form id="quiz-form">
-          <div class="quiz-item" data-answer="b">
-            <div class="quiz-question">1. What does the status code <code>UJ</code> mean in <code>nodetool status</code>?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q1" value="a" /> Up and Just Decommissioned</label>
-              <label class="quiz-option"><input type="radio" name="q1" value="b" /> Up and Joining (actively bootstrapping &amp; streaming token ranges into the ring)</label>
-              <label class="quiz-option"><input type="radio" name="q1" value="c" /> Unreachable / Jailed by gossip</label>
-            </div>
-            <div class="quiz-feedback" data-explanation="First letter = Up/Down (U/D); second letter = Normal/Leaving/Joining/Moving (N/L/J/M). UJ means Up and Joining (bootstrapping)."></div>
-          </div>
-
-          <div class="quiz-item" data-answer="a">
-            <div class="quiz-question">2. When should you run <code>nodetool cleanup</code>?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q2" value="a" /> Sequentially on existing nodes <strong>after</strong> a newly added node finishes bootstrapping (reaches <code>UN</code>) to delete orphaned ranges.</label>
-              <label class="quiz-option"><input type="radio" name="q2" value="b" /> On the brand-new node while it is still in <code>UJ</code> state.</label>
-              <label class="quiz-option"><input type="radio" name="q2" value="c" /> Immediately before starting <code>nodetool decommission</code>.</label>
-            </div>
-            <div class="quiz-feedback" data-explanation="Cleanup drops keys that moved to newly added nodes. Always wait until the new node is UN and run cleanup one existing node at a time."></div>
-          </div>
-
-          <div class="quiz-item" data-answer="c">
-            <div class="quiz-question">3. Which JVM flag safely replaces a permanently dead node with a fresh host while preventing re-replacement on future restarts?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q3" value="a" /> <code>-Dcassandra.auto_bootstrap=false</code></label>
-              <label class="quiz-option"><input type="radio" name="q3" value="b" /> <code>-Dcassandra.force_assassinate=true</code></label>
-              <label class="quiz-option"><input type="radio" name="q3" value="c" /> <code>-Dcassandra.replace_address_first_boot=&lt;DEAD_IP&gt;</code></label>
-            </div>
-            <div class="quiz-feedback" data-explanation="replace_address_first_boot replaces the dead node on initial empty boot and is safely ignored on subsequent restarts."></div>
-          </div>
-
-          <div class="quiz-item" data-answer="b">
-            <div class="quiz-question">4. A node is permanently dead (<code>DN</code>) and you want to shrink the cluster without replacing it. Which command do you run from a surviving <code>UN</code> node?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q4" value="a" /> <code>nodetool decommission</code></label>
-              <label class="quiz-option"><input type="radio" name="q4" value="b" /> <code>nodetool removenode &lt;DEAD_HOST_ID&gt;</code></label>
-              <label class="quiz-option"><input type="radio" name="q4" value="c" /> <code>nodetool cleanup</code></label>
-            </div>
-            <div class="quiz-feedback" data-explanation="decommission only runs on a live node. For a permanently dead node, run nodetool removenode <HOST_ID> from a healthy surviving node."></div>
-          </div>
-
-          <div class="quiz-item" data-answer="c">
-            <div class="quiz-question">5. Why is <code>nodetool assassinate &lt;IP&gt;</code> strictly a last resort?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q5" value="a" /> Because it takes 48 hours to finish streaming.</label>
-              <label class="quiz-option"><input type="radio" name="q5" value="b" /> Because it restarts all surviving nodes automatically.</label>
-              <label class="quiz-option"><input type="radio" name="q5" value="c" /> Because it forcibly removes the node from gossip <strong>without streaming data</strong>, leaving replicas under-replicated until you run <code>nodetool repair</code>.</label>
-            </div>
-            <div class="quiz-feedback" data-explanation="assassinate bypasses streaming completely—only use it if removenode is permanently wedged, and run a full repair immediately afterward."></div>
-          </div>
-
-          <div class="quiz-actions">
-            <button type="button" class="btn btn-primary" id="check-quiz-btn">Check Answers</button>
-            <button type="button" class="btn btn-secondary" id="reset-quiz-btn">Reset Quiz</button>
-            <span class="score-banner" id="quiz-score"></span>
-          </div>
-        </form>
       </section>
 
       <footer>
-        Apache Cassandra 5.0 Training &bull; Lab 13: Node Lifecycle Operations
+        Apache Cassandra 5.0 Training &bull; Lab 13: Adding a New Node to a Live Cluster (20 Min)
       </footer>
     </main>
   </div>
 
   <script>
-    // Copy-to-clipboard for code blocks
+    // Copy buttons
     document.querySelectorAll(".copy-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const code = btn.closest(".code-block").querySelector("pre code").innerText;
@@ -1397,363 +873,152 @@ docker exec cassandra1 nodetool status</code></pre>
           await navigator.clipboard.writeText(code);
           btn.textContent = "Copied!";
           btn.classList.add("copied");
-          setTimeout(() => {
-            btn.textContent = "Copy";
-            btn.classList.remove("copied");
-          }, 1600);
+          setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("copied"); }, 1400);
         } catch {
           btn.textContent = "Select & Copy";
-          setTimeout(() => {
-            btn.textContent = "Copy";
-          }, 1600);
+          setTimeout(() => { btn.textContent = "Copy"; }, 1400);
         }
       });
     });
 
-    // Step progress tracker
-    const stepChecks = Array.from(document.querySelectorAll(".step-check"));
-    const progressBar = document.getElementById("progress-bar");
-    const progressText = document.getElementById("progress-text");
-
-    function updateProgress() {
-      const done = stepChecks.filter((cb) => cb.checked).length;
-      const total = stepChecks.length;
-      const pct = total ? Math.round((done / total) * 100) : 0;
-      progressBar.style.width = pct + "%";
-      progressText.textContent = `${done} / ${total} steps`;
-    }
-
-    stepChecks.forEach((cb) => cb.addEventListener("change", updateProgress));
-    updateProgress();
-
-    // Interactive Node Lifecycle & Ring Visualizer
-    const lcData = {
-      add: {
-        nodes: [
-          { name: "cassandra1", cls: "un", st: "UN", meta: "DC1 / Rack1 | Seed", note: "Streams slice of tokens -> c4" },
-          { name: "cassandra2", cls: "un", st: "UN", meta: "DC1 / Rack2", note: "Streams slice of tokens -> c4" },
-          { name: "cassandra3", cls: "un", st: "UN", meta: "DC2 / Rack1", note: "Unaffected (DC2 RF=1)" },
-          { name: "cassandra4", cls: "uj", st: "UJ", meta: "DC1 / Rack1 | NEW", note: "Bootstrapping! Receives streams -> UN" }
-        ],
-        cmd: "docker run -d --name cassandra4 ... \\\n  -e CASSANDRA_SEEDS=cassandra1 \\\n  -e CASSANDRA_DC=DC1 -e CASSANDRA_RACK=Rack1 \\\n  cassandra:5.0\n\ndocker exec cassandra1 nodetool status   # Watch UJ -> UN",
-        ruleCls: "",
-        rule: "<strong>Golden Rule:</strong> Never list the new bootstrapping node in <code>CASSANDRA_SEEDS</code>! Once it reaches <code>UN</code>, proceed to <code>nodetool cleanup</code> on existing nodes."
-      },
-      cleanup: {
-        nodes: [
-          { name: "cassandra1", cls: "un", st: "UN", meta: "DC1 / Rack1", note: "Run cleanup #1: drops ranges now owned by c4" },
-          { name: "cassandra2", cls: "un", st: "UN", meta: "DC1 / Rack2", note: "Run cleanup #2 (after c1 finishes!)" },
-          { name: "cassandra3", cls: "un", st: "UN", meta: "DC2 / Rack1", note: "No DC2 change (cleanup optional)" },
-          { name: "cassandra4", cls: "un", st: "UN", meta: "DC1 / Rack1", note: "Skip cleanup here (only holds owned data)" }
-        ],
-        cmd: "# Run ONE existing node at a time AFTER cassandra4 is UN:\ndocker exec cassandra1 nodetool cleanup lab13_lifecycle\ndocker exec cassandra2 nodetool cleanup lab13_lifecycle",
-        ruleCls: "",
-        rule: "<strong>Why Sequential?</strong> Running cleanup across all nodes simultaneously saturates disk &amp; compaction I/O. Never run cleanup BEFORE the new node finishes joining!"
-      },
-      replace: {
-        nodes: [
-          { name: "cassandra1", cls: "un", st: "UN", meta: "DC1 / Rack1", note: "Streams dead c4's ranges -> c4_rep" },
-          { name: "cassandra2", cls: "un", st: "UN", meta: "DC1 / Rack2", note: "Streams dead c4's ranges -> c4_rep" },
-          { name: "cassandra3", cls: "un", st: "UN", meta: "DC2 / Rack1", note: "Online replica (DC2)" },
-          { name: "c4 (DN) -> c4_rep", cls: "uj", st: "REPLACING", meta: "DC1 / Rack1 | Same Tokens!", note: "Inherits DEAD_IP's exact 16 tokens!" }
-        ],
-        cmd: "docker run -d --name cassandra4_rep ... \\\n  -e CASSANDRA_DC=DC1 -e CASSANDRA_RACK=Rack1 \\\n  -e JVM_OPTS=\"-Dcassandra.replace_address_first_boot=<DEAD_IP>\" \\\n  cassandra:5.0",
-        ruleCls: "warn",
-        rule: "<strong>In-Place Token Takeover:</strong> Starts with a clean disk in the same DC &amp; Rack. Streams once from survivors — zero token ring shift, zero <code>cleanup</code> required!"
-      },
-      decom: {
-        nodes: [
-          { name: "cassandra1", cls: "un", st: "UN", meta: "DC1 / Rack1", note: "Receives streamed ranges <- c4_rep" },
-          { name: "cassandra2", cls: "un", st: "UN", meta: "DC1 / Rack2", note: "Receives streamed ranges <- c4_rep" },
-          { name: "cassandra3", cls: "un", st: "UN", meta: "DC2 / Rack1", note: "Online replica (DC2)" },
-          { name: "cassandra4_rep", cls: "ul", st: "UL", meta: "DC1 / Rack1 | LEAVING", note: "Streams ALL owned data out -> exits cleanly!" }
-        ],
-        cmd: "# Run directly ON the live node being retired:\ndocker exec cassandra4_rep nodetool decommission\ndocker rm -f cassandra4_rep",
-        ruleCls: "",
-        rule: "<strong>Safest Way to Shrink:</strong> Leaving node streams its exact latest data to new owners before exiting. No <code>cleanup</code> needed (survivors gained ranges)."
-      },
-      remove: {
-        nodes: [
-          { name: "cassandra1", cls: "un", st: "UN", meta: "DC1 / Rack1", note: "Runs removenode <HOST_ID>; re-replicates" },
-          { name: "cassandra2", cls: "un", st: "UN", meta: "DC1 / Rack2", note: "Streams missing replicas to restore RF=2" },
-          { name: "cassandra3", cls: "un", st: "UN", meta: "DC2 / Rack1", note: "Streams missing replicas if needed" },
-          { name: "cassandra4", cls: "dn", st: "DN", meta: "DEAD HOST", note: "Removed from ring via surviving node" }
-        ],
-        cmd: "# Run on a SURVIVING UN node (cassandra1):\ndocker exec cassandra1 nodetool removenode <DEAD_HOST_ID>\n\n# Emergency LAST RESORT (NO streaming! Follow with repair!):\n# docker exec cassandra1 nodetool assassinate <DEAD_IP>",
-        ruleCls: "warn",
-        rule: "<strong>Dead Node Only:</strong> Use <code>removenode</code> when permanently removing a dead host. Only use <code>assassinate</code> if <code>removenode</code> is permanently stuck, then run <code>nodetool repair</code>!"
-      }
-    };
-
-    const lcTabs = Array.from(document.querySelectorAll(".lc-tab[data-op]"));
-    const lcRingEl = document.getElementById("lc-ring");
-    const lcCmdEl = document.getElementById("lc-cmd");
-    const lcRuleEl = document.getElementById("lc-rule");
-
-    function renderLifecycle(op) {
-      const d = lcData[op];
-      lcRingEl.innerHTML = d.nodes
-        .map((n) => `
-          <div class="node-tile ${n.cls}">
-            <div class="nt-top">
-              <span class="nt-name">${n.name}</span>
-              <span class="nt-state">${n.st}</span>
-            </div>
-            <div class="nt-meta">${n.meta}</div>
-            <div class="nt-note">${n.note}</div>
-          </div>
-        `)
-        .join("");
-      lcCmdEl.textContent = d.cmd;
-      lcRuleEl.className = d.ruleCls ? `lc-rule ${d.ruleCls}` : "lc-rule";
-      lcRuleEl.innerHTML = d.rule;
-    }
-
-    lcTabs.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        lcTabs.forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        renderLifecycle(btn.dataset.op);
-      });
-    });
-
-    renderLifecycle("add");
-
-    // Interactive SRE Runbook Drill
-    const rbCases = [
+    // =========================================================================
+    // Step 2: Pre-Launch SRE Pitfall Check (3 Rules)
+    // =========================================================================
+    const pitItems = [
       {
-        q: "1. Traffic doubled — you added 2 new nodes to DC1 and both now show <code>UN</code>. Disk usage on old nodes hasn't dropped yet.",
-        ans: "cleanup",
-        why: "Run nodetool cleanup sequentially (one old node at a time) to reclaim token ranges now owned by the 2 new nodes!"
+        q: "1. Should you add cassandra4's own hostname/IP to its CASSANDRA_SEEDS list before first startup?",
+        ans: "no",
+        why: "No! A seed node skips automatic bootstrap streaming on startup and joins empty — causing missing reads until a full repair. Always point a new node to existing seeds."
       },
       {
-        q: "2. Node <code>10.0.1.14</code> suffered a catastrophic NVMe SSD failure (<code>DN</code>). You provisioned a fresh server to keep cluster size constant.",
-        ans: "replace",
-        why: "Start the fresh server in the same DC & Rack with -Dcassandra.replace_address_first_boot=10.0.1.14 so it takes over the exact token ranges cleanly."
+        q: "2. Should cassandra4 use the same CASSANDRA_NUM_TOKENS (16) and endpoint snitch as cassandra1–3?",
+        ans: "yes",
+        why: "Yes! Matching num_tokens keeps data load balanced evenly, and matching GossipingPropertyFileSnitch ensures consistent DC/Rack replica placement."
       },
       {
-        q: "3. Post-holiday traffic dropped — you want to cleanly shut down healthy node <code>10.0.1.19</code> (<code>UN</code>) to save cost.",
-        ans: "decom",
-        why: "Run nodetool decommission directly on 10.0.1.19 so it streams its data to remaining owners before shutting down."
-      },
-      {
-        q: "4. Node <code>10.0.1.22</code> died permanently (<code>DN</code>) and management decided NOT to replace it (shrink cluster by 1).",
-        ans: "remove",
-        why: "Run nodetool removenode <HOST_ID> from a healthy surviving UN node so survivors stream missing replicas to restore RF."
-      },
-      {
-        q: "5. Node <code>10.0.1.11</code> rebooted for a 10-minute OS kernel patch and is now back online.",
-        ans: "restart",
-        why: "Brief planned reboots (< 3h hinted handoff window) require NO lifecycle command — just start Cassandra normally and let hints replay!"
-      },
-      {
-        q: "6. A dead node's <code>removenode</code> has been wedged in corrupt gossip for 24h even after <code>removenode force</code>.",
-        ans: "assassinate",
-        why: "Last resort only: run nodetool assassinate <DEAD_IP> to purge it from gossip, then immediately run nodetool repair across the keyspaces!"
+        q: "3. Should you launch cassandra4 and cassandra5 simultaneously at the exact same second?",
+        ans: "no",
+        why: "No! Always bootstrap one node at a time (wait for UJ -> UN) so token ranges and streaming sources remain consistent."
       }
     ];
 
-    const rbListEl = document.getElementById("rb-list");
-    const rbScoreEl = document.getElementById("rb-score");
-    const rbSolved = new Set();
+    const pitListEl = document.getElementById("pit-list");
+    const pitScoreEl = document.getElementById("pit-score");
+    const pitSolved = new Set();
 
-    rbListEl.innerHTML = rbCases
-      .map((c, idx) => `
-        <div class="rb-card" id="rbc-${idx}">
-          <div class="rb-q">${c.q}</div>
-          <div class="rb-opts">
-            <button type="button" class="rb-btn" data-idx="${idx}" data-val="cleanup">nodetool cleanup</button>
-            <button type="button" class="rb-btn" data-idx="${idx}" data-val="replace">replace_address_first_boot</button>
-            <button type="button" class="rb-btn" data-idx="${idx}" data-val="decom">nodetool decommission</button>
-            <button type="button" class="rb-btn" data-idx="${idx}" data-val="remove">nodetool removenode</button>
-            <button type="button" class="rb-btn" data-idx="${idx}" data-val="assassinate">assassinate + repair</button>
-            <button type="button" class="rb-btn" data-idx="${idx}" data-val="restart">Normal Restart</button>
+    pitListEl.innerHTML = pitItems.map((item, i) => `
+      <div class="pit-card" id="pit-${i}">
+        <div class="pit-top">
+          <p class="pit-q">${item.q}</p>
+          <div class="pit-btns">
+            <button type="button" class="pit-btn" data-i="${i}" data-c="yes">Yes</button>
+            <button type="button" class="pit-btn" data-i="${i}" data-c="no">No</button>
           </div>
-          <div class="rb-why" id="rbw-${idx}"></div>
         </div>
-      `)
-      .join("");
+        <div class="pit-fb" id="pit-fb-${i}"></div>
+      </div>
+    `).join("");
 
-    rbListEl.querySelectorAll(".rb-btn").forEach((btn) => {
+    pitListEl.querySelectorAll(".pit-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.idx);
-        const val = btn.dataset.val;
-        const card = document.getElementById(`rbc-${idx}`);
-        const why = document.getElementById(`rbw-${idx}`);
-        const ok = val === rbCases[idx].ans;
+        const i = Number(btn.dataset.i);
+        const c = btn.dataset.c;
+        const card = document.getElementById(`pit-${i}`);
+        const fb = document.getElementById(`pit-fb-${i}`);
+        const ok = c === pitItems[i].ans;
 
-        card.querySelectorAll(".rb-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
+        card.querySelectorAll(".pit-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
         card.classList.remove("ok", "bad");
 
         if (ok) {
           btn.classList.add("hit-ok");
           card.classList.add("ok");
-          why.textContent = "Correct playbook! " + rbCases[idx].why;
-          rbSolved.add(idx);
+          fb.textContent = "Correct! " + pitItems[i].why;
+          pitSolved.add(i);
         } else {
           btn.classList.add("hit-bad");
           card.classList.add("bad");
-          why.textContent = "Not quite \u2014 " + rbCases[idx].why;
-          rbSolved.delete(idx);
+          fb.textContent = "Not quite \u2014 " + pitItems[i].why;
+          pitSolved.delete(i);
         }
-        rbScoreEl.textContent = `${rbSolved.size} / ${rbCases.length} solved`;
+        pitScoreEl.textContent = `${pitSolved.size} / ${pitItems.length} Checked`;
       });
     });
 
-    // Gamified Student Challenges + Mastery Board
-    const STORAGE_KEY = "cassandra_lab13_lifecycle_v1";
-    const challengeCards = Array.from(document.querySelectorAll(".challenge-card"));
-    const obsProgressBar = document.getElementById("obs-progress-bar");
-    const obsProgressText = document.getElementById("obs-progress-text");
-    const xpTotalEl = document.getElementById("xp-total");
-    const streakEl = document.getElementById("streak-count");
-    const resetLabBtn = document.getElementById("reset-lab-btn");
-
-    function loadState() {
-      try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"solved":{},"streak":0}');
-      } catch {
-        return { solved: {}, streak: 0 };
+    // =========================================================================
+    // Step 3: 4-Stage Bootstrap & Token Ownership Visualizer
+    // =========================================================================
+    const bsStages = {
+      before: {
+        msgCls: "",
+        msg: "<strong>Stage 1 &mdash; Before Adding cassandra4 (3 Nodes):</strong> With <code>DC1: 2, DC2: 1</code>, both DC1 nodes hold 100% of data each, and <code>cassandra3</code> holds 100% in DC2.",
+        nodes: [
+          { name: "cassandra1", st: "UN", stCls: "un", cls: "", meta: "DC1 / Rack1", pct: 100, barCls: "", note: "Owns 100% of DC1 (RF=2)" },
+          { name: "cassandra2", st: "UN", stCls: "un", cls: "", meta: "DC1 / Rack2", pct: 100, barCls: "", note: "Owns 100% of DC1 (RF=2)" },
+          { name: "cassandra3", st: "UN", stCls: "un", cls: "", meta: "DC2 / Rack1", pct: 100, barCls: "", note: "Owns 100% of DC2 (RF=1)" },
+          { name: "cassandra4", st: "OFF", stCls: "off", cls: "ghost", meta: "DC1 / Rack3", pct: 0, barCls: "", note: "Not launched yet" }
+        ]
+      },
+      joining: {
+        msgCls: "warn",
+        msg: "<strong>Stage 2 &mdash; Bootstrapping (<code>UJ</code>):</strong> <code>cassandra4</code> contacts seed <code>cassandra1</code>, claims 16 vnode tokens in DC1, and streams its ranges from <code>cassandra1</code> &amp; <code>cassandra2</code> without serving reads yet.",
+        nodes: [
+          { name: "cassandra1", st: "UN", stCls: "un", cls: "", meta: "DC1 / Rack1", pct: 100, barCls: "", note: "Streaming data -> cassandra4" },
+          { name: "cassandra2", st: "UN", stCls: "un", cls: "", meta: "DC1 / Rack2", pct: 100, barCls: "", note: "Streaming data -> cassandra4" },
+          { name: "cassandra3", st: "UN", stCls: "un", cls: "", meta: "DC2 / Rack1", pct: 100, barCls: "", note: "DC2 unaffected" },
+          { name: "cassandra4", st: "UJ", stCls: "uj", cls: "joining", meta: "DC1 / Rack3", pct: 45, barCls: "stale", note: "Joining! Streaming SSTables..." }
+        ]
+      },
+      joined: {
+        msgCls: "warn",
+        msg: "<strong>Stage 3 &mdash; Joined (<code>UN</code>, Before Cleanup):</strong> <code>cassandra4</code> is now <code>UN</code> and owns ~66.7% of DC1. However, <code>cassandra1</code> &amp; <code>cassandra2</code> still have ~33% extra old data on disk until you run <code>nodetool cleanup</code>!",
+        nodes: [
+          { name: "cassandra1", st: "UN", stCls: "un", cls: "", meta: "DC1 / Rack1", pct: 100, barCls: "stale", note: "Owns ~67% (33% stale on disk!)" },
+          { name: "cassandra2", st: "UN", stCls: "un", cls: "", meta: "DC1 / Rack2", pct: 100, barCls: "stale", note: "Owns ~67% (33% stale on disk!)" },
+          { name: "cassandra3", st: "UN", stCls: "un", cls: "", meta: "DC2 / Rack1", pct: 100, barCls: "", note: "Owns 100% of DC2 (RF=1)" },
+          { name: "cassandra4", st: "UN", stCls: "un", cls: "ready", meta: "DC1 / Rack3", pct: 67, barCls: "clean", note: "Owns ~67% &bull; Serving traffic!" }
+        ]
+      },
+      cleaned: {
+        msgCls: "ok",
+        msg: "<strong>Stage 4 &mdash; After <code>nodetool cleanup</code> (Complete!):</strong> Running <code>nodetool cleanup</code> on <code>cassandra1</code> and <code>cassandra2</code> drops obsolete ranges &mdash; DC1 disk load is now evenly balanced (~67% per node across 3 racks)!",
+        nodes: [
+          { name: "cassandra1", st: "UN", stCls: "un", cls: "ready", meta: "DC1 / Rack1", pct: 67, barCls: "clean", note: "Cleaned! ~67% live data" },
+          { name: "cassandra2", st: "UN", stCls: "un", cls: "ready", meta: "DC1 / Rack2", pct: 67, barCls: "clean", note: "Cleaned! ~67% live data" },
+          { name: "cassandra3", st: "UN", stCls: "un", cls: "", meta: "DC2 / Rack1", pct: 100, barCls: "", note: "Owns 100% of DC2 (RF=1)" },
+          { name: "cassandra4", st: "UN", stCls: "un", cls: "ready", meta: "DC1 / Rack3", pct: 67, barCls: "clean", note: "Healthy! ~67% live data" }
+        ]
       }
+    };
+
+    const bsNodesEl = document.getElementById("bs-nodes");
+    const bsMsgEl = document.getElementById("bs-msg");
+
+    function renderBs(key) {
+      const st = bsStages[key];
+      bsNodesEl.innerHTML = st.nodes.map((nd) => `
+        <div class="c-node ${nd.cls}">
+          <div class="c-head">
+            <span>${nd.name}</span>
+            <span class="st-pill ${nd.stCls}">${nd.st}</span>
+          </div>
+          <div class="c-meta">${nd.meta}</div>
+          <div class="c-bar-bg"><div class="c-bar-fill ${nd.barCls}" style="width:${nd.pct}%;"></div></div>
+          <p class="c-note">${nd.note}</p>
+        </div>
+      `).join("");
+      bsMsgEl.className = `pg-msg ${st.msgCls}`;
+      bsMsgEl.innerHTML = st.msg;
     }
 
-    function saveState(st) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
-    const labState = loadState();
-    if (!labState.solved) labState.solved = {};
-
-    function unlockTile(key) {
-      const tile = document.querySelector(`.disc-tile[data-tile="${key}"]`);
-      if (!tile) return;
-      tile.classList.add("unlocked");
-      tile.querySelector(".cl-state").textContent = "Mastered";
-    }
-
-    function updateHud() {
-      const solvedCount = challengeCards.filter((c) => labState.solved[c.dataset.key]).length;
-      const total = challengeCards.length;
-      const pct = total ? Math.round((solvedCount / total) * 100) : 0;
-      obsProgressBar.style.width = pct + "%";
-      obsProgressText.textContent = `${solvedCount} / ${total}`;
-      xpTotalEl.textContent = `${solvedCount * 10} XP`;
-      streakEl.textContent = `${labState.streak || 0}`;
-    }
-
-    challengeCards.forEach((card) => {
-      const key = card.dataset.key;
-      const expected = card.dataset.reason;
-      const chips = Array.from(card.querySelectorAll(".reason-chip"));
-      const verifyBtn = card.querySelector(".verify-btn");
-      const feedback = card.querySelector(".challenge-feedback");
-      const xpPill = card.querySelector(".xp-pill");
-      let chosen = null;
-
-      chips.forEach((btn) => {
-        btn.addEventListener("click", () => {
-          chips.forEach((b) => b.classList.remove("selected"));
-          btn.classList.add("selected");
-          chosen = btn.dataset.reason;
-        });
-      });
-
-      function markSolved() {
-        card.classList.add("solved");
-        xpPill.textContent = "Solved +10 XP";
-        verifyBtn.textContent = "Unlocked";
-        feedback.className = "challenge-feedback ok";
-        feedback.textContent = "Correct! " + feedback.dataset.explanation;
-        unlockTile(key);
-      }
-
-      if (labState.solved[key]) {
-        chosen = expected;
-        const matchChip = chips.find((b) => b.dataset.reason === expected);
-        if (matchChip) matchChip.classList.add("selected");
-        markSolved();
-      }
-
-      verifyBtn.addEventListener("click", () => {
-        if (!chosen) {
-          feedback.className = "challenge-feedback bad";
-          feedback.textContent = "Select an option above first, then click Verify & Unlock.";
-          return;
-        }
-        if (chosen === expected) {
-          if (!labState.solved[key]) {
-            labState.solved[key] = true;
-            labState.streak = (labState.streak || 0) + 1;
-            saveState(labState);
-          }
-          markSolved();
-          updateHud();
-        } else {
-          labState.streak = 0;
-          saveState(labState);
-          updateHud();
-          feedback.className = "challenge-feedback bad";
-          feedback.textContent = "Not quite \u2014 review the Interactive Ring Visualizer or your nodetool output and try again!";
-        }
+    document.querySelectorAll("#bs-tabs .act-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#bs-tabs .act-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderBs(btn.dataset.st);
       });
     });
-
-    resetLabBtn.addEventListener("click", () => {
-      if (!confirm("Reset all Lab 13 challenges and XP?")) return;
-      try { localStorage.removeItem(STORAGE_KEY); } catch {}
-      location.reload();
-    });
-
-    updateHud();
-
-    // Knowledge Check Quiz
-    const checkBtn = document.getElementById("check-quiz-btn");
-    const resetBtn = document.getElementById("reset-quiz-btn");
-    const scoreBanner = document.getElementById("quiz-score");
-    const quizItems = Array.from(document.querySelectorAll(".quiz-item"));
-
-    checkBtn.addEventListener("click", () => {
-      let score = 0;
-      quizItems.forEach((item) => {
-        const expected = item.dataset.answer;
-        const selected = item.querySelector("input[type='radio']:checked");
-        const feedback = item.querySelector(".quiz-feedback");
-        const explanation = feedback.dataset.explanation;
-
-        if (!selected) {
-          feedback.className = "quiz-feedback incorrect";
-          feedback.textContent = "Please select an answer before checking.";
-          return;
-        }
-
-        if (selected.value === expected) {
-          score += 1;
-          feedback.className = "quiz-feedback correct";
-          feedback.textContent = "Correct! " + explanation;
-        } else {
-          feedback.className = "quiz-feedback incorrect";
-          feedback.textContent = "Not quite. " + explanation;
-        }
-      });
-
-      scoreBanner.style.display = "inline-block";
-      scoreBanner.textContent = `Score: ${score} / ${quizItems.length}`;
-    });
-
-    resetBtn.addEventListener("click", () => {
-      document.getElementById("quiz-form").reset();
-      quizItems.forEach((item) => {
-        const feedback = item.querySelector(".quiz-feedback");
-        feedback.className = "quiz-feedback";
-        feedback.textContent = "";
-      });
-      scoreBanner.style.display = "none";
-      scoreBanner.textContent = "";
-    });
+    renderBs("before");
   </script>
 </body>
 </html>
