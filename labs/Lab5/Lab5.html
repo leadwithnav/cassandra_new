@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lab 5: Inside the Cassandra Read Path — Bloom Filters, Key/Row Cache &amp; Chunk Cache</title>
+  <title>Lab 5: Inside the Cassandra Read Path — Bloom Filters, Key Cache &amp; Row Cache</title>
   <style>
     :root {
       --bg: #f6f8fb;
@@ -1222,17 +1222,16 @@
         <li><a href="#simulator">2. Interactive Read Path</a></li>
         <li><a href="#activity-1">Activity 1: Setup &amp; Cache Baseline</a></li>
         <li><a href="#activity-2">Activity 2: Bloom Filters Live</a></li>
-        <li><a href="#activity-3">Activity 3: Key &amp; Chunk Cache</a></li>
-        <li><a href="#activity-4">Activity 4: Cache Tuning &amp; Row Cache</a></li>
-        <li><a href="#cleanup">Activity 5: Cleanup</a></li>
+        <li><a href="#activity-4">Activity 3: Cache Tuning &amp; Row Cache</a></li>
+        <li><a href="#cleanup">Activity 4: Cleanup</a></li>
         <li><a href="#summary">3. Summary &amp; Takeaways</a></li>
-        <li><a href="#knowledge-check">4. Knowledge Check (5 Qs)</a></li>
+        <li><a href="#knowledge-check">4. Knowledge Check (4 Qs)</a></li>
       </ul>
 
       <div class="progress-box">
         <div class="progress-label">
           <span>Lab Progress</span>
-          <span id="progress-text">0 / 13 steps</span>
+          <span id="progress-text">0 / 10 steps</span>
         </div>
         <div class="progress-track">
           <div class="progress-bar" id="progress-bar"></div>
@@ -1240,7 +1239,7 @@
 
         <div class="progress-label" style="margin-top: 12px;">
           <span>Challenges Solved</span>
-          <span id="obs-progress-text">0 / 4</span>
+          <span id="obs-progress-text">0 / 3</span>
         </div>
         <div class="progress-track">
           <div class="progress-bar" id="obs-progress-bar"></div>
@@ -1268,7 +1267,7 @@
       <!-- Hero -->
       <header class="hero">
         <span class="hero-eyebrow">Apache Cassandra 5.0 Hands-On Lab</span>
-        <h1>Lab 5: Inside the Cassandra Read Path &mdash; Bloom Filters, Key/Row Cache &amp; Chunk Cache</h1>
+        <h1>Lab 5: Inside the Cassandra Read Path &mdash; Bloom Filters, Key Cache &amp; Row Cache</h1>
         <div class="meta-pills">
           <span class="pill"><strong>Environment:</strong> Apache Cassandra 5.0, Docker Compose, 3-Node Cluster</span>
           <span class="pill"><strong>Duration:</strong> 20 minutes</span>
@@ -1283,7 +1282,7 @@
         <ul>
           <li>Trace how Cassandra locates a partition across Memtables and multiple SSTables while minimizing disk I/O.</li>
           <li>Demonstrate how <strong>Bloom Filters</strong> skip irrelevant SSTables and understand the false-positive vs. RAM tradeoff (<code>bloom_filter_fp_chance</code>).</li>
-          <li>Inspect and compare Cassandra's three read caches: <strong>Key Cache</strong>, <strong>Row Cache</strong>, and <strong>Chunk Cache</strong> (<code>file_cache_size</code>).</li>
+          <li>Inspect and compare Cassandra's read caches: <strong>Key Cache</strong> and <strong>Row Cache</strong>.</li>
           <li>Observe live cache hits and SSTable skipping using <code>nodetool info</code>, <code>nodetool tablestats</code>, and <code>TRACING ON</code>.</li>
         </ul>
       </section>
@@ -1377,27 +1376,19 @@
                 <path id="edge-bloom-yes" class="fc-edge" d="M 390 300 L 390 328" marker-end="url(#fc-arr)" />
                 <text x="400" y="318" class="fc-edge-lbl">MAYBE</text>
 
-                <!-- Key Cache HIT -> Chunk Cache (skips Summary/Index!) -->
-                <path id="edge-key-hit" class="fc-edge" d="M 240 355 L 152 355 L 152 496 L 236 496" marker-end="url(#fc-arr)" />
+                <!-- Key Cache HIT -> Data.db (skips Summary/Index!) -->
+                <path id="edge-key-hit" class="fc-edge" d="M 240 355 L 152 355 L 152 506 L 236 506" marker-end="url(#fc-arr)" />
                 <text x="158" y="347" class="fc-edge-lbl">HIT! (Skip Index)</text>
 
                 <!-- Key Cache MISS -> Summary/Index -->
                 <path id="edge-key-miss" class="fc-edge" d="M 390 380 L 390 406" marker-end="url(#fc-arr)" />
                 <text x="400" y="397" class="fc-edge-lbl">MISS</text>
 
-                <!-- Summary/Index -> Chunk Cache -->
-                <path id="edge-index-chunk" class="fc-edge" d="M 390 458 L 390 476" marker-end="url(#fc-arr)" />
-
-                <!-- Chunk Cache HIT -> Result -->
-                <path id="edge-chunk-hit" class="fc-edge" d="M 240 512 L 136 512 L 136 612 L 202 612" marker-end="url(#fc-arr)" />
-                <text x="148" y="530" class="fc-edge-lbl">HIT! (0 Disk)</text>
-
-                <!-- Chunk Cache MISS -> Data.db Disk -->
-                <path id="edge-chunk-miss" class="fc-edge" d="M 540 503 L 598 503" marker-end="url(#fc-arr)" />
-                <text x="554" y="495" class="fc-edge-lbl">MISS</text>
+                <!-- Summary/Index -> Data.db -->
+                <path id="edge-index-data" class="fc-edge" d="M 390 458 L 390 476" marker-end="url(#fc-arr)" />
 
                 <!-- Data.db Disk -> Result -->
-                <path id="edge-data-result" class="fc-edge" d="M 684 536 L 684 598 L 578 598" marker-end="url(#fc-arr)" />
+                <path id="edge-data-result" class="fc-edge" d="M 390 534 L 390 564" marker-end="url(#fc-arr)" />
 
                 <!-- NODES -->
                 <!-- Start Node -->
@@ -1449,19 +1440,11 @@
                   <text x="390" y="447" text-anchor="middle" fill="#94a3b8" font-size="10.5">Lookup exact byte offset (Disk Seek #1)</text>
                 </g>
 
-                <!-- 6. Chunk Cache -->
-                <g id="fc-chunk" class="fc-node">
-                  <rect x="240" y="478" width="300" height="50" rx="9" />
-                  <text x="390" y="500" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="700">6. Check Chunk Cache (Off-Heap)</text>
-                  <text x="390" y="517" text-anchor="middle" fill="#94a3b8" font-size="10.5">Is uncompressed 16 KiB block in RAM?</text>
-                </g>
-
-                <!-- 7. SSTable Data.db -->
+                <!-- 6. SSTable Data.db -->
                 <g id="fc-data" class="fc-node">
-                  <rect x="600" y="472" width="166" height="64" rx="9" />
-                  <text x="683" y="495" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="700">7. Read Data.db</text>
-                  <text x="683" y="512" text-anchor="middle" fill="#cbd5e1" font-size="10">Disk Seek + LZ4</text>
-                  <text x="683" y="527" text-anchor="middle" fill="#5eead4" font-size="10">Populates Caches!</text>
+                  <rect x="240" y="478" width="300" height="56" rx="9" />
+                  <text x="390" y="501" text-anchor="middle" fill="#fca5a5" font-size="12.5" font-weight="700">6. Read SSTable Data.db (Disk)</text>
+                  <text x="390" y="520" text-anchor="middle" fill="#5eead4" font-size="10.5">Fetches row at byte offset &bull; Warms Key Cache!</text>
                 </g>
 
                 <!-- Final Result Box -->
@@ -1479,7 +1462,6 @@
               <div class="rp-cache-state" id="rp-cache-state">
                 <div><span>Memtable (RAM):</span> <strong id="cs-mem">u_new</strong></div>
                 <div><span>Key Cache:</span> <strong id="cs-key">(empty)</strong></div>
-                <div><span>Chunk Cache:</span> <strong id="cs-chunk">(empty)</strong></div>
                 <div><span>Row Cache:</span> <strong id="cs-row">OFF (0 MiB)</strong></div>
               </div>
 
@@ -1592,20 +1574,19 @@ EXIT;</code></pre>
           <input class="step-check" type="checkbox" id="step-1-5" />
           <h3><label for="step-1-5">Step 5: Inspect live node cache metrics with nodetool info</label></h3>
         </div>
-        <p>Check the live status of <strong>Key Cache</strong>, <strong>Row Cache</strong>, and <strong>Chunk Cache</strong> on <code>cassandra1</code>:</p>
+        <p>Check the live status of <strong>Key Cache</strong> and <strong>Row Cache</strong> on <code>cassandra1</code>:</p>
         <div class="code-block">
           <div class="code-toolbar">
             <span>bash</span>
             <button class="copy-btn" type="button">Copy</button>
           </div>
-          <pre><code>docker exec -it cassandra1 nodetool info | grep -E "Key Cache|Row Cache|Chunk Cache"</code></pre>
+          <pre><code>docker exec -it cassandra1 nodetool info | grep -E "Key Cache|Row Cache"</code></pre>
         </div>
 
         <p>Observe the default Cassandra 5.0 cache configuration:</p>
         <ul>
           <li><strong>Key Cache:</strong> Enabled automatically (<code>auto</code> = <code>min(5% of heap, 100 MiB)</code>).</li>
           <li><strong>Row Cache:</strong> Disabled by default (<code>capacity 0 bytes</code>).</li>
-          <li><strong>Chunk Cache:</strong> Active off-heap buffer pool storing uncompressed 16 KiB SSTable chunks.</li>
         </ul>
 
         <div class="challenge-card" data-key="c1" data-reason="c">
@@ -1613,14 +1594,14 @@ EXIT;</code></pre>
             <span class="challenge-badge">Quick Check #1 &mdash; Default Cache Strategy</span>
             <span class="xp-pill">+10 XP</span>
           </div>
-          <p class="challenge-q">Why is <strong>Row Cache</strong> disabled (<code>0 MiB</code>) by default in Cassandra 5.0 while <strong>Key Cache</strong> and <strong>Chunk Cache</strong> are enabled?</p>
+          <p class="challenge-q">Why is <strong>Row Cache</strong> disabled (<code>0 MiB</code>) by default in Cassandra 5.0 while <strong>Key Cache</strong> is enabled?</p>
           <div class="reason-chips">
             <button type="button" class="reason-chip" data-reason="a">Row Cache only works with <code>SimpleStrategy</code>.</button>
             <button type="button" class="reason-chip" data-reason="b">Row Cache disables Bloom Filters on every read.</button>
             <button type="button" class="reason-chip" data-reason="c">Row Cache stores entire partitions in memory and invalidates on writes, making it memory-heavy unless a tiny hot set is mostly read-only.</button>
           </div>
           <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Key Cache stores only compact (key -> byte offset) pointers and Chunk Cache caches 16 KiB disk blocks off-heap. Row Cache stores full partitions and gets invalidated on updates, so it is off by default."></div>
+          <div class="challenge-feedback" data-explanation="Key Cache stores only compact (key -> byte offset) pointers with minimal memory overhead. Row Cache stores full partitions and gets invalidated on updates, so it is off by default."></div>
         </div>
       </section>
 
@@ -1694,86 +1675,11 @@ EXIT;</code></pre>
         </div>
       </section>
 
-      <!-- Activity 3: Key Cache & Chunk Cache -->
-      <section class="card" id="activity-3">
-        <h2><span class="badge-num">A3</span> Activity 3: Observe Key Cache &amp; Chunk Cache Hits Live <span class="time-tag">~5 min</span></h2>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-1" />
-          <h3><label for="step-3-1">Step 1: Snapshot Key Cache &amp; Chunk Cache counters before reading</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker exec -it cassandra1 nodetool info | grep -E "Key Cache|Chunk Cache"</code></pre>
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-2" />
-          <h3><label for="step-3-2">Step 2: Run repeated reads on u1 and u4 with TRACING ON</label></h3>
-        </div>
-        <p>Open <code>cqlsh</code> on <code>cassandra1</code>, then query <code>'u1'</code> and <code>'u4'</code> twice in a row with tracing enabled and watch for <code>Key cache hit for sstable</code>:</p>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker exec -it cassandra1 cqlsh</code></pre>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>cql</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>CONSISTENCY LOCAL_ONE;
-TRACING ON;
-SELECT * FROM lab5_readpath.profiles WHERE user_id = 'u1';
-SELECT * FROM lab5_readpath.profiles WHERE user_id = 'u1';
-SELECT * FROM lab5_readpath.profiles WHERE user_id = 'u4';
-SELECT * FROM lab5_readpath.profiles WHERE user_id = 'u4';
-TRACING OFF;
-EXIT;</code></pre>
-        </div>
-
-        <div class="step-header">
-          <input class="step-check" type="checkbox" id="step-3-3" />
-          <h3><label for="step-3-3">Step 3: Re-check nodetool info to see cache hits climb</label></h3>
-        </div>
-        <div class="code-block">
-          <div class="code-toolbar">
-            <span>bash</span>
-            <button class="copy-btn" type="button">Copy</button>
-          </div>
-          <pre><code>docker exec -it cassandra1 nodetool info | grep -E "Key Cache|Chunk Cache"</code></pre>
-        </div>
-        <p>
-          Compare the <code>entries</code>, <code>hits</code>, and <code>requests</code> counts with Step 1! On repeat reads,
-          <strong>Key Cache</strong> returns the exact <code>Data.db</code> byte offset immediately, and <strong>Chunk Cache</strong> serves the uncompressed 16 KiB SSTable block directly from off-heap memory without hitting disk.
-        </p>
-
-        <div class="challenge-card" data-key="c3" data-reason="b">
-          <div class="challenge-top">
-            <span class="challenge-badge">Quick Check #3 &mdash; Key Cache Shortcut</span>
-            <span class="xp-pill">+10 XP</span>
-          </div>
-          <p class="challenge-q">When a read gets a <strong>Key Cache HIT</strong> for an SSTable, which two SSTable lookup components does Cassandra skip?</p>
-          <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Commit Log and Memtable</button>
-            <button type="button" class="reason-chip" data-reason="b">Partition Summary (<code>Summary.db</code>) and Partition Index (<code>Index.db</code>)</button>
-            <button type="button" class="reason-chip" data-reason="c">Bloom Filter and Gossip</button>
-          </div>
-          <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Key Cache maps (SSTable, partition key) directly to the byte offset in Data.db—skipping both Partition Summary (Summary.db) and the disk seek to Partition Index (Index.db)!"></div>
-        </div>
-      </section>
-
-      <!-- Activity 4: Cache Tuning & Comparison -->
+      <!-- Activity 3: Cache Tuning & Comparison -->
       <section class="card" id="activity-4">
-        <h2><span class="badge-num">A4</span> Activity 4: Compare &amp; Tune Key Cache, Row Cache &amp; Chunk Cache <span class="time-tag">~4 min</span></h2>
+        <h2><span class="badge-num">A3</span> Activity 3: Compare &amp; Tune Key Cache &amp; Row Cache <span class="time-tag">~4 min</span></h2>
 
-        <p>Click any of the three Cassandra caches below to inspect what it caches, where it lives in memory, and when to tune it:</p>
+        <p>Click either Cassandra cache below to inspect what it caches, where it lives in memory, and when to tune it:</p>
         <div class="cache-tabs" id="cache-tabs">
           <div class="cache-card active" data-cache="key">
             <div class="cc-title">Key Cache</div>
@@ -1784,11 +1690,6 @@ EXIT;</code></pre>
             <div class="cc-title">Row Cache</div>
             <span class="cc-default cc-off">OFF by default (0 MiB)</span>
             <p>Caches full hot partitions off-heap (OHC).</p>
-          </div>
-          <div class="cache-card" data-cache="chunk">
-            <div class="cc-title">Chunk Cache</div>
-            <span class="cc-default cc-on">ON by default (Off-Heap)</span>
-            <p>Caches uncompressed 16 KiB SSTable chunks.</p>
           </div>
         </div>
         <div class="cache-detail-box" id="cache-detail-box" aria-live="polite"></div>
@@ -1834,39 +1735,38 @@ DESCRIBE TABLE lab5_readpath.profiles;
 EXIT;</code></pre>
         </div>
 
-        <div class="challenge-card" data-key="c4" data-reason="c">
+        <div class="challenge-card" data-key="c4" data-reason="a">
           <div class="challenge-top">
-            <span class="challenge-badge">Quick Check #4 &mdash; Choosing the Right Cache</span>
+            <span class="challenge-badge">Quick Check #3 &mdash; Tuning Table Caching</span>
             <span class="xp-pill">+10 XP</span>
           </div>
-          <p class="challenge-q">Which cache stores <strong>uncompressed 16 KiB SSTable data blocks</strong> in off-heap memory (<code>file_cache_size</code>) so repeated reads avoid both disk I/O and LZ4 decompression?</p>
+          <p class="challenge-q">After running <code>ALTER TABLE ... WITH caching = {'keys': 'ALL', 'rows_per_partition': '10'}</code>, what else must be configured in <code>cassandra.yaml</code> for Row Cache to actually cache rows?</p>
           <div class="reason-chips">
-            <button type="button" class="reason-chip" data-reason="a">Key Cache</button>
-            <button type="button" class="reason-chip" data-reason="b">Bloom Filter</button>
-            <button type="button" class="reason-chip" data-reason="c">Chunk Cache</button>
+            <button type="button" class="reason-chip" data-reason="a">Set <code>row_cache_size</code> &gt; 0 in <code>cassandra.yaml</code></button>
+            <button type="button" class="reason-chip" data-reason="b">Disable Bloom Filters completely</button>
+            <button type="button" class="reason-chip" data-reason="c">Disable Key Cache first</button>
           </div>
           <button type="button" class="btn btn-sm btn-primary verify-btn">Verify &amp; Unlock (+10 XP)</button>
-          <div class="challenge-feedback" data-explanation="Chunk Cache (sized via file_cache_size in cassandra.yaml) holds uncompressed SSTable chunks off-heap, eliminating both disk reads and repeated decompression CPU cost."></div>
+          <div class="challenge-feedback" data-explanation="Row Cache is globally disabled by default (row_cache_size: 0MiB in cassandra.yaml). Both the node-level row_cache_size and table-level rows_per_partition must be enabled for rows to be cached."></div>
         </div>
 
         <!-- Read Path Mastery Board -->
         <div class="discovery-board" aria-live="polite">
           <div class="discovery-board-head">
             <span class="discovery-board-title">Read Path Mastery Board</span>
-            <span class="discovery-board-sub">Unlock all 4 pillars as you complete Activities 1&ndash;4</span>
+            <span class="discovery-board-sub">Unlock all 3 pillars as you complete Activities 1&ndash;3</span>
           </div>
           <div class="discovery-grid">
             <div class="disc-tile" data-tile="c1"><div class="cl-name">1. Row Cache Tradeoffs</div><span class="cl-state">Locked ?</span></div>
             <div class="disc-tile" data-tile="c2"><div class="cl-name">2. Bloom Filters</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c3"><div class="cl-name">3. Key Cache</div><span class="cl-state">Locked ?</span></div>
-            <div class="disc-tile" data-tile="c4"><div class="cl-name">4. Chunk Cache</div><span class="cl-state">Locked ?</span></div>
+            <div class="disc-tile" data-tile="c4"><div class="cl-name">3. Cache Tuning</div><span class="cl-state">Locked ?</span></div>
           </div>
         </div>
       </section>
 
-      <!-- Activity 5: Cleanup -->
+      <!-- Activity 4: Cleanup -->
       <section class="card" id="cleanup">
-        <h2><span class="badge-num">A5</span> Activity 5: Clean Up Lab Resources <span class="time-tag">~1 min</span></h2>
+        <h2><span class="badge-num">A4</span> Activity 4: Clean Up Lab Resources <span class="time-tag">~1 min</span></h2>
         <div class="step-header">
           <input class="step-check" type="checkbox" id="step-5-1" />
           <h3><label for="step-5-1">Step 1: Drop the lab5_readpath keyspace (optional)</label></h3>
@@ -1896,17 +1796,13 @@ EXIT;</code></pre>
             <strong>Row Cache (Default OFF)</strong>
             Caches full hot partitions off-heap; invalidated on writes, so enable only for tiny, hot, read-heavy tables.
           </div>
-          <div class="takeaway-card">
-            <strong>Chunk Cache (Off-Heap)</strong>
-            Caches uncompressed 16 KiB SSTable chunks in off-heap RAM (<code>file_cache_size</code>), avoiding both disk reads and LZ4 decompression.
-          </div>
         </div>
       </section>
 
-      <!-- 4. Knowledge Check (5 Questions) -->
+      <!-- 4. Knowledge Check (4 Questions) -->
       <section class="card" id="knowledge-check">
         <h2><span class="badge-num">4</span> Knowledge Check</h2>
-        <p>Test your mastery of the Cassandra 5.0 read path and caching architecture with these 5 questions.</p>
+        <p>Test your mastery of the Cassandra 5.0 read path and caching architecture with these 4 questions.</p>
 
         <form id="quiz-form">
           <div class="quiz-item" data-answer="b">
@@ -1951,17 +1847,6 @@ EXIT;</code></pre>
               <label class="quiz-option"><input type="radio" name="q4" value="d" /> Every update to a cached partition invalidates its Row Cache entry, causing constant cache churn and wasted memory.</label>
             </div>
             <div class="quiz-feedback" data-explanation="Because Cassandra invalidates a Row Cache entry whenever that partition is updated, write-heavy tables see very poor Row Cache hit rates while consuming large off-heap memory."></div>
-          </div>
-
-          <div class="quiz-item" data-answer="b">
-            <div class="quiz-question">5. How does the <strong>Chunk Cache</strong> (<code>file_cache_size</code>) differ from the OS page cache when reading compressed SSTables?</div>
-            <div class="quiz-options">
-              <label class="quiz-option"><input type="radio" name="q5" value="a" /> Chunk Cache only caches <code>TOC.txt</code> files.</label>
-              <label class="quiz-option"><input type="radio" name="q5" value="b" /> OS page cache stores compressed disk pages, whereas Chunk Cache stores already-decompressed SSTable chunks off-heap—saving both disk I/O and decompression CPU.</label>
-              <label class="quiz-option"><input type="radio" name="q5" value="c" /> Chunk Cache stores data on SSD instead of RAM.</label>
-              <label class="quiz-option"><input type="radio" name="q5" value="d" /> Chunk Cache replaces the Memtable for incoming writes.</label>
-            </div>
-            <div class="quiz-feedback" data-explanation="Chunk Cache keeps uncompressed SSTable chunks in Cassandra's off-heap buffer pool, eliminating both disk reads and repeated LZ4/Zstd decompression overhead on hot blocks."></div>
           </div>
 
           <div class="quiz-actions">
@@ -2030,7 +1915,6 @@ EXIT;</code></pre>
     };
 
     const keyCacheSet = new Set();
-    const chunkCacheSet = new Set();
     const rowCacheSet = new Set();
 
     const keyInput = document.getElementById("rp-key-input");
@@ -2046,7 +1930,6 @@ EXIT;</code></pre>
     const fcResultTitle = document.getElementById("fc-result-title");
     const fcResultRow = document.getElementById("fc-result-row");
     const csKey = document.getElementById("cs-key");
-    const csChunk = document.getElementById("cs-chunk");
     const csRow = document.getElementById("cs-row");
 
     const allFcNodes = Array.from(document.querySelectorAll(".fc-node"));
@@ -2060,7 +1943,6 @@ EXIT;</code></pre>
 
     function renderCacheState() {
       csKey.textContent = keyCacheSet.size ? Array.from(keyCacheSet).join(", ") : "(empty)";
-      csChunk.textContent = chunkCacheSet.size ? Array.from(chunkCacheSet).join(", ") : "(empty)";
       if (!rowToggle.checked) {
         csRow.textContent = "OFF (0 MiB)";
         fcRowSub.textContent = "Disabled by default (0 MiB)";
@@ -2192,7 +2074,7 @@ EXIT;</code></pre>
               node: "fc-notfound",
               nodeState: "visited-stop",
               kind: "stop",
-              msg: `<strong>Stopped early (0 disk seeks):</strong> Skipped Key Cache, Index, Chunk Cache, and Disk. 0 rows returned.`
+              msg: `<strong>Stopped early (0 disk seeks):</strong> Skipped Key Cache, Index, and Disk. 0 rows returned.`
             });
           } else {
             foundRow = sstableRows[key];
@@ -2228,57 +2110,30 @@ EXIT;</code></pre>
               steps.push({
                 node: "fc-index",
                 nodeState: "visited-disk",
-                edge: "edge-index-chunk",
+                edge: "edge-index-data",
                 edgeStyle: "disk",
                 kind: "disk",
                 msg: `<strong>5. Summary.db &rarr; Index.db (Seek #1):</strong> Located byte offset <code>${foundRow.offset}</code> in <code>${foundRow.sst}</code>.`
               });
             }
 
-            // Step 6: Chunk Cache
-            if (chunkCacheSet.has(key)) {
-              latency = seeks === 0 ? "0.25 ms" : "1.4 ms";
-              steps.push({
-                node: "fc-chunk",
-                nodeState: "visited-hit",
-                edge: "edge-chunk-hit",
-                edgeStyle: "hit",
-                kind: "hit",
-                msg: `<strong>6. Chunk Cache HIT!</strong> Served uncompressed 16 KiB block straight from off-heap RAM — 0 Data.db disk I/O!`
-              });
-              steps.push({
-                node: "fc-result",
-                nodeState: "visited-hit",
-                kind: "hit",
-                msg: `<strong>Recovered in ${latency} (${seeks} disk seeks):</strong> <code>${foundRow.name} (${foundRow.tier})</code>.`
-              });
-            } else {
-              seeks += 1;
-              latency = seeks === 2 ? "3.8 ms" : "2.1 ms";
-              warmAfter = true;
-              steps.push({
-                node: "fc-chunk",
-                nodeState: "visited-miss",
-                edge: "edge-chunk-miss",
-                edgeStyle: "disk",
-                kind: "miss",
-                msg: `<strong>6. Chunk Cache MISS:</strong> Uncompressed block not in off-heap cache yet.`
-              });
-              steps.push({
-                node: "fc-data",
-                nodeState: "visited-disk",
-                edge: "edge-data-result",
-                edgeStyle: "hit",
-                kind: "disk",
-                msg: `<strong>7. Read Data.db (Seek #${seeks}):</strong> Fetched compressed chunk, LZ4-decompressed, and <strong>warmed Key + Chunk Cache</strong>!`
-              });
-              steps.push({
-                node: "fc-result",
-                nodeState: "visited-hit",
-                kind: "hit",
-                msg: `<strong>Recovered in ${latency} (${seeks} disk seeks):</strong> Search <code>'${key}'</code> again to see the warm cache shortcut!`
-              });
-            }
+            // Step 6: Read SSTable Data.db
+            seeks += 1;
+            latency = seeks === 2 ? "3.8 ms" : "1.2 ms";
+            steps.push({
+              node: "fc-data",
+              nodeState: "visited-disk",
+              edge: "edge-data-result",
+              edgeStyle: "hit",
+              kind: "disk",
+              msg: `<strong>6. Read Data.db (Seek #${seeks}):</strong> Fetched partition at byte offset <code>${foundRow.offset}</code> and <strong>warmed Key Cache</strong>!`
+            });
+            steps.push({
+              node: "fc-result",
+              nodeState: "visited-hit",
+              kind: "hit",
+              msg: `<strong>Recovered in ${latency} (${seeks} disk seek${seeks === 1 ? "" : "s"}):</strong> ${seeks === 1 ? "Key Cache skipped the Index seek!" : `Search <code>'${key}'</code> again to see Key Cache skip the Index seek!`}`
+            });
           }
         }
       }
@@ -2305,7 +2160,6 @@ EXIT;</code></pre>
             if (foundRow) {
               if (sstableRows[key]) {
                 keyCacheSet.add(key);
-                chunkCacheSet.add(key);
                 if (rowToggle.checked) rowCacheSet.add(key);
               }
               renderCacheState();
@@ -2350,7 +2204,6 @@ EXIT;</code></pre>
     clearCacheBtn.addEventListener("click", () => {
       clearTimers();
       keyCacheSet.clear();
-      chunkCacheSet.clear();
       rowCacheSet.clear();
       renderCacheState();
       resetDiagramVisuals();
@@ -2370,9 +2223,7 @@ EXIT;</code></pre>
       key:
         "<strong>Key Cache (<code>key_cache_size</code>):</strong> Enabled by default (<code>min(5% heap, 100 MiB)</code>). Stores lightweight <code>(SSTable, partition key) &rarr; Data.db byte offset</code> pointers. Tiny memory footprint, huge payoff: saves 1 disk seek per SSTable by bypassing <code>Summary.db</code> and <code>Index.db</code>. Saved to disk periodically (<code>key_cache_save_period: 4h</code>) for warm restarts.",
       row:
-        "<strong>Row Cache (<code>row_cache_size</code>):</strong> Disabled by default (<code>0MiB</code>). Uses off-heap OHC memory to cache full partitions (or the first <em>N</em> clustering rows via <code>rows_per_partition</code>). Ideal ONLY for small, extremely hot, read-mostly tables—any update to a partition invalidates its entire Row Cache entry.",
-      chunk:
-        "<strong>Chunk Cache (<code>file_cache_size</code>):</strong> Enabled by default off-heap (<code>min(25% heap, 512 MiB)</code>). Caches uncompressed 16 KiB SSTable data blocks so repeated reads to hot blocks avoid both disk I/O and LZ4/Zstd decompression CPU cost. Works alongside the Linux OS page cache."
+        "<strong>Row Cache (<code>row_cache_size</code>):</strong> Disabled by default (<code>0MiB</code>). Uses off-heap OHC memory to cache full partitions (or the first <em>N</em> clustering rows via <code>rows_per_partition</code>). Ideal ONLY for small, extremely hot, read-mostly tables—any update to a partition invalidates its entire Row Cache entry."
     };
 
     const cacheCards = Array.from(document.querySelectorAll(".cache-card"));
