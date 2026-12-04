@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: "Cassandra Lab 21"
+    orgId: 1
+    folder: "Cassandra"
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

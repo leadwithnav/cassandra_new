@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 19: Garbage Collection (G1GC) in Cassandra 5.0 (20 Min)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --primary: #0f766e;
+      --primary-light: #f0fdfa;
+      --teal: #0d9488;
+      --amber-soft: #fffbeb;
+      --cyan: #22d3ee;
+      --sky: #38bdf8;
+      --purple: #a78bfa;
+      --rose: #fb7185;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --danger-red: #ef4444;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      font-size: 15px;
+    }
+
+    .page-wrapper {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 24px;
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 20px 20px 60px;
+      align-items: start;
+    }
+
+    /* Sticky Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.74rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--primary);
+      margin: 0 0 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toc-list { list-style: none; padding: 0; margin: 0; }
+    .toc-list li { margin-bottom: 4px; }
+    .toc-list a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border-radius: 7px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .toc-list a:hover { background: var(--primary-light); color: var(--primary); }
+    .toc-min {
+      font-size: 0.71rem;
+      font-weight: 700;
+      color: #64748b;
+      background: var(--surface-subtle);
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+
+    .sidebar-note {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .content { min-width: 0; }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #0b1120 0%, #134e4a 55%, #0f766e 100%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 24px 28px;
+      margin-bottom: 18px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      background: rgba(34, 211, 238, 0.16);
+      border: 1px solid rgba(34, 211, 238, 0.38);
+      color: #a5f3fc;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 1.68rem;
+      line-height: 1.24;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      margin: 0 0 14px;
+      color: #d1fae5;
+      font-size: 0.94rem;
+      max-width: 840px;
+    }
+
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      font-size: 0.78rem;
+      padding: 4px 11px;
+      border-radius: 999px;
+    }
+
+    /* Sequential Flow Bar */
+    .flow-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .flow-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .flow-step:hover { background: var(--primary-light); border-color: var(--teal); color: var(--primary); }
+    .flow-arrow { color: #94a3b8; font-weight: 800; font-size: 0.85rem; }
+
+    /* Cards */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 16px;
+    }
+
+    section.card h2 {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 0 0 12px;
+      font-size: 1.24rem;
+      padding-bottom: 9px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 0.85rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .time-tag {
+      margin-left: auto;
+      background: var(--primary-light);
+      color: var(--primary);
+      border: 1px solid #99f6e4;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    h3 { margin: 16px 0 8px; font-size: 0.98rem; color: #0f172a; }
+    p { margin: 0 0 10px; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.84em;
+      background: var(--surface-subtle);
+      color: #0f172a;
+      padding: 1px 5px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      word-break: break-word;
+    }
+
+    .problem-box {
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-left: 4px solid #0284c7;
+      border-radius: 9px;
+      padding: 11px 14px;
+      margin: 10px 0 14px;
+      font-size: 0.9rem;
+    }
+
+    .learn-box {
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      border-left: 4px solid var(--teal);
+      border-radius: 9px;
+      padding: 10px 14px;
+      margin: 12px 0 0;
+      font-size: 0.88rem;
+    }
+
+    .warn-box {
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      border-left: 4px solid #d97706;
+      border-radius: 8px;
+      padding: 9px 13px;
+      margin: 10px 0 12px;
+      font-size: 0.86rem;
+    }
+
+    /* Comparison Cards */
+    .cmp-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin: 10px 0 14px;
+    }
+    .cmp-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 15px;
+    }
+    .cmp-card.minor { border-top: 4px solid #0d9488; }
+    .cmp-card.major { border-top: 4px solid #dc2626; }
+    .cmp-card h3 { margin: 0 0 6px; font-size: 0.94rem; }
+    .cmp-card p { margin: 0; font-size: 0.84rem; color: #334155; }
+
+    /* Region Glossary Strip */
+    .region-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0 4px;
+    }
+    .reg-pill-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+    }
+    .reg-pill-card strong {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+      font-size: 0.84rem;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .dot-eden { background: #0ea5e9; }
+    .dot-surv { background: #f59e0b; }
+    .dot-old  { background: #8b5cf6; }
+    .dot-hum  { background: #f43f5e; }
+    .dot-free { background: #10b981; }
+
+    /* Tables */
+    .cfg-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px;
+      font-size: 0.83rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .cfg-table th, .cfg-table td {
+      padding: 8px 11px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    .cfg-table th {
+      background: var(--surface-subtle);
+      font-size: 0.73rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #334155;
+    }
+    .cfg-table tr:last-child td { border-bottom: none; }
+    .cfg-table tr.group-row td {
+      background: #e2e8f0;
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 6px 11px;
+    }
+
+    .tag-pill {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .tag-ok   { background: #d1fae5; color: #047857; }
+    .tag-warn { background: #fef3c7; color: #b45309; }
+    .tag-bad  { background: #fee2e2; color: #b91c1c; }
+    .tag-info { background: #e0f2fe; color: #0369a1; }
+
+    /* Code Blocks */
+    .code-block {
+      background: var(--code-bg);
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 10px 0 14px;
+      border: 1px solid #1e293b;
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 12px;
+      background: #1e293b;
+      color: #94a3b8;
+      font-size: 0.73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .copy-btn {
+      background: #334155;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: var(--teal); border-color: var(--teal); }
+    .copy-btn.copied { background: var(--emerald); border-color: var(--emerald); }
+
+    .code-block pre {
+      margin: 0;
+      padding: 12px 14px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      line-height: 1.5;
+      color: var(--code-text);
+    }
+
+    .code-block pre code {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+      word-break: normal;
+    }
+
+    /* Interactive Dark Playgrounds */
+    .playground {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 12px 0 14px;
+      color: #e2e8f0;
+    }
+
+    .pg-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .pg-title { font-size: 0.94rem; font-weight: 800; color: #f8fafc; }
+
+    .sim-tag {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #a5f3fc;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .pg-sub { font-size: 0.82rem; color: #94a3b8; margin: 0 0 12px; }
+
+    /* =========================================================================
+       Interactive GC Log Inspector (Step 3)
+       ========================================================================= */
+    .log-filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .flt-btn {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .flt-btn:hover { border-color: var(--cyan); color: #ffffff; }
+    .flt-btn.active { background: var(--cyan); border-color: var(--cyan); color: #0b1120; }
+    .flt-btn.flt-bad.active { background: #ef4444; border-color: #f87171; color: #ffffff; }
+
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .log-entry {
+      text-align: left;
+      width: 100%;
+      background: #060b16;
+      border: 1px solid #1e293b;
+      border-left: 4px solid #38bdf8;
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: #e2e8f0;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .log-entry:hover { background: #111827; }
+    .log-entry.selected { background: #132238; border-color: #22d3ee; }
+    .log-entry.sev-mixed { border-left-color: #a78bfa; }
+    .log-entry.sev-major { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.08); }
+    .log-entry.sev-major.selected { background: rgba(239, 68, 68, 0.18); border-color: #f87171; }
+
+    .log-pill {
+      display: inline-block;
+      font-family: var(--font-sans);
+      font-size: 0.65rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    .lp-minor { background: rgba(14, 165, 233, 0.25); color: #7dd3fc; }
+    .lp-mixed { background: rgba(139, 92, 246, 0.28); color: #ddd6fe; }
+    .lp-major { background: rgba(239, 68, 68, 0.3); color: #fecaca; }
+
+    .log-explain {
+      background: #111827;
+      border: 1px solid #334155;
+      border-left: 4px solid #10b981;
+      border-radius: 8px;
+      padding: 10px 13px;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      line-height: 1.5;
+    }
+    .log-explain.bad { border-left-color: #ef4444; }
+    .log-explain strong { color: #ffffff; }
+
+    /* Quick Check */
+    .chk-list { display: flex; flex-direction: column; gap: 10px; }
+    .chk-card {
+      background: #111827;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+    .chk-card.ok { border-color: var(--emerald); background: rgba(16, 185, 129, 0.08); }
+    .chk-card.bad { border-color: var(--danger-red); }
+    .chk-q { font-size: 0.86rem; font-weight: 700; color: #f8fafc; margin: 0 0 8px; }
+    .chk-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chk-btn {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 5px 11px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chk-btn:hover { border-color: var(--cyan); color: #ffffff; }
+    .chk-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    .chk-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+    .chk-fb {
+      display: none;
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px dashed #334155;
+      font-size: 0.81rem;
+      color: #cbd5e1;
+    }
+    .chk-card.ok .chk-fb, .chk-card.bad .chk-fb { display: block; }
+
+    /* Recap & Collapsibles */
+    .takeaway-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .takeaway-list li {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--teal);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin: 0;
+      font-size: 0.89rem;
+    }
+
+    details.collapse {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 13px;
+      margin: 10px 0;
+      font-size: 0.87rem;
+    }
+    details.collapse summary { font-weight: 700; cursor: pointer; color: #0f172a; }
+    details.collapse[open] summary { margin-bottom: 8px; }
+
+    footer { text-align: center; font-size: 0.82rem; color: var(--text-muted); margin-top: 18px; }
+
+    @media (max-width: 900px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 14px 12px 40px; }
+      .sidebar { position: static; }
+      .cmp-grid, .region-strip { grid-template-columns: 1fr 1fr; }
+      section.card { padding: 18px 16px; }
+    }
+
+    @media (max-width: 560px) {
+      .cmp-grid, .region-strip { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .sidebar, .copy-btn { display: none !important; }
+      .page-wrapper { display: block; padding: 0; }
+      section.card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sticky Sidebar -->
+    <aside class="sidebar" aria-label="Lab 19 navigation">
+      <p class="sidebar-title">Lab 19 &bull; 20 Minutes</p>
+      <ul class="toc-list">
+        <li><a href="#s1"><span>1. GC Basics &amp; Pauses</span><span class="toc-min">3m</span></a></li>
+        <li><a href="#s2"><span>2. Configure G1GC</span><span class="toc-min">6m</span></a></li>
+        <li><a href="#s3"><span>3. Analyze GC Pauses</span><span class="toc-min">7m</span></a></li>
+        <li><a href="#s4"><span>4. Quick Check</span><span class="toc-min">2m</span></a></li>
+        <li><a href="#recap"><span>Recap &amp; Cheat Sheet</span><span class="toc-min">2m</span></a></li>
+      </ul>
+      <div class="sidebar-note">
+        <strong>Cluster:</strong> Cassandra 5.0 (<code>cassandra1–3</code>)<br />
+        <strong>JVM:</strong> OpenJDK 17 + <code>G1GC</code><br />
+        <strong>GC Log:</strong> <code>/opt/cassandra/logs/gc.log</code><br />
+        <strong>Goal:</strong> Understand G1GC, configure the key GC flags, and check for Minor vs. Major pauses.
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 &bull; 20-Minute JVM &amp; Performance Lab</span>
+        <h1>Lab 19: Garbage Collection (G1GC) in Cassandra 5.0</h1>
+        <p>
+          Understand how Cassandra's default <strong>G1GC</strong> collector manages <strong>Eden</strong>, <strong>Survivor</strong>, and <strong>Old</strong> regions, learn the most important GC configuration flags on your <code>cassandra1</code> node, and practice checking real logs and <code>nodetool gcstats</code> for <strong>Minor</strong> vs. <strong>Major (Full)</strong> pauses.
+        </p>
+        <div class="meta-pills">
+          <span class="pill"><strong>Duration:</strong> 20 minutes</span>
+          <span class="pill"><strong>Collector:</strong> G1GC (Java 17)</span>
+          <span class="pill"><strong>Hands-On:</strong> <code>jvm17-server.options</code> &bull; <code>nodetool gcstats</code> &bull; <code>gc.log</code></span>
+        </div>
+      </header>
+
+      <!-- Sequential Flow Bar -->
+      <nav class="flow-bar" aria-label="Lab 19 sequence">
+        <a href="#s1" class="flow-step">1. GC Basics (3m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#s2" class="flow-step">2. Configure G1GC (6m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#s3" class="flow-step">3. Analyze Pauses (7m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#s4" class="flow-step">4. Check (2m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#recap" class="flow-step">Recap (2m)</a>
+      </nav>
+
+      <!-- Step 1: GC Basics & Minor vs Major Pauses (3 min) -->
+      <section class="card" id="s1">
+        <h2><span class="badge-num">1</span> Step 1 &mdash; Why Garbage Collection Matters in Cassandra <span class="time-tag">3 min</span></h2>
+
+        <p>
+          Apache Cassandra runs on the <strong>JVM</strong>. Every query, memtable, and read buffer creates Java objects on the heap. <strong>Garbage Collection (GC)</strong> deletes unused objects automatically &mdash; but while moving live objects, it briefly freezes Cassandra (a <strong>Stop-The-World / STW</strong> pause).
+        </p>
+
+        <div class="cmp-grid">
+          <div class="cmp-card minor">
+            <h3>Minor Pause (Young GC) &mdash; Normal &amp; Fast</h3>
+            <p>
+              Cleans newly created objects in <strong>Eden</strong> and <strong>Survivor</strong> regions. Happens often and typically takes <strong>10–150 ms</strong>. Most Cassandra query objects die immediately, so Minor GCs free huge memory quickly.
+            </p>
+          </div>
+          <div class="cmp-card major">
+            <h3>Major / Full GC Pause &mdash; Slow &amp; Dangerous</h3>
+            <p>
+              Happens only when G1GC runs out of free space (<code>To-space exhausted</code>) and must freeze the entire JVM to clean the whole heap at once. Can last <strong>500 ms to several seconds</strong>, causing query timeouts or Gossip marking the node <code>DN</code>!
+            </p>
+          </div>
+        </div>
+
+        <h3>The 4 Areas Inside G1GC (16 MB Regions on <code>cassandra1</code>)</h3>
+        <div class="region-strip" aria-label="G1GC region roles">
+          <div class="reg-pill-card">
+            <strong><span class="dot dot-eden"></span> Eden</strong>
+            All brand-new query &amp; write objects land here first.
+          </div>
+          <div class="reg-pill-card">
+            <strong><span class="dot dot-surv"></span> Survivor</strong>
+            Live objects copied out of Eden wait here (Age 1 &rarr; Age 2).
+          </div>
+          <div class="reg-pill-card">
+            <strong><span class="dot dot-old"></span> Old Generation</strong>
+            Long-lived objects promoted after <code>MaxTenuringThreshold=2</code>.
+          </div>
+          <div class="reg-pill-card">
+            <strong><span class="dot dot-hum"></span> Humongous</strong>
+            Oversized objects &ge; 50% of region (&ge; 8 MB) go straight to Old.
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 2: Inspect & Configure G1GC (6 min) -->
+      <section class="card" id="s2">
+        <h2><span class="badge-num">2</span> Step 2 &mdash; Inspect &amp; Configure GC in Cassandra 5.0 <span class="time-tag">6 min</span></h2>
+
+        <p>
+          In Cassandra 5.0, JVM and GC settings come from <code>/etc/cassandra/jvm-server.options</code> plus the Java 17 file <code>/etc/cassandra/jvm17-server.options</code> (and Docker env vars like <code>MAX_HEAP_SIZE</code>).
+        </p>
+
+        <h3>Step 2A: Inspect the Running JVM Version &amp; Active Flags on <code>cassandra1</code></h3>
+        <div class="code-block">
+          <div class="code-toolbar"><span>bash / powershell &mdash; inspect java version &amp; active JVM flags on cassandra1</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># 1. Show Java version and every active -Xms/-Xmx/-XX/-Xlog flag on the Cassandra process
+docker exec cassandra1 sh -c "java -version; ps aux | grep '[C]assandraDaemon' | grep -oE '\-XX:[^ ]+|\-Xm[sxn][^ ]+|\-Xlog:[^ ]+' | sort -u"
+
+# 2. List the JVM option files inside /etc/cassandra
+docker exec cassandra1 sh -c "ls -la /etc/cassandra/jvm*.options"</code></pre>
+        </div>
+
+        <h3>Step 2B: The Most Important GC Flags to Know</h3>
+        <p>
+          Out of all the JVM flags printed above, focus on these <strong>8 essential GC settings</strong> &mdash; they control 95% of Cassandra's GC behavior:
+        </p>
+
+        <table class="cfg-table" aria-label="Most important G1GC configuration flags in Cassandra 5.0">
+          <thead>
+            <tr>
+              <th style="width:36%;">GC Flag (from <code>cassandra1</code>)</th>
+              <th>What It Does &amp; Recommended Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>-Xms1G</code> &amp; <code>-Xmx1G</code></td>
+              <td>Initial and max JVM heap size. Always set them <strong>equal</strong> to avoid resize pauses. (Lab: <code>1G</code>; Prod: <code>8G–31G</code>, never &gt; 31G).</td>
+            </tr>
+            <tr>
+              <td><code>-XX:+UseG1GC</code></td>
+              <td>Enables the <strong>Garbage-First (G1)</strong> collector (default in Cassandra 5.0 on Java 17).</td>
+            </tr>
+            <tr>
+              <td><code>-XX:G1HeapRegionSize=16m</code></td>
+              <td>Size of each G1GC region (<strong>16 MB</strong>). Any object &ge; 50% of this (<strong>&ge; 8 MB</strong>) becomes a <strong>Humongous</strong> object placed straight into Old gen.</td>
+            </tr>
+            <tr>
+              <td><code>-XX:MaxGCPauseMillis=300</code></td>
+              <td>Soft target for max Stop-The-World pause time (<strong>200–300 ms</strong>). G1GC adjusts collection work to stay under this goal.</td>
+            </tr>
+            <tr>
+              <td><code>-XX:InitiatingHeapOccupancyPercent=70</code></td>
+              <td><strong>IHOP (70%):</strong> starts background Old-gen marking when heap reaches 70% full. Lower to <code>45</code> if Old gen fills too fast and triggers Full GCs.</td>
+            </tr>
+            <tr>
+              <td><code>-XX:MaxTenuringThreshold=2</code></td>
+              <td>Live objects promote from <strong>Survivor &rarr; Old</strong> after surviving <strong>2 Minor GCs</strong>.</td>
+            </tr>
+            <tr>
+              <td><code>-XX:ParallelGCThreads=16</code><br /><code>-XX:ConcGCThreads=16</code></td>
+              <td>Threads used <em>during</em> GC pauses (<code>ParallelGCThreads</code>) and for <em>background</em> Old-gen marking (<code>ConcGCThreads</code>).</td>
+            </tr>
+            <tr>
+              <td><code>-Xlog:gc=...:file=/opt/cassandra/logs/gc.log:...:filecount=10,filesize=10485760</code></td>
+              <td><strong>Java 17 GC Logging:</strong> writes pauses, heap before/after, and promotions to <code>/opt/cassandra/logs/gc.log</code>, rotated across <strong>10 files &times; 10 MB</strong>.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Step 2C: How to Configure / Tune G1GC in Cassandra 5.0</h3>
+        <p>
+          Inspect the active G1GC settings in <code>/etc/cassandra/jvm17-server.options</code> and the pause alert thresholds in <code>/etc/cassandra/cassandra.yaml</code>:
+        </p>
+        <div class="code-block">
+          <div class="code-toolbar"><span>bash / powershell &mdash; view jvm17-server.options &amp; cassandra.yaml GC thresholds</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># 1. View active (non-comment) lines in jvm17-server.options
+docker exec cassandra1 sh -c "grep -vE '^\s*#|^\s*$' /etc/cassandra/jvm17-server.options"
+
+# 2. Check Cassandra's built-in GCInspector thresholds in cassandra.yaml
+#    (Defaults: INFO log &gt; 200ms, WARN log &gt; 1000ms)
+docker exec cassandra1 sh -c "grep -E 'gc_log_threshold|gc_warn_threshold' /etc/cassandra/cassandra.yaml"</code></pre>
+        </div>
+
+        <p>
+          To tune G1GC on a node, edit these core lines in <code>/etc/cassandra/jvm17-server.options</code> and restart Cassandra:
+        </p>
+        <div class="code-block">
+          <div class="code-toolbar"><span>/etc/cassandra/jvm17-server.options &mdash; core G1GC tuning block</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># 1. Fixed Heap Size (always -Xms == -Xmx; e.g., 1G lab, 16G-31G prod)
+-Xms16G
+-Xmx16G
+
+# 2. Core G1GC Settings
+-XX:+UseG1GC
+-XX:G1HeapRegionSize=16m
+-XX:MaxGCPauseMillis=200
+-XX:InitiatingHeapOccupancyPercent=45
+-XX:MaxTenuringThreshold=2
+
+# 3. Rotated GC Logging (10 files x 10 MB)
+-Xlog:gc=info,heap*=trace,age*=debug,safepoint=info,promotion*=trace:file=/opt/cassandra/logs/gc.log:time,uptime,pid,tid,level:filecount=10,filesize=10485760</code></pre>
+        </div>
+
+        <div class="warn-box">
+          <strong>2 Golden Rules:</strong> (1) Keep heap <strong>&le; 31G</strong> (above ~32 GB, the JVM loses Compressed OOPs and wastes RAM). (2) Do <strong>not</strong> hard-code <code>-Xmn</code> / <code>HEAP_NEWSIZE</code> in production with G1GC &mdash; let G1GC auto-size Young regions to meet <code>MaxGCPauseMillis</code>.
+        </div>
+
+        <details class="collapse">
+          <summary>Optional: Override G1GC Flags in Docker (<code>docker-compose.yaml</code>)</summary>
+          <p style="margin:6px 0 8px;">
+            In Docker Compose, pass extra G1GC flags via <code>JVM_OPTS</code> and restart with <code>docker compose up -d</code>:
+          </p>
+          <div class="code-block" style="margin:6px 0 0;">
+            <div class="code-toolbar"><span>docker-compose.yaml snippet &mdash; override G1GC flags via JVM_OPTS</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre><code>    environment:
+      MAX_HEAP_SIZE: 1G
+      JVM_OPTS: "-XX:MaxGCPauseMillis=200 -XX:InitiatingHeapOccupancyPercent=45"</code></pre>
+          </div>
+        </details>
+      </section>
+
+      <!-- Step 3: Analyze GC & Check for Minor vs. Major Pauses (7 min) -->
+      <section class="card" id="s3">
+        <h2><span class="badge-num">3</span> Step 3 &mdash; Analyze GC &amp; Check for Minor vs. Major Pauses <span class="time-tag">7 min</span></h2>
+
+        <p>
+          The simplest way to analyze GC health on a live Cassandra 5.0 node is with <strong><code>nodetool</code></strong> + <strong><code>/opt/cassandra/logs/gc.log</code></strong> + <strong><code>system.log</code></strong>.
+        </p>
+
+        <h3>Step 3A: Quick Live Health Check with <code>nodetool</code></h3>
+        <div class="code-block">
+          <div class="code-toolbar"><span>bash / powershell &mdash; check heap usage &amp; recent GC pause summary</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># 1. Check current Heap &amp; Off-Heap memory usage on cassandra1
+docker exec cassandra1 sh -c "nodetool info | grep -E 'Heap Memory|Off Heap|Uptime'"
+
+# 2. Check GC pause statistics since startup or the last nodetool gcstats call
+docker exec cassandra1 nodetool gcstats</code></pre>
+        </div>
+
+        <p><strong>Sample Output &amp; What Each Column Means:</strong></p>
+        <div class="code-block">
+          <div class="code-toolbar"><span>sample output &mdash; docker exec cassandra1 nodetool gcstats</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code>       Interval (ms) Max GC Elapsed (ms)Total GC Elapsed (ms)Stdev GC Elapsed (ms)   GC Reclaimed (MB)         Collections      Direct Memory Bytes
+              829434                   0                   0                 NaN                   0                   0                104679858</code></pre>
+        </div>
+
+        <table class="cfg-table" aria-label="Explanation of nodetool gcstats columns">
+          <thead>
+            <tr>
+              <th style="width:28%;">Column</th>
+              <th style="width:18%;">Sample Value</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Interval (ms)</code></td>
+              <td><code>829434</code></td>
+              <td><strong>~13.8 minutes</strong> since node startup (or since the last time you ran <code>nodetool gcstats</code> &mdash; this command resets its counters every time you run it).</td>
+            </tr>
+            <tr>
+              <td><code>Max GC Elapsed (ms)</code></td>
+              <td><code>0</code></td>
+              <td>Longest single GC pause during this interval (<code>0</code> means no GC ran yet).</td>
+            </tr>
+            <tr>
+              <td><code>Total GC Elapsed (ms)</code></td>
+              <td><code>0</code></td>
+              <td>Total combined time spent paused in GC during this interval.</td>
+            </tr>
+            <tr>
+              <td><code>Stdev GC Elapsed (ms)</code></td>
+              <td><code>NaN</code></td>
+              <td>Standard deviation of pause times. Shows <strong><code>NaN</code></strong> (Not a Number) whenever <code>Collections = 0</code> &mdash; completely normal on an idle node!</td>
+            </tr>
+            <tr>
+              <td><code>GC Reclaimed (MB)</code></td>
+              <td><code>0</code></td>
+              <td>Total megabytes of JVM heap freed by GC during this interval.</td>
+            </tr>
+            <tr>
+              <td><code>Collections</code></td>
+              <td><code>0</code></td>
+              <td>Number of GC cycles that ran in this interval. On an idle lab node with <code>1G</code> heap (~512 MB Eden), Eden hasn't filled up yet.</td>
+            </tr>
+            <tr>
+              <td><code>Direct Memory Bytes</code></td>
+              <td><code>104679858</code></td>
+              <td><strong>~99.8 MB</strong> of off-heap direct memory currently used (Netty network &amp; internal buffers), well below the <code>1951M</code> limit.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Step 3B: Check Minor &amp; Major Pauses in <code>gc.log</code> &amp; <code>system.log</code></h3>
+        <div class="code-block">
+          <div class="code-toolbar"><span>bash / powershell &mdash; inspect /opt/cassandra/logs/gc.log* &amp; GCInspector</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># 1. List GC log files and view the last 10 pause summary lines
+docker exec cassandra1 sh -c "ls -lh /opt/cassandra/logs/gc.log* &amp;&amp; grep -E 'Pause (Young|Full)' /opt/cassandra/logs/gc.log* | tail -n 10"
+
+# 2. Check Cassandra's GCInspector in system.log (INFO &gt; 200ms, WARN &gt; 1000ms)
+docker exec cassandra1 sh -c "grep 'GCInspector' /opt/cassandra/logs/system.log /var/log/cassandra/system.log 2&gt;/dev/null | tail -n 15"</code></pre>
+        </div>
+
+        <h3>Step 3C: Interactive GC Log Inspector (Click Any Line to Decode It)</h3>
+        <div class="playground">
+          <div class="pg-head">
+            <span class="pg-title">Practice Reading Real Java 17 G1GC &amp; GCInspector Log Lines</span>
+            <span class="sim-tag">Log Analysis Practice</span>
+          </div>
+          <p class="pg-sub">Filter by pause type and click any log line below to decode heap before/after, pause duration, and recommended action:</p>
+
+          <div class="log-filter-bar" id="log-filters">
+            <button type="button" class="flt-btn active" data-flt="all">All Events (5)</button>
+            <button type="button" class="flt-btn" data-flt="minor">Minor Pauses (2)</button>
+            <button type="button" class="flt-btn" data-flt="mixed">Mixed Pauses (1)</button>
+            <button type="button" class="flt-btn flt-bad" data-flt="major">Major / Full GC Alerts (2)</button>
+          </div>
+
+          <div class="log-list" id="log-list"></div>
+          <div class="log-explain" id="log-explain">
+            Click any log line above to inspect what it means.
+          </div>
+        </div>
+
+        <div class="learn-box">
+          <strong>Tip for Large Production Logs:</strong> To analyze hours of rotated <code>gc.log.*</code> files visually (p95/p99 pauses, allocation rate MB/s, heap trend), load them into free tools like <strong>GCViewer</strong> or <strong>GCeasy</strong>.
+        </div>
+      </section>
+
+      <!-- Step 4: Quick Check (2 min) -->
+      <section class="card" id="s4">
+        <h2><span class="badge-num">4</span> Step 4 &mdash; Quick GC Knowledge Check <span class="time-tag">2 min</span></h2>
+
+        <div class="playground">
+          <div class="pg-head">
+            <span class="pg-title">Verify Your G1GC &amp; Pause Analysis Skills</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="sim-tag">Quick Quiz</span>
+              <span class="sim-tag" id="chk-score">0 / 3 Verified</span>
+            </div>
+          </div>
+          <p class="pg-sub">Select the best answer for each scenario:</p>
+          <div class="chk-list" id="chk-list"></div>
+        </div>
+      </section>
+
+      <!-- Recap & Cheat Sheet (2 min) -->
+      <section class="card" id="recap">
+        <h2><span class="badge-num">R</span> Recap &amp; Quick Command Cheat Sheet <span class="time-tag">2 min</span></h2>
+        <ul class="takeaway-list">
+          <li><strong>1. G1GC Object Flow:</strong> New objects land in <strong>Eden</strong> &rarr; survivors glide to <strong>Survivor</strong> during fast <strong>Minor GCs</strong> &rarr; objects reaching <code>MaxTenuringThreshold=2</code> promote to <strong>Old</strong> &rarr; <strong>Mixed GCs</strong> clean the dirtiest Old regions first.</li>
+          <li><strong>2. Core Cassandra 5.0 GC Defaults:</strong> Java 17 runs G1GC with <code>16m</code> regions, <code>MaxGCPauseMillis=300</code>, <code>IHOP=70%</code>, <code>MaxTenuringThreshold=2</code>, and rotated <code>/opt/cassandra/logs/gc.log</code> (10 &times; 10 MB).</li>
+          <li><strong>3. Minor vs. Major Pauses:</strong> Short <code>Pause Young (Normal)</code> is healthy. Any <code>Pause Full</code>, <code>To-space exhausted</code>, or <code>GCInspector WARN</code> (&gt; 1000 ms) is a red alert requiring heap/query/IHOP tuning.</li>
+          <li><strong>4. Safe Tuning Rules:</strong> Keep <code>-Xms == -Xmx</code> (&le; 31G in prod), do not hard-code <code>-Xmn</code> with G1GC, and lower <code>InitiatingHeapOccupancyPercent</code> (e.g., 70 &rarr; 45) if Old gen fills before concurrent marking finishes.</li>
+        </ul>
+
+        <details class="collapse">
+          <summary>Quick Ops Cheat Sheet: 4 Commands to Check GC Health Anytime</summary>
+          <div class="code-block" style="margin:8px 0 0;">
+            <div class="code-toolbar"><span>bash / powershell &mdash; 4-command GC triage checklist</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre><code>docker exec cassandra1 sh -c "nodetool info | grep 'Heap Memory'"
+docker exec cassandra1 nodetool gcstats
+docker exec cassandra1 sh -c "grep -E 'Pause Full|To-space exhausted' /opt/cassandra/logs/gc.log*"
+docker exec cassandra1 sh -c "grep 'GCInspector' /opt/cassandra/logs/system.log /var/log/cassandra/system.log 2&gt;/dev/null | tail -n 10"</code></pre>
+          </div>
+        </details>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 19: Garbage Collection (G1GC) (20 Min)
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Copy Buttons
+    // =========================================================================
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("copied"); }, 1400);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1400);
+        }
+      });
+    });
+
+    // =========================================================================
+    // Step 3C: Interactive GC Log Inspector
+    // =========================================================================
+    const logSamples = [
+      {
+        type: "minor",
+        badge: "Minor",
+        badgeCls: "lp-minor",
+        text: "[2026-12-04T14:02:11.204+0000][info][gc] GC(18) Pause Young (Normal) (G1 Evacuation Pause) 512M->196M(1024M) 26.418ms",
+        explain: "<strong>Healthy Minor GC (26.4 ms):</strong> Normal young-generation cleanup. Heap dropped from <code>512M &rarr; 196M</code> (316 MB of short-lived query garbage freed!) in just 26 ms &mdash; well below your <code>MaxGCPauseMillis=300ms</code> target."
+      },
+      {
+        type: "minor",
+        badge: "Minor",
+        badgeCls: "lp-minor",
+        text: "[2026-12-04T14:03:05.811+0000][info][gc] GC(24) Pause Young (Concurrent Start) (G1 Humongous Allocation) 736M->624M(1024M) 48.102ms",
+        explain: "<strong>Minor GC + Concurrent Marking Triggered (48.1 ms):</strong> Still a fast Minor pause, but <code>G1 Humongous Allocation</code> means a single object &ge; 8 MB (50% of <code>G1HeapRegionSize=16m</code>) pushed heap past <code>IHOP=70%</code> and started background Old-gen marking."
+      },
+      {
+        type: "mixed",
+        badge: "Mixed",
+        badgeCls: "lp-mixed",
+        text: "[2026-12-04T14:03:18.440+0000][info][gc] GC(27) Pause Young (Mixed) (G1 Evacuation Pause) 768M->384M(1024M) 92.735ms",
+        explain: "<strong>Healthy Mixed GC (92.7 ms):</strong> G1GC evacuated Young regions plus the dirtiest Old regions, reclaiming <strong>384 MB</strong> (<code>768M &rarr; 384M</code>) cleanly under the 300 ms target."
+      },
+      {
+        type: "major",
+        badge: "Major / Full",
+        badgeCls: "lp-major",
+        text: "[2026-12-04T14:15:42.905+0000][warning][gc] GC(63) Pause Full (G1 Evacuation Pause) To-space exhausted 1018M->792M(1024M) 1842.610ms",
+        explain: "<strong>RED ALERT — Major / Full GC (1.84 seconds!):</strong> <code>To-space exhausted</code> means G1GC had <strong>zero free regions</strong> left to move live objects into, forcing a Stop-The-World Full GC. <strong>Fix:</strong> Increase heap size, lower <code>InitiatingHeapOccupancyPercent</code> (e.g., 70 &rarr; 45), or fix memory-heavy queries."
+      },
+      {
+        type: "major",
+        badge: "GCInspector WARN",
+        badgeCls: "lp-major",
+        text: "WARN  [Service Thread] 2026-12-04 14:15:44,750 GCInspector.java:299 - G1 Old Generation GC in 1842ms. G1 Old Gen: 910483968 -> 798210048",
+        explain: "<strong>Cassandra <code>system.log</code> Warning (&gt; 1000 ms):</strong> Cassandra's built-in <code>GCInspector</code> automatically logs WARN whenever a pause exceeds <code>gc_warn_threshold</code> (default 1000 ms), confirming client queries were frozen."
+      }
+    ];
+
+    let activeLogFilter = "all";
+    let selectedLogIdx = 0;
+    const logListEl = document.getElementById("log-list");
+    const logExplainEl = document.getElementById("log-explain");
+
+    function renderLogInspector() {
+      const visible = logSamples
+        .map((item, idx) => ({ item, idx }))
+        .filter(({ item }) => activeLogFilter === "all" || item.type === activeLogFilter);
+
+      if (!visible.some((v) => v.idx === selectedLogIdx) && visible.length) {
+        selectedLogIdx = visible[0].idx;
+      }
+
+      logListEl.innerHTML = visible.map(({ item, idx }) => {
+        const sevCls = item.type === "major" ? " sev-major" : item.type === "mixed" ? " sev-mixed" : "";
+        const selCls = idx === selectedLogIdx ? " selected" : "";
+        return `
+          <button type="button" class="log-entry${sevCls}${selCls}" data-idx="${idx}">
+            <span class="log-pill ${item.badgeCls}">${item.badge}</span>${item.text}
+          </button>
+        `;
+      }).join("");
+
+      const chosen = logSamples[selectedLogIdx];
+      if (chosen) {
+        logExplainEl.className = "log-explain" + (chosen.type === "major" ? " bad" : "");
+        logExplainEl.innerHTML = chosen.explain;
+      }
+
+      logListEl.querySelectorAll(".log-entry").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedLogIdx = Number(btn.dataset.idx);
+          renderLogInspector();
+        });
+      });
+    }
+
+    document.querySelectorAll("#log-filters .flt-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeLogFilter = btn.dataset.flt;
+        document.querySelectorAll("#log-filters .flt-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderLogInspector();
+      });
+    });
+
+    renderLogInspector();
+
+    // =========================================================================
+    // Step 5: Quick GC Knowledge Check (3 Questions)
+    // =========================================================================
+    const chkItems = [
+      {
+        q: "1. With Cassandra 5.0's default -XX:MaxTenuringThreshold=2, when does a live object promote from Survivor to Old?",
+        opts: ["Immediately on creation", "After surviving 2 Minor GCs in Survivor", "Only after a Full GC"],
+        ans: 1,
+        why: "New objects start in Eden; survivors copy to Survivor during Minor GCs and promote to Old once their age reaches MaxTenuringThreshold (2)."
+      },
+      {
+        q: "2. You grep /opt/cassandra/logs/gc.log* and find 'Pause Full ... To-space exhausted 1018M->792M(1024M) 1842ms'. What does this mean?",
+        opts: ["A healthy Minor GC pause", "A Major (Full) GC pause because G1GC ran out of free regions to evacuate into", "Normal SSTable compaction on disk"],
+        ans: 1,
+        why: "'To-space exhausted' + 'Pause Full' means 0 free regions remained for evacuation, triggering a long Stop-The-World Full GC."
+      },
+      {
+        q: "3. Your Old generation is filling up too fast and hitting Full GCs before Mixed GC cleans it. Which key G1GC setting should you lower (e.g., 70 -> 45)?",
+        opts: ["-XX:InitiatingHeapOccupancyPercent (IHOP)", "-XX:G1HeapRegionSize", "-Xms"],
+        ans: 0,
+        why: "Lowering InitiatingHeapOccupancyPercent starts background Old-gen marking earlier so Mixed GCs reclaim Old regions before the heap runs out of free space."
+      }
+    ];
+
+    const chkListEl = document.getElementById("chk-list");
+    const chkScoreEl = document.getElementById("chk-score");
+    const chkSolved = new Set();
+
+    chkListEl.innerHTML = chkItems.map((item, i) => `
+      <div class="chk-card" id="chk-${i}">
+        <p class="chk-q">${item.q}</p>
+        <div class="chk-btns">
+          ${item.opts.map((o, j) => `<button type="button" class="chk-btn" data-i="${i}" data-j="${j}">${o}</button>`).join("")}
+        </div>
+        <div class="chk-fb" id="chk-fb-${i}"></div>
+      </div>
+    `).join("");
+
+    chkListEl.querySelectorAll(".chk-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.dataset.i);
+        const j = Number(btn.dataset.j);
+        const card = document.getElementById(`chk-${i}`);
+        const fb = document.getElementById(`chk-fb-${i}`);
+        const ok = j === chkItems[i].ans;
+
+        card.querySelectorAll(".chk-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
+        card.classList.remove("ok", "bad");
+
+        if (ok) {
+          btn.classList.add("hit-ok");
+          card.classList.add("ok");
+          fb.textContent = "Correct! " + chkItems[i].why;
+          chkSolved.add(i);
+        } else {
+          btn.classList.add("hit-bad");
+          card.classList.add("bad");
+          fb.textContent = "Not quite \u2014 " + chkItems[i].why;
+          chkSolved.delete(i);
+        }
+        chkScoreEl.textContent = `${chkSolved.size} / ${chkItems.length} Verified`;
+      });
+    });
+  </script>
+</body>
+</html>

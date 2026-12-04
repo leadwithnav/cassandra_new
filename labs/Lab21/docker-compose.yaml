@@ -1,0 +1,56 @@
+services:
+  cassandra-mon:
+    image: cassandra:5.0
+    container_name: cassandra-mon
+    hostname: cassandra-mon
+    environment:
+      CASSANDRA_CLUSTER_NAME: Lab21MonitoredCluster
+      CASSANDRA_DC: DC1
+      CASSANDRA_RACK: Rack1
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      CASSANDRA_NUM_TOKENS: 16
+      MAX_HEAP_SIZE: 1G
+      JVM_OPTS: "-javaagent:/opt/jmx/jmx_prometheus_javaagent.jar=7070:/opt/jmx/cassandra-jmx.yaml"
+    ports:
+      - "127.0.0.1:9045:9042"
+      - "127.0.0.1:7070:7070"
+    volumes:
+      - ./jmx_prometheus_javaagent.jar:/opt/jmx/jmx_prometheus_javaagent.jar:ro
+      - ./cassandra-jmx.yaml:/opt/jmx/cassandra-jmx.yaml:ro
+      - lab21_cassandra_data:/var/lib/cassandra
+    networks:
+      - mon_net
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: lab21-prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - cassandra-mon
+    networks:
+      - mon_net
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: lab21-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    networks:
+      - mon_net
+
+networks:
+  mon_net:
+    driver: bridge
+
+volumes:
+  lab21_cassandra_data:

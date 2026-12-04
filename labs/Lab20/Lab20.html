@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 20: Troubleshooting Thread Pools in Cassandra 5.0 (20 Min)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --primary: #0f766e;
+      --primary-light: #f0fdfa;
+      --teal: #0d9488;
+      --amber-soft: #fffbeb;
+      --cyan: #22d3ee;
+      --purple: #a78bfa;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --danger-red: #ef4444;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      font-size: 15px;
+    }
+
+    .page-wrapper {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 24px;
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 20px 20px 60px;
+      align-items: start;
+    }
+
+    /* Sticky Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-title {
+      font-size: 0.74rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--primary);
+      margin: 0 0 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toc-list { list-style: none; padding: 0; margin: 0; }
+    .toc-list li { margin-bottom: 4px; }
+    .toc-list a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border-radius: 7px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .toc-list a:hover { background: var(--primary-light); color: var(--primary); }
+    .toc-min {
+      font-size: 0.71rem;
+      font-weight: 700;
+      color: #64748b;
+      background: var(--surface-subtle);
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+
+    .sidebar-note {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .content { min-width: 0; }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #0b1120 0%, #134e4a 55%, #0f766e 100%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 24px 28px;
+      margin-bottom: 18px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      background: rgba(34, 211, 238, 0.16);
+      border: 1px solid rgba(34, 211, 238, 0.38);
+      color: #a5f3fc;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 1.68rem;
+      line-height: 1.24;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      margin: 0 0 14px;
+      color: #d1fae5;
+      font-size: 0.94rem;
+      max-width: 840px;
+    }
+
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      font-size: 0.78rem;
+      padding: 4px 11px;
+      border-radius: 999px;
+    }
+
+    /* Sequential Flow Bar */
+    .flow-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .flow-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .flow-step:hover { background: var(--primary-light); border-color: var(--teal); color: var(--primary); }
+    .flow-arrow { color: #94a3b8; font-weight: 800; font-size: 0.85rem; }
+
+    /* Cards */
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 16px;
+    }
+
+    section.card h2 {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 0 0 12px;
+      font-size: 1.24rem;
+      padding-bottom: 9px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .badge-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 0.85rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .time-tag {
+      margin-left: auto;
+      background: var(--primary-light);
+      color: var(--primary);
+      border: 1px solid #99f6e4;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    h3 { margin: 16px 0 8px; font-size: 0.98rem; color: #0f172a; }
+    p { margin: 0 0 10px; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.84em;
+      background: var(--surface-subtle);
+      color: #0f172a;
+      padding: 1px 5px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      word-break: break-word;
+    }
+
+    .problem-box {
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-left: 4px solid #0284c7;
+      border-radius: 9px;
+      padding: 11px 14px;
+      margin: 10px 0 14px;
+      font-size: 0.9rem;
+    }
+
+    .learn-box {
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      border-left: 4px solid var(--teal);
+      border-radius: 9px;
+      padding: 10px 14px;
+      margin: 12px 0 0;
+      font-size: 0.88rem;
+    }
+
+    .warn-box {
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      border-left: 4px solid #d97706;
+      border-radius: 8px;
+      padding: 9px 13px;
+      margin: 10px 0 12px;
+      font-size: 0.86rem;
+    }
+
+    /* Comparison Cards */
+    .cmp-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin: 10px 0 14px;
+    }
+    .cmp-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 15px;
+    }
+    .cmp-card.ok-card { border-top: 4px solid #0d9488; }
+    .cmp-card.bad-card { border-top: 4px solid #dc2626; }
+    .cmp-card h3 { margin: 0 0 6px; font-size: 0.94rem; }
+    .cmp-card p { margin: 0; font-size: 0.84rem; color: #334155; }
+
+    /* Tables */
+    .tp-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px;
+      font-size: 0.83rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .tp-table th, .tp-table td {
+      padding: 8px 11px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    .tp-table th {
+      background: var(--surface-subtle);
+      font-size: 0.73rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #334155;
+    }
+    .tp-table tr:last-child td { border-bottom: none; }
+
+    .tag-pill {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .tag-read  { background: #e0f2fe; color: #0369a1; }
+    .tag-write { background: #d1fae5; color: #047857; }
+    .tag-bg    { background: #ede9fe; color: #6d28d9; }
+    .tag-crit  { background: #fee2e2; color: #b91c1c; }
+    .tag-warn  { background: #fef3c7; color: #b45309; }
+
+    /* Code Blocks */
+    .code-block {
+      background: var(--code-bg);
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 10px 0 14px;
+      border: 1px solid #1e293b;
+    }
+
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 12px;
+      background: #1e293b;
+      color: #94a3b8;
+      font-size: 0.73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .copy-btn {
+      background: #334155;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: var(--teal); border-color: var(--teal); }
+    .copy-btn.copied { background: var(--emerald); border-color: var(--emerald); }
+
+    .code-block pre {
+      margin: 0;
+      padding: 12px 14px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      line-height: 1.5;
+      color: var(--code-text);
+    }
+
+    .code-block pre code {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+      word-break: normal;
+    }
+
+    /* Interactive Dark Playgrounds */
+    .playground {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 12px 0 14px;
+      color: #e2e8f0;
+    }
+
+    .pg-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .pg-title { font-size: 0.94rem; font-weight: 800; color: #f8fafc; }
+
+    .sim-tag {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #a5f3fc;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .pg-sub { font-size: 0.82rem; color: #94a3b8; margin: 0 0 12px; }
+
+    /* Interactive tpstats Triage Explorer */
+    .triage-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .tr-btn {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tr-btn:hover { border-color: var(--cyan); color: #ffffff; }
+    .tr-btn.active { background: #0d9488; border-color: #2dd4bf; color: #ffffff; }
+
+    .tr-snippet {
+      background: #050912;
+      border: 1px solid #1e293b;
+      border-left: 4px solid #ef4444;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: #e2e8f0;
+      overflow-x: auto;
+      white-space: pre;
+      margin-bottom: 10px;
+    }
+    .tr-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .tr-box {
+      background: #111827;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.81rem;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+    .tr-box h4 {
+      margin: 0 0 6px;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .tr-box.cause h4 { color: #fca5a5; }
+    .tr-box.action h4 { color: #6ee7b7; }
+    .tr-box ul { margin: 0; padding-left: 17px; }
+    .tr-box li { margin-bottom: 4px; }
+    .tr-box code {
+      background: #0b1120;
+      color: #7dd3fc;
+      border-color: #334155;
+    }
+
+    /* Quick Check */
+    .chk-list { display: flex; flex-direction: column; gap: 10px; }
+    .chk-card {
+      background: #111827;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+    .chk-card.ok { border-color: var(--emerald); background: rgba(16, 185, 129, 0.08); }
+    .chk-card.bad { border-color: var(--danger-red); }
+    .chk-q { font-size: 0.86rem; font-weight: 700; color: #f8fafc; margin: 0 0 8px; }
+    .chk-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chk-btn {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 5px 11px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chk-btn:hover { border-color: var(--cyan); color: #ffffff; }
+    .chk-btn.hit-ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    .chk-btn.hit-bad { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+    .chk-fb {
+      display: none;
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px dashed #334155;
+      font-size: 0.81rem;
+      color: #cbd5e1;
+    }
+    .chk-card.ok .chk-fb, .chk-card.bad .chk-fb { display: block; }
+
+    /* Recap & Collapsibles */
+    .takeaway-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .takeaway-list li {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--teal);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin: 0;
+      font-size: 0.89rem;
+    }
+
+    details.collapse {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 13px;
+      margin: 10px 0;
+      font-size: 0.87rem;
+    }
+    details.collapse summary { font-weight: 700; cursor: pointer; color: #0f172a; }
+    details.collapse[open] summary { margin-bottom: 8px; }
+
+    footer { text-align: center; font-size: 0.82rem; color: var(--text-muted); margin-top: 18px; }
+
+    @media (max-width: 900px) {
+      .page-wrapper { grid-template-columns: 1fr; padding: 14px 12px 40px; }
+      .sidebar { position: static; }
+      .cmp-grid, .tr-grid { grid-template-columns: 1fr; }
+      section.card { padding: 18px 16px; }
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .sidebar, .copy-btn { display: none !important; }
+      .page-wrapper { display: block; padding: 0; }
+      section.card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Sticky Sidebar -->
+    <aside class="sidebar" aria-label="Lab 20 navigation">
+      <p class="sidebar-title">Lab 20 &bull; 20 Minutes</p>
+      <ul class="toc-list">
+        <li><a href="#s1"><span>1. Key Thread Pools</span><span class="toc-min">4m</span></a></li>
+        <li><a href="#s2"><span>2. Check Stats Live</span><span class="toc-min">5m</span></a></li>
+        <li><a href="#s3"><span>3. Troubleshoot &amp; Fix</span><span class="toc-min">7m</span></a></li>
+        <li><a href="#s4"><span>4. Quick Check</span><span class="toc-min">2m</span></a></li>
+        <li><a href="#recap"><span>Recap &amp; Cheat Sheet</span><span class="toc-min">2m</span></a></li>
+      </ul>
+      <div class="sidebar-note">
+        <strong>Cluster:</strong> Cassandra 5.0 (<code>cassandra1–3</code>)<br />
+        <strong>Key Tools:</strong> <code>nodetool tpstats</code> &bull; <code>system_views.thread_pools</code><br />
+        <strong>Goal:</strong> Know the critical thread pools, inspect live queues, diagnose bottlenecks, and apply the right fix.
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Hero -->
+      <header class="hero">
+        <span class="hero-eyebrow">Apache Cassandra 5.0 &bull; 20-Minute Troubleshooting Lab</span>
+        <h1>Lab 20: Troubleshooting Thread Pools in Cassandra 5.0</h1>
+        <p>
+          Learn which Cassandra thread pools matter most in production, how to inspect live thread pool queues and dropped messages using <code>nodetool tpstats</code> and <code>system_views.thread_pools</code>, and the exact troubleshooting steps and actions to take when pools back up or block.
+        </p>
+        <div class="meta-pills">
+          <span class="pill"><strong>Duration:</strong> 20 minutes</span>
+          <span class="pill"><strong>Commands:</strong> <code>nodetool tpstats</code> &bull; <code>cqlsh</code></span>
+          <span class="pill"><strong>Focus:</strong> Pending &bull; Blocked &bull; Dropped Messages</span>
+        </div>
+      </header>
+
+      <!-- Sequential Flow Bar -->
+      <nav class="flow-bar" aria-label="Lab 20 sequence">
+        <a href="#s1" class="flow-step">1. Key Thread Pools (4m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#s2" class="flow-step">2. Check Stats Live (5m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#s3" class="flow-step">3. Troubleshoot &amp; Fix (7m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#s4" class="flow-step">4. Check (2m)</a>
+        <span class="flow-arrow">&rarr;</span>
+        <a href="#recap" class="flow-step">Recap (2m)</a>
+      </nav>
+
+      <!-- Step 1: Most Important Thread Pools (4 min) -->
+      <section class="card" id="s1">
+        <h2><span class="badge-num">1</span> Step 1 &mdash; Most Important Cassandra Thread Pools <span class="time-tag">4 min</span></h2>
+
+        <p>
+          Cassandra uses a <strong>SEDA (Staged Event-Driven Architecture)</strong>: every major operation (client request, read, write, flush, compaction, gossip) runs inside its own dedicated <strong>thread pool</strong> with its own task queue.
+        </p>
+
+        <div class="cmp-grid">
+          <div class="cmp-card ok-card">
+            <h3>Healthy Thread Pools</h3>
+            <p>
+              Tasks enter a pool, run immediately in <code>Active</code> threads, and finish &mdash; leaving <code>Pending = 0</code>, <code>Blocked = 0</code>, and <code>Dropped = 0</code>.
+            </p>
+          </div>
+          <div class="cmp-card bad-card">
+            <h3>Saturated Thread Pools (Bottleneck!)</h3>
+            <p>
+              When a subsystem (disk, CPU, GC, or bad query) slows down, tasks pile up in <code>Pending</code>, callers stall in <code>Blocked</code>, and expired requests get discarded as <code>Dropped</code> messages!
+            </p>
+          </div>
+        </div>
+
+        <h3>The 8 Most Important Thread Pools to Monitor</h3>
+        <table class="tp-table" aria-label="Most important Cassandra 5.0 thread pools">
+          <thead>
+            <tr>
+              <th>Thread Pool Name</th>
+              <th>Role</th>
+              <th><code>cassandra.yaml</code> Setting</th>
+              <th>What Trouble Here Means</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Native-Transport-Requests</code><br /><span class="tag-pill tag-read">Client Front Door</span></td>
+              <td>Receives and coordinates all CQL client queries over port <code>9042</code>.</td>
+              <td><code>native_transport_max_threads</code><br />(Default: <code>128</code>)</td>
+              <td>Client concurrency spike or coordinator stuck waiting on slow reads/writes.</td>
+            </tr>
+            <tr>
+              <td><code>MutationStage</code><br /><span class="tag-pill tag-write">Write Path</span></td>
+              <td>Executes local writes (inserts, updates, deletes) into commitlog &amp; memtables.</td>
+              <td><code>concurrent_writes</code><br />(Default: <code>32</code>)</td>
+              <td>Write overload, slow disk/commitlog, GC pauses, or flush backpressure.</td>
+            </tr>
+            <tr>
+              <td><code>ReadStage</code><br /><span class="tag-pill tag-read">Read Path</span></td>
+              <td>Executes local reads across memtables, caches, and SSTables.</td>
+              <td><code>concurrent_reads</code><br />(Default: <code>32</code>)</td>
+              <td>Slow disk reads, too many SSTables, tombstone scans, or wide partitions.</td>
+            </tr>
+            <tr>
+              <td><code>MemtableFlushWriter</code><br /><span class="tag-pill tag-write">RAM &rarr; Disk</span></td>
+              <td>Flushes full memtables from memory out to SSTable files on disk.</td>
+              <td><code>memtable_flush_writers</code><br />(Default: <code>2</code>)</td>
+              <td>Disk write bottleneck &mdash; if blocked, it stalls <code>MutationStage</code> too!</td>
+            </tr>
+            <tr>
+              <td><code>CompactionExecutor</code><br /><span class="tag-pill tag-bg">Background I/O</span></td>
+              <td>Merges SSTables in the background to keep reads fast and reclaim disk space.</td>
+              <td><code>concurrent_compactors</code><br />(Default: min(disks, cores))</td>
+              <td>Compaction falling behind writes; read latency and disk usage will grow.</td>
+            </tr>
+            <tr>
+              <td><code>GossipStage</code><br /><span class="tag-pill tag-crit">Cluster Health</span></td>
+              <td>Exchanges node liveness &amp; ring state heartbeats (single-threaded).</td>
+              <td>Fixed (1 thread &mdash; not tuned)</td>
+              <td>Severe CPU starvation or long Full GC pauses; nodes falsely flip to <code>DN</code>!</td>
+            </tr>
+            <tr>
+              <td><code>HintsDispatcher</code><br /><span class="tag-pill tag-bg">Recovery</span></td>
+              <td>Replays stored hinted handoffs to nodes that recently came back online.</td>
+              <td><code>max_hints_delivery_threads</code><br />(Default: <code>2</code>)</td>
+              <td>Target node struggling to absorb replayed hints after downtime.</td>
+            </tr>
+            <tr>
+              <td><code>CounterMutationStage</code><br /><span class="tag-pill tag-warn">Counters</span></td>
+              <td>Handles read-before-write updates for CQL <code>counter</code> columns.</td>
+              <td><code>concurrent_counter_writes</code><br />(Default: <code>32</code>)</td>
+              <td>Heavy contention or slow reads on counter tables.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Step 2: How to Check Thread Pool Stats Live (5 min) -->
+      <section class="card" id="s2">
+        <h2><span class="badge-num">2</span> Step 2 &mdash; How to Check Thread Pool Stats Live <span class="time-tag">5 min</span></h2>
+
+        <p>
+          You can inspect live thread pool health in two easy ways: <strong><code>nodetool tpstats</code></strong> (CLI) and the Cassandra virtual table <strong><code>system_views.thread_pools</code></strong> (CQL).
+        </p>
+
+        <h3>Step 2A: Run <code>nodetool tpstats</code> &amp; Query <code>system_views.thread_pools</code></h3>
+        <div class="code-block">
+          <div class="code-toolbar"><span>bash / powershell &mdash; inspect live thread pools &amp; dropped messages on cassandra1</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># 1. View all thread pools AND dropped message counters (most common ops command!)
+docker exec cassandra1 nodetool tpstats
+
+# 2. Query the same live data via CQL virtual table (great for filtering/monitoring!)
+docker exec cassandra1 cqlsh -e "SELECT name, active_tasks, pending_tasks, completed_tasks, blocked_tasks, blocked_tasks_all_time FROM system_views.thread_pools;"</code></pre>
+        </div>
+
+        <h3>Step 2B: How to Read Every Column of <code>nodetool tpstats</code></h3>
+        <table class="tp-table" aria-label="Explanation of nodetool tpstats columns">
+          <thead>
+            <tr>
+              <th style="width:24%;">Column / Section</th>
+              <th>What It Means</th>
+              <th style="width:28%;">Healthy vs. Warning</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Active</code></td>
+              <td>Number of threads currently executing tasks right now.</td>
+              <td>Between <code>0</code> and pool max size.</td>
+            </tr>
+            <tr>
+              <td><code>Pending</code></td>
+              <td>Tasks waiting in the queue because all threads are busy.</td>
+              <td><strong>Healthy:</strong> <code>0</code> (or brief tiny spikes).<br /><strong>Alert:</strong> Steadily growing!</td>
+            </tr>
+            <tr>
+              <td><code>Completed</code></td>
+              <td>Total tasks finished since the node started.</td>
+              <td>Steadily increasing under traffic.</td>
+            </tr>
+            <tr>
+              <td><code>Blocked</code></td>
+              <td>Tasks currently stalled because the queue/pool is completely full.</td>
+              <td><strong>Must be <code>0</code>!</strong> Any non-zero value = immediate backpressure.</td>
+            </tr>
+            <tr>
+              <td><code>All time blocked</code></td>
+              <td>Total times tasks were blocked since node startup.</td>
+              <td>Watch if this counter is <strong>actively climbing</strong> right now.</td>
+            </tr>
+            <tr>
+              <td><code>Message type / Dropped</code><br />(Bottom table)</td>
+              <td>Messages discarded because they sat in the queue longer than their timeout (e.g., <code>READ</code>, <code>MUTATION</code>, <code>COUNTER_MUTATION</code>).</td>
+              <td><strong>Healthy:</strong> <code>0</code>.<br /><strong>Alert:</strong> Increasing <code>Dropped</code> = client timeouts / missed writes!</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Step 2C: Check Current Pool Limits &amp; Dropped Message Logs</h3>
+        <div class="code-block">
+          <div class="code-toolbar"><span>bash / powershell &mdash; inspect cassandra.yaml pool limits &amp; dropped message logs</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code># 1. Check configured thread pool limits in cassandra.yaml
+docker exec cassandra1 sh -c "grep -E '^#?\s*(concurrent_reads|concurrent_writes|concurrent_counter_writes|memtable_flush_writers|concurrent_compactors|native_transport_max_threads):' /etc/cassandra/cassandra.yaml"
+
+# 2. Check system.log for any dropped message warnings
+docker exec cassandra1 sh -c "grep -E 'DroppedMessage|dropped in last' /opt/cassandra/logs/system.log /var/log/cassandra/system.log 2&gt;/dev/null | tail -n 10"</code></pre>
+        </div>
+
+        <div class="learn-box">
+          <strong>Ops Tip:</strong> Run <code>nodetool tpstats</code> <strong>twice, 10 seconds apart</strong>. A single snapshot shows history (<code>All time blocked</code> / total <code>Dropped</code>), while two snapshots tell you whether <code>Pending</code>, <code>Blocked</code>, or <code>Dropped</code> is <strong>actively increasing right now</strong>!
+        </div>
+      </section>
+
+      <!-- Step 3: Interactive tpstats Incident Triage & Actions to Take (7 min) -->
+      <section class="card" id="s3">
+        <h2><span class="badge-num">3</span> Step 3 &mdash; Troubleshoot Thread Pools &amp; Actions to Take <span class="time-tag">7 min</span></h2>
+
+        <p>
+          When you spot high <code>Pending</code>, <code>Blocked</code>, or rising <code>Dropped</code> counters in <code>nodetool tpstats</code>, click each thread pool below to see the exact failing output, root cause, and actions to take:
+        </p>
+
+        <div class="playground">
+          <div class="pg-head">
+            <span class="pg-title">Interactive <code>tpstats</code> Incident Triage Practice</span>
+            <span class="sim-tag">6 Key Thread Pools</span>
+          </div>
+          <p class="pg-sub">Select a thread pool incident below to inspect its warning signs, root cause diagnosis, and recommended fixes:</p>
+
+          <div class="triage-tabs" id="triage-tabs">
+            <button type="button" class="tr-btn active" data-tr="0">1. ReadStage</button>
+            <button type="button" class="tr-btn" data-tr="1">2. MutationStage</button>
+            <button type="button" class="tr-btn" data-tr="2">3. MemtableFlushWriter</button>
+            <button type="button" class="tr-btn" data-tr="3">4. Native-Transport-Requests</button>
+            <button type="button" class="tr-btn" data-tr="4">5. CompactionExecutor</button>
+            <button type="button" class="tr-btn" data-tr="5">6. GossipStage</button>
+          </div>
+
+          <div class="tr-snippet" id="tr-snippet"></div>
+          <div class="tr-grid">
+            <div class="tr-box cause">
+              <h4>Root Cause Diagnosis</h4>
+              <ul id="tr-cause"></ul>
+            </div>
+            <div class="tr-box action">
+              <h4>Actions to Take</h4>
+              <ul id="tr-action"></ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="warn-box">
+          <strong>Golden Rule of Thread Pool Tuning:</strong> Do <strong>not</strong> blindly double thread counts (like <code>concurrent_reads</code> or <code>native_transport_max_threads</code>) when a pool backs up! If the real bottleneck is a slow disk, Full GC, or tombstone scan, adding more threads only increases CPU context switching and makes latency worse.
+        </div>
+      </section>
+
+      <!-- Step 4: Quick Troubleshooting Check (2 min) -->
+      <section class="card" id="s4">
+        <h2><span class="badge-num">4</span> Step 4 &mdash; Quick Thread Pool Troubleshooting Check <span class="time-tag">2 min</span></h2>
+
+        <div class="playground">
+          <div class="pg-head">
+            <span class="pg-title">Pick the Best Action for Each Production Incident</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="sim-tag">Quick Quiz</span>
+              <span class="sim-tag" id="chk-score">0 / 3 Verified</span>
+            </div>
+          </div>
+          <p class="pg-sub">Select the best answer for each scenario:</p>
+          <div class="chk-list" id="chk-list"></div>
+        </div>
+      </section>
+
+      <!-- Recap & Cheat Sheet (2 min) -->
+      <section class="card" id="recap">
+        <h2><span class="badge-num">R</span> Recap &amp; Quick Command Cheat Sheet <span class="time-tag">2 min</span></h2>
+        <ul class="takeaway-list">
+          <li><strong>1. Watch the Big 6 Pools:</strong> Focus first on <code>Native-Transport-Requests</code>, <code>MutationStage</code>, <code>ReadStage</code>, <code>MemtableFlushWriter</code>, <code>CompactionExecutor</code>, and <code>GossipStage</code>.</li>
+          <li><strong>2. Check Live Trends, Not One Snapshot:</strong> Run <code>nodetool tpstats</code> twice (10 seconds apart) or query <code>system_views.thread_pools</code> to verify whether <code>Pending</code>, <code>Blocked</code>, or <code>Dropped</code> counters are actively growing.</li>
+          <li><strong>3. Trace Backpressure Upstream:</strong> Blocked <code>MemtableFlushWriter</code> stalls <code>MutationStage</code>, which in turn backs up <code>Native-Transport-Requests</code> &mdash; always fix the deepest bottleneck first.</li>
+          <li><strong>4. Fix Hardware/Queries Before Adding Threads:</strong> Check disk I/O, GC pauses, tombstones, and compaction before raising <code>concurrent_reads</code>, <code>concurrent_writes</code>, or <code>native_transport_max_threads</code>.</li>
+        </ul>
+
+        <details class="collapse">
+          <summary>Quick Ops Cheat Sheet: 4 Commands to Troubleshoot Thread Pools</summary>
+          <div class="code-block" style="margin:8px 0 0;">
+            <div class="code-toolbar"><span>bash / powershell &mdash; 4-command thread pool triage checklist</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre><code>docker exec cassandra1 nodetool tpstats
+docker exec cassandra1 cqlsh -e "SELECT name, active_tasks, pending_tasks, blocked_tasks FROM system_views.thread_pools;"
+docker exec cassandra1 nodetool compactionstats
+docker exec cassandra1 sh -c "grep -E 'DroppedMessage|GCInspector' /opt/cassandra/logs/system.log /var/log/cassandra/system.log 2&gt;/dev/null | tail -n 15"</code></pre>
+          </div>
+        </details>
+      </section>
+
+      <footer>
+        Apache Cassandra 5.0 Training &bull; Lab 20: Troubleshooting Thread Pools (20 Min)
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Copy Buttons
+    // =========================================================================
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-block").querySelector("pre code").innerText;
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("copied"); }, 1400);
+        } catch {
+          btn.textContent = "Select & Copy";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1400);
+        }
+      });
+    });
+
+    // =========================================================================
+    // Step 3: Interactive tpstats Incident Triage Explorer (6 Key Pools)
+    // =========================================================================
+    const triageCases = [
+      {
+        snippet:
+`Pool Name                    Active   Pending      Completed   Blocked  All time blocked
+ReadStage                        32       485       1842910         0                 0
+
+Message type           Dropped
+READ                      1420   <-- Actively increasing!`,
+        causes: [
+          "All 32 <code>ReadStage</code> threads are busy and 485 reads are queued, causing <code>READ</code> messages to expire and drop.",
+          "Common causes: slow disk I/O, too many SSTables per read, tombstone-heavy scans, or oversized partitions."
+        ],
+        actions: [
+          "Run <code>nodetool tablestats</code> to check SSTable count per read, tombstone counts, and max partition size.",
+          "Check disk latency (<code>iostat</code>) and review table compaction strategy (use <strong>LCS</strong> or <strong>UCS</strong> for read-heavy tables).",
+          "Fix unbounded queries / tombstones first; only raise <code>concurrent_reads</code> (~<code>16 &times; disks</code>) if SSD/NVMe &amp; CPU have headroom."
+        ]
+      },
+      {
+        snippet:
+`Pool Name                    Active   Pending      Completed   Blocked  All time blocked
+MutationStage                    32       920       8921044         0                 0
+
+Message type           Dropped
+MUTATION                   615   <-- Writes timing out & dropping!`,
+        causes: [
+          "All 32 <code>MutationStage</code> threads are saturated with 920 writes queued, causing <code>MUTATION</code> drops and client write timeouts.",
+          "Common causes: sudden write burst exceeding node capacity, slow commitlog/data disk, long GC pauses, or flush backpressure."
+        ],
+        actions: [
+          "Check <code>MemtableFlushWriter</code> (is flushing blocked?) and check <code>/opt/cassandra/logs/gc.log*</code> for long GC pauses.",
+          "Verify commitlog disk latency (<code>iostat</code>) — place commitlog on a fast dedicated disk in production.",
+          "Tune <code>concurrent_writes</code> (~<code>8 &times; CPU cores</code>) if CPU has headroom, throttle bulk loaders, or <strong>add nodes</strong> to scale write throughput."
+        ]
+      },
+      {
+        snippet:
+`Pool Name                    Active   Pending      Completed   Blocked  All time blocked
+MemtableFlushWriter               2        14          4920         8               312
+MutationStage                    32       410       8921044         0                 0`,
+        causes: [
+          "<code>MemtableFlushWriter</code> has <code>Blocked = 8</code> and <code>Pending = 14</code> — data disks cannot write flushed SSTables fast enough.",
+          "When memtables cannot flush out of RAM, backpressure immediately stalls <code>MutationStage</code> and slows down all writes!"
+        ],
+        actions: [
+          "Check disk write utilization and run <code>nodetool compactionstats</code> to see if compaction is starving flush writers.",
+          "Temporarily lower compaction throughput (<code>nodetool setcompactionthroughput</code>) to free disk bandwidth for flushes.",
+          "On fast NVMe/SSD drives with CPU headroom, raise <code>memtable_flush_writers</code> (e.g., <code>2 &rarr; 4</code>) in <code>cassandra.yaml</code>."
+        ]
+      },
+      {
+        snippet:
+`Pool Name                    Active   Pending      Completed   Blocked  All time blocked
+Native-Transport-Requests       128       640      12904110        42              5890
+ReadStage                        32       210       5421000         0                 0`,
+        causes: [
+          "All 128 CQL worker threads are occupied and 42 new client requests are actively <code>Blocked</code>.",
+          "Notice <code>ReadStage</code> also has 210 pending tasks — slow local/remote reads are holding coordinator threads open while clients keep flooding port 9042."
+        ],
+        actions: [
+          "Do <strong>not</strong> blindly raise <code>native_transport_max_threads</code> — fix the underlying <code>ReadStage</code> / <code>MutationStage</code> slowdown first!",
+          "Throttle bursty clients / bulk loaders (reduce in-flight async requests per driver).",
+          "Check coordinator logs for slow remote replicas or cross-DC consistency (e.g., accidentally using <code>QUORUM</code> instead of <code>LOCAL_QUORUM</code>)."
+        ]
+      },
+      {
+        snippet:
+`Pool Name                    Active   Pending      Completed   Blocked  All time blocked
+CompactionExecutor                2        46          1204         0                 0`,
+        causes: [
+          "<code>CompactionExecutor</code> has 46 pending compaction tasks and the backlog is steadily growing.",
+          "Compaction is falling behind the write rate — usually due to a low compaction I/O throttle or a mismatched compaction strategy."
+        ],
+        actions: [
+          "Run <code>nodetool compactionstats</code> to inspect active compactions and remaining bytes.",
+          "Raise <code>nodetool setcompactionthroughput</code> (if disk I/O has headroom) and check <code>concurrent_compactors</code> in <code>cassandra.yaml</code>.",
+          "Review table compaction strategy (e.g., use <strong>TWCS</strong> for time-series/TTL or <strong>UCS</strong> / <strong>LCS</strong> for read-heavy tables)."
+        ]
+      },
+      {
+        snippet:
+`Pool Name                    Active   Pending      Completed   Blocked  All time blocked
+GossipStage                       1        28        910422         0                 0`,
+        causes: [
+          "<code>GossipStage</code> is single-threaded and normally has <code>Pending = 0</code>. 28 pending gossip tasks is a <strong>critical cluster health warning</strong>!",
+          "Almost always caused by long Stop-The-World Full GC pauses or extreme CPU starvation — peers will soon mark this node <code>DN</code>!"
+        ],
+        actions: [
+          "Immediately check <code>/opt/cassandra/logs/gc.log*</code> and <code>GCInspector</code> in <code>system.log</code> for Full GC pauses.",
+          "Check OS CPU utilization / load average (<code>top</code>) and pause non-urgent repairs or heavy analytics queries.",
+          "Once GC/CPU stabilizes, verify <code>GossipStage</code> Pending returns to <code>0</code> and <code>nodetool status</code> shows all nodes <code>UN</code>."
+        ]
+      }
+    ];
+
+    const trSnippet = document.getElementById("tr-snippet");
+    const trCause = document.getElementById("tr-cause");
+    const trAction = document.getElementById("tr-action");
+
+    function renderTriage(idx) {
+      const c = triageCases[idx];
+      document.querySelectorAll("#triage-tabs .tr-btn").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.tr) === idx);
+      });
+      trSnippet.textContent = c.snippet;
+      trCause.innerHTML = c.causes.map((x) => `<li>${x}</li>`).join("");
+      trAction.innerHTML = c.actions.map((x) => `<li>${x}</li>`).join("");
+    }
+
+    document.querySelectorAll("#triage-tabs .tr-btn").forEach((btn) => {
+      btn.addEventListener("click", () => renderTriage(Number(btn.dataset.tr)));
+    });
+    renderTriage(0);
+
+    // =========================================================================
+    // Step 4: Quick Thread Pool Troubleshooting Check (3 Questions)
+    // =========================================================================
+    const chkItems = [
+      {
+        q: "1. Running 'nodetool tpstats' twice 10 seconds apart shows MemtableFlushWriter Blocked rising and MutationStage Pending climbing rapidly. Where should you look first?",
+        opts: ["Disk write I/O saturation / flush writers & compaction I/O contention", "Increase concurrent_reads to 256", "Disable GossipStage"],
+        ans: 0,
+        why: "Blocked MemtableFlushWriter means disks can't flush memtables fast enough, creating direct backpressure on MutationStage. Check disk I/O, compaction throughput, and memtable_flush_writers."
+      },
+      {
+        q: "2. Why should you run 'nodetool tpstats' twice (about 10 seconds apart) during an incident?",
+        opts: ["The first run always returns blank output", "To see whether Pending, Blocked, and Dropped counters are actively increasing right now versus old historical counts", "To automatically clear all pending queues"],
+        ans: 1,
+        why: "'All time blocked' and 'Dropped' are cumulative since node startup; comparing two snapshots tells you if the problem is happening right now."
+      },
+      {
+        q: "3. ReadStage Pending is 400+ and disk utilization is already at 100%. Should you double 'concurrent_reads' right away?",
+        opts: ["Yes, more threads always make reads faster", "No — fix the disk/query/SSTable/tombstone bottleneck first; extra threads on a saturated disk worsen latency", "Yes, and also set memtable_flush_writers to 0"],
+        ans: 1,
+        why: "Adding more concurrent threads when disk I/O is already 100% saturated increases queue contention and context switching instead of improving latency."
+      }
+    ];
+
+    const chkListEl = document.getElementById("chk-list");
+    const chkScoreEl = document.getElementById("chk-score");
+    const chkSolved = new Set();
+
+    chkListEl.innerHTML = chkItems.map((item, i) => `
+      <div class="chk-card" id="chk-${i}">
+        <p class="chk-q">${item.q}</p>
+        <div class="chk-btns">
+          ${item.opts.map((o, j) => `<button type="button" class="chk-btn" data-i="${i}" data-j="${j}">${o}</button>`).join("")}
+        </div>
+        <div class="chk-fb" id="chk-fb-${i}"></div>
+      </div>
+    `).join("");
+
+    chkListEl.querySelectorAll(".chk-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.dataset.i);
+        const j = Number(btn.dataset.j);
+        const card = document.getElementById(`chk-${i}`);
+        const fb = document.getElementById(`chk-fb-${i}`);
+        const ok = j === chkItems[i].ans;
+
+        card.querySelectorAll(".chk-btn").forEach((b) => b.classList.remove("hit-ok", "hit-bad"));
+        card.classList.remove("ok", "bad");
+
+        if (ok) {
+          btn.classList.add("hit-ok");
+          card.classList.add("ok");
+          fb.textContent = "Correct! " + chkItems[i].why;
+          chkSolved.add(i);
+        } else {
+          btn.classList.add("hit-bad");
+          card.classList.add("bad");
+          fb.textContent = "Not quite \u2014 " + chkItems[i].why;
+          chkSolved.delete(i);
+        }
+        chkScoreEl.textContent = `${chkSolved.size} / ${chkItems.length} Verified`;
+      });
+    });
+  </script>
+</body>
+</html>

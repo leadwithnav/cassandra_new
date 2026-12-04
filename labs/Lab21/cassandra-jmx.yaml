@@ -1,0 +1,52 @@
+lowercaseOutputName: true
+lowercaseOutputLabelNames: true
+
+# Keep scraping fast by whitelisting the most important Cassandra & JVM MBeans
+whitelistObjectNames:
+  - "org.apache.cassandra.metrics:type=ClientRequest,*"
+  - "org.apache.cassandra.metrics:type=ThreadPools,*"
+  - "org.apache.cassandra.metrics:type=DroppedMessage,*"
+  - "org.apache.cassandra.metrics:type=Compaction,*"
+  - "org.apache.cassandra.metrics:type=Storage,*"
+  - "org.apache.cassandra.metrics:type=Cache,*"
+  - "org.apache.cassandra.metrics:type=Table,name=LiveSSTableCount,*"
+  - "org.apache.cassandra.metrics:type=Table,name=TombstoneScannedHistogram,*"
+  - "java.lang:type=Memory"
+  - "java.lang:type=GarbageCollector,*"
+
+rules:
+  # 1. Client Read/Write Latency (microseconds), Count, Rate, Timeouts & Unavailables
+  - pattern: 'org.apache.cassandra.metrics<type=ClientRequest, scope=(\w+), name=(\w+)><>(Count|OneMinuteRate|50thPercentile|95thPercentile|99thPercentile)'
+    name: cassandra_clientrequest_$2_$3
+    labels:
+      scope: "$1"
+
+  # 2. Thread Pools (PendingTasks, ActiveTasks, CurrentlyBlockedTasks)
+  - pattern: 'org.apache.cassandra.metrics<type=ThreadPools, path=(\w+), scope=([\w-]+), name=(\w+)><>(Value|Count)'
+    name: cassandra_threadpool_$3
+    labels:
+      path: "$1"
+      pool: "$2"
+
+  # 3. Dropped Messages (READ, MUTATION, COUNTER_MUTATION, etc.)
+  - pattern: 'org.apache.cassandra.metrics<type=DroppedMessage, scope=(\w+), name=Dropped><>Count'
+    name: cassandra_dropped_messages_total
+    labels:
+      message_type: "$1"
+
+  # 4. Compaction Pending Tasks & Storage Load (bytes)
+  - pattern: 'org.apache.cassandra.metrics<type=(Compaction|Storage), name=(\w+)><>(Value|Count)'
+    name: cassandra_$1_$2
+
+  # 5. Cache Hit Rates (KeyCache, RowCache)
+  - pattern: 'org.apache.cassandra.metrics<type=Cache, scope=(\w+), name=HitRate><>Value'
+    name: cassandra_cache_hit_rate
+    labels:
+      cache: "$1"
+
+  # 6. Table SSTable Count & Tombstones Scanned
+  - pattern: 'org.apache.cassandra.metrics<type=Table, keyspace=(\w+), scope=(\w+), name=(\w+)><>(Value|95thPercentile|99thPercentile)'
+    name: cassandra_table_$3_$4
+    labels:
+      keyspace: "$1"
+      table: "$2"
